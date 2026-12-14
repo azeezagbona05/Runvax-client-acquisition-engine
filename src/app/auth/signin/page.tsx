@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { CheckCircle, MailCheck, Fingerprint, Loader2, Eye, EyeOff } from 'lucide-react';
 import { startAuthentication } from '@simplewebauthn/browser';
 import type { PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/types';
+import WelcomeScene from '@/components/cinematic/WelcomeScene';
 import GoogleButton from '@/components/GoogleButton';
 import { LANDING_HOME } from '@/lib/home';
 import AuthShell, { Notice, authInput, authLabel, authPrimary, authSecondary } from '@/components/auth/AuthShell';
@@ -27,6 +28,14 @@ function LoginForm() {
   const [biometricLoading, setBiometricLoading] = useState(false);
   const [checkingBiometric, setCheckingBiometric] = useState(false);
   const [showPw, setShowPw] = useState(false);
+  const [welcome, setWelcome] = useState(false);
+
+  /** Show the welcome scene for a moment before leaving; no wait for reduced-motion visitors. */
+  const enter = async () => {
+    if (!window.matchMedia || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    setWelcome(true);
+    await new Promise((r) => setTimeout(r, 1400));
+  };
 
   const justReset      = params.get('reset') === '1';
   const justVerified   = params.get('verified') === '1';
@@ -76,6 +85,7 @@ function LoginForm() {
       if (!verifyRes.ok || !verifyJson.ok) throw new Error(verifyJson.error ?? 'Verification failed');
       // Full reload (not router.push) — the session cookie was set via raw fetch,
       // so next-auth/react's SessionProvider cache needs a fresh mount to see it.
+      await enter();
       window.location.href = next;
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : 'Biometric login failed';
@@ -98,6 +108,7 @@ function LoginForm() {
     if (res?.error) {
       setError('Invalid email or password');
     } else {
+      await enter();
       router.push(next);
       router.refresh();
     }
@@ -109,6 +120,7 @@ function LoginForm() {
       subtitle="Log in to your Runvax account."
       footer={<>No account? <Link href="/auth/signup" className="font-semibold text-purple-700 hover:text-purple-800 hover:underline">Create one free</Link></>}
     >
+      {welcome && <WelcomeScene />}
       {justVerified && <Notice tone="success"><MailCheck className="mt-0.5 h-4 w-4 flex-shrink-0" /> Email verified! You can now log in.</Notice>}
       {justReset && <Notice tone="success"><CheckCircle className="mt-0.5 h-4 w-4 flex-shrink-0" /> Password reset. Log in with your new password.</Notice>}
       {justRegistered && <Notice tone="success"><CheckCircle className="mt-0.5 h-4 w-4 flex-shrink-0" /> Account created! Log in below to get started.</Notice>}

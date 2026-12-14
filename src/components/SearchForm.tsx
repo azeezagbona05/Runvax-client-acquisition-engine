@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, Fragment, type CSSProperties } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import { Search, MapPin, Loader2, Clock, Sparkles, ChevronDown, X, ArrowLeft, Navigation, Map as MapIcon } from 'lucide-react';
@@ -8,6 +8,8 @@ import { SearchFormData, Business } from '@/types';
 import { getSearchHistory, getBestTimeStatus, SearchHistoryEntry } from '@/lib/searchHistory';
 import { AREAS, STATES, TIER_CONFIG, Area } from '@/lib/areas';
 import AuthBackground from '@/components/AuthBackground';
+import HeroNetwork from '@/components/home/HeroNetwork';
+import '@/components/home/cinematic.css';
 import SearchMap from '@/components/SearchMap';
 
 const INDUSTRIES = [
@@ -356,25 +358,39 @@ export default function SearchForm({ onSearch, loading, landing = true, business
     )}
 
     <div className={`relative overflow-hidden bg-gradient-to-br from-purple-950/60 via-gray-900 to-gray-950 border-b border-white/5 ${!showFullForm ? 'hidden sm:block' : ''}`}>
-      <AuthBackground blobs={false} />
+      {landing ? (
+        <>
+          <div className="cine-glow" aria-hidden="true" />
+          <div className="cine-map absolute inset-0 pointer-events-none">
+            <HeroNetwork className="w-full h-full" density={0.85} />
+          </div>
+        </>
+      ) : (
+        <AuthBackground blobs={false} />
+      )}
       <div className="relative z-10 max-w-4xl mx-auto px-4 py-6 md:py-8">
 
         {/* Hero */}
         <div className="text-center mb-5">
-          <div className="inline-flex items-center gap-2 bg-purple-500/20 border border-purple-500/30 rounded-full px-4 py-1.5 text-purple-300 text-sm font-semibold mb-4">
+          <div className="cine-badge inline-flex items-center gap-2 bg-purple-500/20 border border-purple-500/30 rounded-full px-4 py-1.5 text-purple-300 text-sm font-semibold mb-4">
             🎯 AI Business Discovery
           </div>
           <h1 className="text-3xl md:text-4xl font-black text-white mb-2 leading-tight">
-            Find businesses<br className="hidden md:block" />{' '}
-            that need your service
+            {['Find', 'businesses'].map((w, i) => (
+              <Fragment key={w}><span className="cine-word" style={{ '--i': i } as CSSProperties}>{w}</span>{' '}</Fragment>
+            ))}
+            <br className="hidden md:block" />
+            {['that', 'need', 'your', 'service'].map((w, i) => (
+              <Fragment key={w}><span className="cine-word cine-accent" style={{ '--i': i + 2 } as CSSProperties}>{w}</span>{' '}</Fragment>
+            ))}
           </h1>
-          <p className="text-gray-400 text-sm md:text-base max-w-lg mx-auto">
+          <p className="cine-sub text-gray-400 text-sm md:text-base max-w-lg mx-auto">
             Search by industry, location, reviews, and online presence to discover high-potential businesses you can confidently approach.
           </p>
         </div>
 
         {/* Status row */}
-        <div className="flex items-center justify-center gap-3 mb-5 flex-wrap">
+        <div className="cine-status flex items-center justify-center gap-3 mb-5 flex-wrap">
           <div className={`flex items-center gap-2 text-xs px-3 py-1.5 rounded-full border transition-colors ${
             timeStatus.level === 'low'
               ? 'bg-red-500/10 border-red-500/30'
@@ -398,7 +414,7 @@ export default function SearchForm({ onSearch, loading, landing = true, business
         </div>
 
         {/* Form */}
-        <form onSubmit={handleSubmit} className="bg-white/[0.04] backdrop-blur border border-white/10 rounded-2xl p-5 md:p-6 space-y-4">
+        <form onSubmit={handleSubmit} className="cine-form bg-white/[0.04] backdrop-blur border border-white/10 rounded-2xl p-5 md:p-6 space-y-4">
 
           {/* ── Step 1: Country + Step 2: State ── */}
           <div className="grid sm:grid-cols-2 gap-4">
@@ -410,7 +426,7 @@ export default function SearchForm({ onSearch, loading, landing = true, business
               </label>
 
               {/* Desktop: flag chip grid */}
-              <div className="hidden sm:flex flex-wrap gap-2">
+              <div className="cine-chips hidden sm:flex flex-wrap gap-2">
                 {COUNTRIES_SORTED.map((c) => (
                   <button
                     key={c.code}
@@ -730,7 +746,7 @@ export default function SearchForm({ onSearch, loading, landing = true, business
           </div>
 
           <button type="submit" disabled={loading}
-            className="w-full bg-purple-600 hover:bg-purple-500 disabled:bg-purple-900 disabled:cursor-not-allowed text-white font-bold py-4 rounded-xl transition-all flex items-center justify-center gap-3 text-base shadow-lg shadow-purple-900/40">
+            className="cine-cta w-full bg-purple-600 hover:bg-purple-500 disabled:bg-purple-900 disabled:cursor-not-allowed text-white font-bold py-4 rounded-xl transition-all flex items-center justify-center gap-3 text-base shadow-lg shadow-purple-900/40">
             {loading
               ? <><Loader2 className="w-5 h-5 animate-spin" /> Searching prospects…</>
               : <><Search className="w-5 h-5" /> Find Prospects Now</>}

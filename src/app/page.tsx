@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation';
 import { ChevronLeft, ChevronRight, Zap, Mail, Lock, Download, CheckSquare, Send, X, UserSearch, Search, RefreshCw, LayoutGrid, List, FileSpreadsheet, FileText } from 'lucide-react';
 
 import SearchForm from '@/components/SearchForm';
+import IntroScene from '@/components/cinematic/IntroScene';
+import SearchScene from '@/components/cinematic/SearchScene';
 import BusinessGrid from '@/components/BusinessGrid';
 import BusinessTable from '@/components/BusinessTable';
 import BusinessDrawer from '@/components/BusinessDrawer';
@@ -655,6 +657,8 @@ export default function Home() {
     <div className="min-h-dvh bg-gray-950 text-white">
 
       <SearchForm onSearch={handleSearch} loading={loading} landing={!hasSearched} businesses={businesses} />
+      {!hasSearched && <IntroScene />}
+      <SearchScene active={loading} count={businesses.length} industry={lastSearchData?.industry ?? ''} location={lastSearchData?.location ?? ''} />
 
       {/* ── Mobile compact sticky bar (shows when scrolled past form) ── */}
       {scrolled && hasSearched && lastSearch && (

@@ -5,6 +5,7 @@ import { campaignReady, fromDiscover, toLead } from '@/lib/acqContact';
 import type { Verdict } from '@/lib/acqFinder';
 import { NO_AUTOFILL } from '@/lib/noAutofill';
 import { useEffect, useMemo, useState } from 'react';
+import SearchScene from '@/components/cinematic/SearchScene';
 import { Loader2, Search, Sparkles } from 'lucide-react';
 import { COMPANY_SIZES, LEVELS, autoPick, groupByCompany, maskedName } from '@/lib/snovDiscover';
 import type { DbProspect, ManagementLevel } from '@/lib/snov';
@@ -29,6 +30,7 @@ export default function SnovDiscover({ onAdded }: { onAdded: (msg: string) => vo
   const [titles, setTitles] = useState('');
   const [specialties, setSpecialties] = useState('');
   const [busy, setBusy] = useState(false);
+  const [scanning, setScanning] = useState(false); // first page of a search: play the search scene
   const [error, setError] = useState('');
   const [suggest, setSuggest] = useState<Suggestion[]>([]);
   const [result, setResult] = useState<Result | null>(null);
@@ -58,7 +60,7 @@ export default function SnovDiscover({ onAdded }: { onAdded: (msg: string) => vo
   const campaigns = data?.campaigns ?? [];
 
   const search = async (page = 1, over?: { locality: string; type: string }) => {
-    setBusy(true); setError(''); setSuggest([]);
+    setBusy(true); setError(''); setSuggest([]); setScanning(page === 1);
     try {
       const res = await fetch('/api/snov/discover', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
         industry, page, levels, size: size || undefined,
@@ -137,6 +139,7 @@ export default function SnovDiscover({ onAdded }: { onAdded: (msg: string) => vo
 
   return (
     <Card title="Discover by industry" right={<span className="acq-sub" style={{ fontSize: 12.5 }}>{balance !== null ? `${balance.toLocaleString('en-US')} email reveals left` : ''}</span>}>
+      <SearchScene active={busy && scanning} count={error ? 0 : result?.total ?? 0} noun="people" industry={industry} location={locality} />
       <p className="acq-sub" style={{ fontSize: 13, marginBottom: 12 }}>Find the managers and owners of businesses by industry and place. Searching is free. Revealing an email uses one of your email reveals, and only when one is found.</p>
       <form onSubmit={(e) => { e.preventDefault(); void search(1); }} autoComplete="off" style={{ display: 'grid', gap: 12 }}>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-4">

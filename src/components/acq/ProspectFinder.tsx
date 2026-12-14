@@ -4,6 +4,7 @@ import { celebrate } from '@/lib/celebrate';
 import CountUp from './CountUp';
 import { NO_AUTOFILL } from '@/lib/noAutofill';
 import { useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from 'react';
+import SearchScene from '@/components/cinematic/SearchScene';
 import { getCoreRowModel, getSortedRowModel, useReactTable, type ColumnDef, type SortingState, type VisibilityState } from '@tanstack/react-table';
 import { Check, Loader2, Search, Square, Star, Zap } from 'lucide-react';
 import { AREAS, STATES } from '@/lib/areas';
@@ -480,6 +481,8 @@ export default function ProspectFinder({ onAdded }: { onAdded: (msg: string) => 
 
   return (
     <Card title="Find prospects">
+      {/* A new search, then any "keep finding" run, with a live count. Loading more keeps the table in view. */}
+      <SearchScene active={(busy && !ctx) || running} count={results?.length ?? 0} target={running ? want : undefined} onStop={running ? () => { stop.current = true; } : undefined} industry={industries.length > 1 ? `${industries.length} categories` : industries[0] ?? ''} location={locations.length > 1 ? `${locations.length} places` : locations[0] ?? ''} />
       <form onSubmit={search} autoComplete="off" style={{ display: 'grid', gap: 12 }}>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
           <div><label style={label} htmlFor="pf-country">1 · Country</label>

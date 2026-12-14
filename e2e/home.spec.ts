@@ -72,7 +72,7 @@ test('the menu is grouped by module, and the bottom-left and top-right are as be
   for (const h of ['Prospecting & Campaigns', 'AI Agent Studio', 'Workspace']) await expect(side.getByText(h, { exact: true })).toBeVisible();
   for (const l of ['Find Prospects', 'Lead Lists', 'Campaigns', 'Automation Builder', 'Email Activity', 'Inbox & Opportunities', 'Templates', 'AI Agents', 'Integrations', 'Settings']) await expect(side.getByRole('link', { name: l, exact: true })).toBeVisible();
   // Bottom-left: unchanged.
-  for (const l of ['Upgrade plan', 'Watch intro video', 'Help & support', 'Sign out']) await expect(side.getByText(l, { exact: true })).toBeVisible();
+  for (const l of ['Upgrade plan', 'Help & support', 'Sign out']) await expect(side.getByText(l, { exact: true })).toBeVisible();
   await expect(side.getByText(/Sending today/)).toBeVisible();
   // Top-right: status, bell, account menu: unchanged.
   const top = page.locator('header.acq-topbar');

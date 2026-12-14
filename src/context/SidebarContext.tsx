@@ -20,6 +20,13 @@ export function SidebarProvider({ children }: { children: ReactNode }) {
     } catch { /* */ }
   }, []);
 
+  // A search collapses the sidebar (not saved, so their choice returns on the next visit).
+  useEffect(() => {
+    const collapse = () => setCollapsed(true);
+    window.addEventListener('rvx:searching', collapse);
+    return () => window.removeEventListener('rvx:searching', collapse);
+  }, []);
+
   const toggle = () => {
     setCollapsed((v) => {
       const next = !v;

@@ -2,13 +2,12 @@
 
 import CelebrationHost from './CelebrationHost';
 import { celebrate, markSwitched, takeSwitchCelebration } from '@/lib/celebrate';
-import { openWelcomeVideo } from '@/components/WelcomeVideo';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { signOut, useSession } from 'next-auth/react';
 import {
-  BarChart3, Bell, BookOpen, Bot, Briefcase, Check, ChevronDown, ChevronsLeft, ChevronsRight, Crown, FileText, Home, LayoutDashboard, LayoutTemplate, LifeBuoy, PlayCircle, LogOut, Mail, Menu, MessageCircle,
+  BarChart3, Bell, BookOpen, Bot, Briefcase, Check, ChevronDown, ChevronsLeft, ChevronsRight, Crown, FileText, Home, LayoutDashboard, LayoutTemplate, LifeBuoy, LogOut, Mail, Menu, MessageCircle,
   CalendarCheck, Contact, MessagesSquare, Network, Rocket, Search, Send, Settings, Sparkles, Users, Wand2, Zap, MapPin,
 } from 'lucide-react';
 import { DEFAULT_HOME, LANDING_HOME, SETTINGS_HOME } from '@/lib/home';
@@ -324,6 +323,12 @@ export default function AcqShell({ children }: { children: ReactNode }) {
   }, [guest]);
   // Lets other fixed elements (the install banner) sit above the phone tab bar.
   useEffect(() => { if (guest) return; document.documentElement.classList.add('has-tabbar'); return () => document.documentElement.classList.remove('has-tabbar'); }, [guest]);
+  // A search collapses the sidebar. Not saved, so their own choice is back on the next visit.
+  useEffect(() => {
+    const collapse = () => setRail(true);
+    window.addEventListener('rvx:searching', collapse);
+    return () => window.removeEventListener('rvx:searching', collapse);
+  }, []);
   const toggleRail = () => setRail((v) => { try { localStorage.setItem('acq_rail', v ? '0' : '1'); } catch { /* not saved */ } return !v; });
 
   const workspace = useWorkspace(pathname);
@@ -405,9 +410,6 @@ export default function AcqShell({ children }: { children: ReactNode }) {
               <Crown size={19} />{!rail && <><span>Upgrade plan</span><span className="acq-badge" style={{ background: '#f3e8ff', color: '#7e22ce' }}>Soon</span></>}
             </button>
           )}
-          <button type="button" onClick={openWelcomeVideo} className="acq-nav-item" title={rail ? 'Watch intro video' : undefined} style={{ width: '100%', border: 0, background: 'transparent', textAlign: 'left', ...(rail ? { justifyContent: 'center', padding: 0 } : {}) }}>
-            <PlayCircle size={19} />{!rail && <span>Watch intro video</span>}
-          </button>
           <Link href="/client-acquisition/help" className="acq-nav-item" title={rail ? 'Help & support' : undefined} style={rail ? { justifyContent: 'center', padding: 0 } : undefined}>
             <LifeBuoy size={19} />{!rail && <span>Help &amp; support</span>}
           </Link>

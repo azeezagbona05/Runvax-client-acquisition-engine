@@ -73,14 +73,13 @@ test('switching to RUNVAX 2.0 congratulates with flowers and a chime, once, and 
   await expect(page.getByText('Welcome to the new Experience Centre')).toHaveCount(0);
 });
 
-test('arriving any other way does not celebrate, and the welcome video does not open over the celebration', async ({ page }) => {
+test('only switching celebrates, not arriving any other way', async ({ page }) => {
   test.setTimeout(240_000);
   await setup(page, { seeVideo: true });
   await page.goto('/client-acquisition/find', { waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('heading', { name: 'Find Prospects', exact: true })).toBeVisible({ timeout: 90_000 });
   await page.waitForTimeout(3000);
   await expect(page.getByText('Welcome to the new Experience Centre')).toHaveCount(0);
-  await expect(page.getByRole('dialog', { name: 'Welcome to RUNVAX' })).toBeVisible(); // a first visit still gets its video
 
   const second = await page.context().newPage();
   await setup(second, { seeVideo: true });
@@ -88,7 +87,6 @@ test('arriving any other way does not celebrate, and the welcome video does not 
   await second.goto('/client-acquisition/find', { waitUntil: 'domcontentloaded' });
   await expect(second.getByRole('status').filter({ hasText: 'Welcome to the new Experience Centre' })).toBeVisible({ timeout: 90_000 });
   await second.waitForTimeout(2500);
-  await expect(second.getByRole('dialog', { name: 'Welcome to RUNVAX' })).toHaveCount(0);
 });
 
 test('people who prefer reduced motion get the message and the chime but no falling flowers', async ({ page }) => {

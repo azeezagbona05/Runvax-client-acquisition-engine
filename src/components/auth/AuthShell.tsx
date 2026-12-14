@@ -1,14 +1,15 @@
 import Link from 'next/link';
+import HeroNetwork from '@/components/home/HeroNetwork';
+import '@/components/cinematic/scenes.css';
 import { CheckCircle2, Search, Send, Trophy } from 'lucide-react';
 
-/** The RUNVAX mark in flat brand purple (no gradient). `light` = white, for the purple panel. */
+/** The RUNVAX logo. `light` sits it on a white tile, for purple and dark backgrounds. */
 export function Mark({ size = 36, light = false }: { size?: number; light?: boolean }) {
-  const fill = light ? '#ffffff' : '#9333ea';
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden>
-      <path d="M4 5.5h13.2c4.7 0 7.6 2.5 7.6 6.3 0 2.9-1.7 4.9-4.4 5.8l5.4 9.9h-5.3l-4.7-9.1h-4.6V27H4V5.5Zm4.2 3.9v5.5h8.6c2.2 0 3.6-1 3.6-2.8 0-1.8-1.4-2.7-3.6-2.7H8.2Z" fill={fill} />
-      <path d="M17.5 27 28 5.5h-4.6L15 22.6 17.5 27Z" fill={fill} opacity=".8" />
-    </svg>
+    <span aria-hidden className={light ? 'inline-flex flex-none items-center justify-center rounded-xl bg-white shadow-sm' : 'inline-flex flex-none'} style={light ? { padding: Math.round(size * 0.16) } : undefined}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/logo-icon.png" alt="" width={size} height={size} className="object-contain" style={{ width: size, height: size }} />
+    </span>
   );
 }
 
@@ -30,15 +31,16 @@ const POINTS = [
  */
 export default function AuthShell({ title, subtitle, children, footer }: { title: string; subtitle?: string; children: React.ReactNode; footer?: React.ReactNode }) {
   return (
-    <div className="min-h-dvh bg-slate-50 lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]" style={{ paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'env(safe-area-inset-bottom)' }}>
+    <div className="auth-cine min-h-dvh overflow-x-hidden bg-slate-50 lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]" style={{ paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'env(safe-area-inset-bottom)' }}>
       {/* Brand panel (desktop) */}
-      <aside className="hidden lg:flex flex-col justify-between bg-purple-600 text-white px-12 py-12 xl:px-16">
-        <Link href="/" className="inline-flex items-center gap-3 w-fit" aria-label="Runvax home">
+      <aside className="relative overflow-hidden hidden lg:flex flex-col justify-between bg-purple-600 text-white px-12 py-12 xl:px-16">
+        <div className="auth-map"><HeroNetwork className="w-full h-full" /></div>
+        <Link href="/" className="relative inline-flex items-center gap-3 w-fit" aria-label="Runvax home">
           <Mark size={38} light />
           <span className="text-[22px] font-extrabold tracking-tight">RUNVAX</span>
         </Link>
 
-        <div className="max-w-md">
+        <div className="relative max-w-md">
           <h2 className="text-[34px] leading-[1.15] font-bold tracking-tight">Find your next customers. Let an AI workforce win them.</h2>
           <p className="mt-4 text-[15px] leading-relaxed text-[#f3e8ff]">Runvax finds the businesses that need what you sell, reaches the decision-maker and keeps every conversation moving.</p>
           <ul className="mt-9 space-y-6">
@@ -51,7 +53,7 @@ export default function AuthShell({ title, subtitle, children, footer }: { title
           </ul>
         </div>
 
-        <p className="flex items-center gap-2 text-[13px] text-[#f3e8ff]"><CheckCircle2 className="h-4 w-4" aria-hidden /> Free to start. No card needed.</p>
+        <p className="relative flex items-center gap-2 text-[13px] text-[#f3e8ff]"><CheckCircle2 className="h-4 w-4" aria-hidden /> Free to start. No card needed.</p>
       </aside>
 
       {/* Form side */}

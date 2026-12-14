@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { useProspects } from '@/context/ProspectsContext';
-import { Search, Bell, ChevronRight, Zap } from 'lucide-react';
+import { Search, Bell, ChevronRight, Zap, Sun, Moon } from 'lucide-react';
+import { useTheme } from '@/context/ThemeContext';
 import type { SavedProspect } from '@/types';
 import { useSiteStatus } from '@/context/SiteStatusContext';
 
@@ -28,6 +29,7 @@ interface Usage {
 
 export default function TopBar() {
   const { pricingVisible } = useSiteStatus();
+  const { theme, toggle } = useTheme();
   const { data: session } = useSession();
   const { prospects } = useProspects();
   const pathname = usePathname();
@@ -60,6 +62,15 @@ export default function TopBar() {
   if (!session?.user) {
     return (
       <header className="hidden lg:flex sticky top-0 z-30 h-16 -mb-16 items-center justify-end gap-3 px-8 pointer-events-none">
+        <button
+          type="button"
+          onClick={toggle}
+          aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+          title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+          className="pointer-events-auto w-9 h-9 flex items-center justify-center rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 backdrop-blur-md transition-colors"
+        >
+          {theme === 'dark' ? <Sun className="w-4 h-4 text-yellow-400" /> : <Moon className="w-4 h-4 text-purple-400" />}
+        </button>
         <Link
           href="/auth/signin"
           className="pointer-events-auto px-4 py-2 rounded-xl text-xs font-bold text-gray-300 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 backdrop-blur-md transition-colors"
