@@ -139,7 +139,7 @@ export default function SnovDiscover({ onAdded }: { onAdded: (msg: string) => vo
 
   return (
     <Card title="Discover by industry" right={<span className="acq-sub" style={{ fontSize: 12.5 }}>{balance !== null ? `${balance.toLocaleString('en-US')} email reveals left` : ''}</span>}>
-      <SearchScene active={busy && scanning} count={error ? 0 : result?.total ?? 0} noun="people" industry={industry} location={locality} />
+      <SearchScene active={busy && scanning} count={error ? 0 : result?.total ?? 0} names={groups.map((g) => g.company.name || g.company.domain || '').filter(Boolean)} noun="people" industry={industry} location={locality} />
       <p className="acq-sub" style={{ fontSize: 13, marginBottom: 12 }}>Find the managers and owners of businesses by industry and place. Searching is free. Revealing an email uses one of your email reveals, and only when one is found.</p>
       <form onSubmit={(e) => { e.preventDefault(); void search(1); }} autoComplete="off" style={{ display: 'grid', gap: 12 }}>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-4">

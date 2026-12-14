@@ -658,7 +658,7 @@ export default function Home() {
 
       <SearchForm onSearch={handleSearch} loading={loading} landing={!hasSearched} businesses={businesses} />
       {!hasSearched && <IntroScene />}
-      <SearchScene active={loading} count={businesses.length} industry={lastSearchData?.industry ?? ''} location={lastSearchData?.location ?? ''} />
+      <SearchScene active={loading} count={businesses.length} names={businesses.map((b) => b.name)} hideNames={!session?.user} industry={lastSearchData?.industry ?? ''} location={lastSearchData?.location ?? ''} />
 
       {/* ── Mobile compact sticky bar (shows when scrolled past form) ── */}
       {scrolled && hasSearched && lastSearch && (

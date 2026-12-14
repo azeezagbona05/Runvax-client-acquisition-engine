@@ -75,3 +75,12 @@ html[data-intro] [class*="cine-"], html[data-intro] .cine-chips > * { animation-
 .scene-actions { display: flex; gap: 12px; }
 .scene > .scene-sound { position: absolute; top: 20px; right: 20px; padding: 10px; display: flex; }
 @media (max-height: 760px) { .scene { gap: 16px; } .radar { width: min(200px, 50vw); } }
+
+/* A fixed height, so the buttons below don't jump as names arrive. */
+.scene-names { height: 112px; display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; list-style: none; max-width: min(520px, 100%); }
+.scene-names li { font-size: 16px; font-weight: 600; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .3; }
+.scene-names li:nth-last-child(3) { opacity: .5; }
+.scene-names li:nth-last-child(2) { opacity: .7; }
+.scene-names li:last-child { opacity: 1; font-size: 18px; color: #fff; }
+@media (prefers-reduced-motion: no-preference) { .scene-names li:last-child { animation: scene-rise .25s ease backwards; } }
+@media (max-height: 760px) { .scene-names { height: 56px; } .scene-names li:nth-last-child(n+3) { display: none; } .scene-count b { font-size: 48px; } }

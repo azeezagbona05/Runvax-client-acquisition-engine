@@ -17,12 +17,16 @@ interface Props {
   count: number;
   noun?: string;
   target?: number;
+  /** Result names, in the order they arrived; they roll past as the number climbs. */
+  names?: string[];
+  /** For signed-out visitors: show only the start of each word, as their results stay behind sign-up. */
+  hideNames?: boolean;
   industry: string;
   location: string;
   onStop?: () => void;
 }
 
-export default function SearchScene({ active, count, noun = 'businesses', target, industry, location, onStop }: Props) {
+export default function SearchScene({ active, count, noun = 'businesses', target, names = [], hideNames = false, industry, location, onStop }: Props) {
   const [phase, setPhase] = useState<'off' | 'searching' | 'done'>('off');
   const [hidden, setHidden] = useState(false);
   const [shown, setShown] = useState(0);
@@ -63,9 +67,9 @@ export default function SearchScene({ active, count, noun = 'businesses', target
     if (!open || shown >= count) return;
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const t = setTimeout(() => {
-      setShown((n) => (still ? count : Math.min(count, n + Math.max(1, Math.ceil(count / 24)))));
+      setShown((n) => (still ? count : Math.min(count, n + Math.max(1, Math.ceil(count / 60)))));
       tick();
-    }, 60);
+    }, Math.max(80, Math.min(350, 5000 / count))); // slow enough to read the names, about 5s at most
     return () => clearTimeout(t);
   }, [open, shown, count]);
 
@@ -89,6 +93,8 @@ export default function SearchScene({ active, count, noun = 'businesses', target
 
   const where = !location ? '' : location === 'My current location' ? ' near you' : ` in ${location}`;
   const what = `${industry || noun}${where}`;
+  // The last few names counted, newest at the bottom.
+  const rolling = names.slice(0, shown).map((n, i) => ({ i, name: hideNames ? n.replace(/(\S{2})\S+/g, '$1•••') : n })).slice(-4);
   return (
     <div className="scene">
       <HeroNetwork className="scene-map" />
@@ -99,9 +105,12 @@ export default function SearchScene({ active, count, noun = 'businesses', target
         {BLIPS.map(([x, y], i) => <i key={i} style={{ left: `${x}%`, top: `${y}%`, animationDelay: `${i * 0.4}s` }} />)}
         <b />
       </div>
-      <p className="scene-title" role="status">{phase === 'done' ? `Found ${what}` : `Finding ${what}`}</p>
+      <p className="scene-title" role="status">{landed ? `Found ${what}` : `Finding ${what}`}</p>
       {(count > 0 || phase === 'done') && (
         <p className="scene-count"><b>{shown.toLocaleString('en-US')}</b><span>{noun}{target && phase === 'searching' ? ` of ${target.toLocaleString('en-US')}` : ''}</span></p>
+      )}
+      {rolling.length > 0 && (
+        <ul className="scene-names" aria-hidden="true">{rolling.map((r) => <li key={r.i}>{r.name}</li>)}</ul>
       )}
       {phase === 'searching' && <p key={note} className="scene-note">{NOTES[note]}…</p>}
       <div className="scene-actions">

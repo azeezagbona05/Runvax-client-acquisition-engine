@@ -482,7 +482,7 @@ export default function ProspectFinder({ onAdded }: { onAdded: (msg: string) => 
   return (
     <Card title="Find prospects">
       {/* A new search, then any "keep finding" run, with a live count. Loading more keeps the table in view. */}
-      <SearchScene active={(busy && !ctx) || running} count={results?.length ?? 0} target={running ? want : undefined} onStop={running ? () => { stop.current = true; } : undefined} industry={industries.length > 1 ? `${industries.length} categories` : industries[0] ?? ''} location={locations.length > 1 ? `${locations.length} places` : locations[0] ?? ''} />
+      <SearchScene active={(busy && !ctx) || running} count={results?.length ?? 0} names={results?.map((b) => b.name)} target={running ? want : undefined} onStop={running ? () => { stop.current = true; } : undefined} industry={industries.length > 1 ? `${industries.length} categories` : industries[0] ?? ''} location={locations.length > 1 ? `${locations.length} places` : locations[0] ?? ''} />
       <form onSubmit={search} autoComplete="off" style={{ display: 'grid', gap: 12 }}>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
           <div><label style={label} htmlFor="pf-country">1 · Country</label>
