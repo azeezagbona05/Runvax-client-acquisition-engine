@@ -1,5 +1,4 @@
 import Link from 'next/link';
-import HeroNetwork from '@/components/home/HeroNetwork';
 import '@/components/cinematic/scenes.css';
 import { CheckCircle2, Search, Send, Trophy } from 'lucide-react';
 
@@ -34,7 +33,6 @@ export default function AuthShell({ title, subtitle, children, footer }: { title
     <div className="auth-cine min-h-dvh overflow-x-hidden bg-slate-50 lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]" style={{ paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'env(safe-area-inset-bottom)' }}>
       {/* Brand panel (desktop) */}
       <aside className="relative overflow-hidden hidden lg:flex flex-col justify-between bg-purple-600 text-white px-12 py-12 xl:px-16">
-        <div className="auth-map"><HeroNetwork className="w-full h-full" /></div>
         <Link href="/" className="relative inline-flex items-center gap-3 w-fit" aria-label="Runvax home">
           <Mark size={38} light />
           <span className="text-[22px] font-extrabold tracking-tight">RUNVAX</span>
