@@ -322,6 +322,22 @@ export function paymentFailedHtml(name: string, plan: string, appUrl: string, ap
   return emailShell(appName, body, `Your ${planLabel} plan payment failed — you've been moved to the free tier.`);
 }
 
+/** Sent when a renewal fails: the plan stays active through the grace window, so this is a warning, not a downgrade notice. */
+export function paymentGraceHtml(name: string, plan: string, graceEnd: string, appUrl: string, appName: string): string {
+  const planLabel = plan.charAt(0).toUpperCase() + plan.slice(1);
+  const body = `
+    ${iconBadge('⚠️', '#d97706')}
+    <h1 style="margin:0 0 16px;font-size:28px;font-weight:800;color:#0f172a;letter-spacing:-0.6px;">We couldn't renew your plan</h1>
+    <p style="margin:0 0 16px;font-size:16px;color:#475569;line-height:1.7;">Hi <strong style="color:#1e293b;">${name}</strong>,</p>
+    <p style="margin:0 0 28px;font-size:16px;color:#475569;line-height:1.7;">
+      Your renewal payment for the <strong style="color:#d97706;">${planLabel} plan</strong> didn't go through. <strong>Nothing has changed yet</strong> — you keep full access until <strong>${graceEnd}</strong>. Update your payment method before then to stay on ${planLabel}.
+    </p>
+    ${ctaButton('Update payment', `${appUrl}/pricing`)}
+    ${securityNotice('💳 Common causes: expired card, insufficient funds, or the bank declined the transaction.')}
+  `;
+  return emailShell(appName, body, `Your ${planLabel} renewal failed — you keep access until ${graceEnd}.`);
+}
+
 // ─── #2b Plan expired (natural expiry, not a failed payment) ───────────────
 
 export function planExpiredHtml(name: string, plan: string, appUrl: string, appName: string): string {

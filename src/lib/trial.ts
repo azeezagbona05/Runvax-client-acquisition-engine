@@ -29,6 +29,7 @@ export async function grantTrial(userId: string, opts: { trustVerified?: boolean
     await prisma.$transaction([
       prisma.payment.create({ data: { userId, reference: `trial_${userId}`, plan: TRIAL_PLAN, amount: 0, status: 'trial' } }),
       prisma.user.update({ where: { id: userId }, data: { plan: TRIAL_PLAN, planExpiresAt: expiresAt, expiryReminderSentAt: null } }),
+      prisma.subscriptionHistory.create({ data: { userId, kind: 'trial_started', dedupeKey: `trial:${userId}`, toPlan: TRIAL_PLAN, periodEnd: expiresAt, actorType: 'system' } }),
     ]);
   } catch (e) {
     if ((e as { code?: string }).code === 'P2002') return { ok: false, code: 'TRIAL_USED' };

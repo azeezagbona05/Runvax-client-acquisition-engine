@@ -16,6 +16,7 @@
 //   18_career_applications -> new table JobApplication (prepared applications + approvals)
 //   19_career_management   -> new tables CareerResponse, CareerInterview (employer replies, interviews)
 //   20_career_submissions  -> new table ApplicationSubmission (auto-submit queue + evidence)
+//   24_payment_safety      -> new tables PaymentEvent, SubscriptionHistory, PaymentRefund + User.graceEndsAt, Payment.currency/provider (multi-tenant phase 0b)
 // Additive only. Each migration is skipped if it is already applied, so it is safe to run twice.
 // It never touches migrations 0-3 or any existing RUNVAX 1.0 table. Pass --yes to skip the confirmation prompt.
 const fs = require('fs');
@@ -44,6 +45,7 @@ const MIGRATIONS = [
   { dir: '20_career_submissions', tables: ['ApplicationSubmission'], columns: [] },
   { dir: '21_lead_appointments', tables: ['LeadAppointment'], columns: [] },
   { dir: '22_team_crm', tables: ['CrmMember', 'LeadAssignment', 'CrmTask', 'CrmNote'], columns: [] },
+  { dir: '24_payment_safety', tables: ['PaymentEvent', 'SubscriptionHistory', 'PaymentRefund'], columns: [], extraColumns: ['User.graceEndsAt', 'Payment.currency', 'Payment.provider'] },
 ];
 
 (async () => {
@@ -59,8 +61,11 @@ const MIGRATIONS = [
       const tables = await tablesNow();
       const cols = m.columns.length ? await colsNow() : [];
       const haveT = m.tables.filter((t) => tables.includes(t)).length;
-      const haveC = m.columns.filter((c) => cols.includes(c)).length;
-      const total = m.tables.length + m.columns.length;
+      // `extraColumns` are 'Table.column' pairs on any table (migration 24 alters User and Payment); plain `columns` stay OutreachLead-only.
+      const extra = m.extraColumns ?? [];
+      const extraNow = extra.length ? (await db.$queryRawUnsafe("SELECT CONCAT(table_name, '.', column_name) AS c FROM information_schema.columns WHERE table_schema = DATABASE()")).map((r) => r.c || r.C) : [];
+      const haveC = m.columns.filter((c) => cols.includes(c)).length + extra.filter((c) => extraNow.includes(c)).length;
+      const total = m.tables.length + m.columns.length + extra.length;
       if (haveT + haveC === total) { console.log(`${m.dir}: already applied.`); continue; }
       if (haveT + haveC > 0) { console.error(`${m.dir}: partly applied (${haveT + haveC} of ${total} objects exist). Stopping so nothing is changed by guesswork.`); process.exit(1); }
       // Migration 6 builds on migration 5's tables.
@@ -69,7 +74,7 @@ const MIGRATIONS = [
       // Dry-run the ordering: migration 5 must run before the check for 6 can see its tables, so apply as we go.
       if (!process.argv.includes('--yes')) {
         const rl = require('readline').createInterface({ input: process.stdin, output: process.stdout });
-        const what = [...m.tables.map((t) => `table ${t}`), ...m.columns.map((c) => `column OutreachLead.${c}`)].join(', ');
+        const what = [...m.tables.map((t) => `table ${t}`), ...m.columns.map((c) => `column OutreachLead.${c}`), ...(m.extraColumns ?? []).map((c) => `column ${c}`)].join(', ');
         const ans = await new Promise((r) => rl.question(`Apply ${m.dir} to '${name}' (adds ${what})? Type YES: `, r));
         rl.close();
         if (ans.trim() !== 'YES') { console.log('Cancelled.'); process.exit(1); }

@@ -1,0 +1,61 @@
+// Classifies every Next.js route handler by the guard it applies. Shared by route-inventory.mjs and tests/security/route-guards.test.ts.
+import fs from 'node:fs';
+import path from 'node:path';
+
+export const GUARDS = {
+  user: /requireVerifiedUser|requireUser|requireCampaignUser|requireCampaignSender|requireCrm|requireFeature|requireAcquisitionAccess|getServerSession|getToken\(|checkAndIncrementAI|checkAndIncrementSearch/,
+  admin: /requireAdmin|isAdminSession|adminTokenValid|requireAcquisitionAccess/,
+  cron: /guardCron/,
+  signature: /verifyWebhookSignature|signatureOk|timingSafeEqual|verifyMcpToken|x-hub-signature/i,
+};
+
+/** Routes that are public ON PURPOSE. Every entry needs a reason; a new unguarded route must be added here deliberately. */
+export const PUBLIC_ALLOWLIST = [
+  [/^src\/app\/api\/auth\//, 'NextAuth + registration / verification / password-reset flows'],
+  [/^src\/app\/api\/admin-auth\//, 'admin sign-in code flow (checks its own credentials)'],
+  [/^src\/app\/api\/finder\/geo/, 'public location lookup'],
+  [/^src\/app\/api\/plans/, 'public pricing data'],
+  [/^src\/app\/api\/public-stats/, 'public aggregate counters'],
+  [/^src\/app\/api\/site-status/, 'public maintenance / banner state'],
+  [/^src\/app\/api\/unsubscribe/, 'tokenised unsubscribe link'],
+  [/^src\/app\/api\/oc\//, 'email open/click tracking pixels (tokenised)'],
+  [/^src\/app\/api\/site-agent\//, 'public widget protocol (agent key in the URL)'],
+  [/^src\/app\/api\/agent-channel\//, 'Telegram webhook (secret in the URL/header)'],
+  [/^src\/app\/api\/whatsapp\/webhook\//, 'WhatsApp webhook (verify token / signature)'],
+  [/^src\/app\/api\/payments\/verify/, 'checkout redirect; verifies with Paystack and applies nothing itself'],
+  [/^src\/app\/api\/growth\/collect/, 'public analytics beacon'],
+  [/^src\/app\/api\/.*\/callback\//, 'OAuth callback (state-checked)'],
+  [/^src\/app\/api\/chat\//, 'public visitor chat endpoint (agent key)'],
+];
+
+export function walk(dir) {
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const p = path.join(dir, e.name);
+    return e.isDirectory() ? walk(p) : e.name === 'route.ts' || e.name === 'route.tsx' ? [p] : [];
+  });
+}
+
+export function classify(root) {
+  const api = path.join(root, 'src/app/api');
+  return walk(api).map((f) => {
+    const rel = path.relative(root, f);
+    const src = fs.readFileSync(f, 'utf8');
+    const methods = [...src.matchAll(/export\s+(?:async\s+)?function\s+(GET|POST|PUT|PATCH|DELETE)\b/g)].map((m) => m[1]);
+    const tags = Object.entries(GUARDS).filter(([, re]) => re.test(src)).map(([k]) => k);
+    const allow = PUBLIC_ALLOWLIST.find(([re]) => re.test(rel));
+    return { route: rel, methods, guards: tags, publicReason: allow ? allow[1] : null };
+  }).sort((a, b) => a.route.localeCompare(b.route));
+}
+
+/** Problems the tripwire fails on. */
+export function violations(rows) {
+  const out = [];
+  for (const r of rows) {
+    const isAdmin = /^src\/app\/api\/admin\//.test(r.route);
+    const isCron = /^src\/app\/api\/cron\//.test(r.route);
+    if (isAdmin && !r.guards.includes('admin')) out.push(`${r.route}: admin route without an admin guard`);
+    else if (isCron && !r.guards.includes('cron')) out.push(`${r.route}: cron route without guardCron`);
+    else if (!isAdmin && !isCron && !r.guards.length && !r.publicReason) out.push(`${r.route}: no guard and not on the public allowlist`);
+  }
+  return out;
+}

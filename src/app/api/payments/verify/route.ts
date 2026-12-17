@@ -1,60 +1,37 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyTransaction } from '@/lib/paystack';
-import { prisma } from '@/lib/prisma';
+import { recordEvent } from '@/lib/billing/events';
+import { processPaymentEvent } from '@/lib/billing/process';
 
 export const dynamic = 'force-dynamic';
 
-// Paystack redirects here after payment: /api/payments/verify?reference=xxx
+// Paystack redirects the browser here after payment: /api/payments/verify?reference=xxx
+// This URL is public and replayable, so it never writes a plan itself. It asks Paystack whether the charge really succeeded, then hands it to
+// the same event inbox the webhook uses (same key), so the webhook and this redirect can never both apply the charge, and replaying the URL does nothing.
+
+const REF = /^[A-Za-z0-9_.=-]{6,120}$/;
+
 export async function GET(req: NextRequest) {
-  const reference = req.nextUrl.searchParams.get('reference');
-  if (!reference) {
-    return NextResponse.redirect(new URL('/pricing?error=missing_reference', req.url));
-  }
+  const reference = req.nextUrl.searchParams.get('reference') ?? '';
+  const go = (path: string) => NextResponse.redirect(new URL(path, req.url));
+  if (!reference) return go('/pricing?error=missing_reference');
+  if (!REF.test(reference)) return go('/pricing?error=invalid_reference');
 
   try {
     const tx = await verifyTransaction(reference);
+    if (tx.status !== 'success' || tx.reference !== reference) return go('/pricing?error=payment_failed');
 
-    if (tx.status !== 'success') {
-      return NextResponse.redirect(new URL(`/pricing?error=payment_failed`, req.url));
-    }
+    const event = { event: 'charge.success', data: { ...tx } as unknown as Record<string, unknown> };
+    const { row } = await recordEvent({ eventKey: `charge.success::${reference}`, eventType: 'charge.success', payload: event, source: 'verify', reference });
+    const r = await processPaymentEvent(row.id);
 
-    // Extract plan from metadata
-    const plan = (tx.metadata?.plan as string | undefined) ?? 'pro';
-    const userId = tx.metadata?.userId as string | undefined;
-
-    if (!userId) {
-      return NextResponse.redirect(new URL('/pricing?error=missing_user', req.url));
-    }
-
-    // Upsert payment record
-    await prisma.payment.upsert({
-      where: { reference },
-      create: {
-        userId,
-        reference,
-        plan,
-        amount: tx.amount,
-        status: 'success',
-      },
-      update: { status: 'success' },
-    });
-
-    // Upgrade the user's plan
-    await prisma.user.update({
-      where: { id: userId },
-      data: {
-        plan,
-        paystackCustomerCode: tx.customer.customer_code ?? null,
-        paystackSubscriptionCode: tx.subscription?.subscription_code ?? null,
-        // Plan active for 35 days (5 day buffer on monthly)
-        planExpiresAt: new Date(Date.now() + 35 * 24 * 60 * 60 * 1000),
-        expiryReminderSentAt: null, // plan just renewed — allow future reminders again
-      },
-    });
-
-    return NextResponse.redirect(new URL('/dashboard?upgraded=1', req.url));
-  } catch (err: unknown) {
-    console.error('Payment verify error:', err);
-    return NextResponse.redirect(new URL('/pricing?error=verify_failed', req.url));
+    if (r.outcome === 'processed') return go('/dashboard?upgraded=1');
+    if (r.outcome === 'ignored') return go(`/pricing?error=${encodeURIComponent(r.note ?? 'not_applied')}`);
+    // busy = the webhook is applying it right now; the plan will be active momentarily.
+    if (r.outcome === 'busy') return go('/dashboard?upgraded=1');
+    return go('/pricing?error=verify_failed');
+  } catch (err) {
+    console.error('Payment verify error:', err instanceof Error ? err.message : err);
+    return go('/pricing?error=verify_failed');
   }
 }

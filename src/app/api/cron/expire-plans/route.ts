@@ -1,8 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
+import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { createTransporter, planExpiredHtml } from '@/lib/email';
 import { getAppUrl, getAppName } from '@/lib/url';
 import { guardCron } from '@/lib/cron';
+import { processPaymentEvent } from '@/lib/billing/process';
+import { recordHistory } from '@/lib/billing/history';
+import { MAX_EVENT_ATTEMPTS } from '@/lib/billing/policy';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -18,25 +22,38 @@ export async function GET(req: NextRequest) {
 
   const now = new Date();
 
-  const expired = await prisma.user.findMany({
-    where: {
-      plan: { not: 'free' },
-      planExpiresAt: { lte: now },
-    },
-    select: { id: true, email: true, name: true, plan: true },
+  // Retry payment events that failed or got stuck mid-processing (the webhook may not be redelivered once Paystack gives up).
+  const stuck = await prisma.paymentEvent.findMany({
+    where: { OR: [{ status: 'failed' }, { status: 'received', receivedAt: { lt: new Date(now.getTime() - 5 * 60_000) } }, { status: 'processing', lockedUntil: { lt: now } }], attempts: { lt: MAX_EVENT_ATTEMPTS } },
+    select: { id: true }, orderBy: { receivedAt: 'asc' }, take: 20,
+  });
+  for (const e of stuck) await processPaymentEvent(e.id).catch(() => {});
+
+  // Access ends at the LATER of the paid period and the grace window (7 days after a failed renewal / cancellation).
+  const accessOver: Prisma.UserWhereInput = {
+    plan: { not: 'free' },
+    planExpiresAt: { lte: now },
+    OR: [{ graceEndsAt: null }, { graceEndsAt: { lte: now } }],
+  };
+  const candidates = await prisma.user.findMany({
+    where: accessOver,
+    select: { id: true, email: true, name: true, plan: true, planExpiresAt: true },
   });
 
-  if (expired.length === 0) {
-    return NextResponse.json({ ok: true, downgraded: 0, at: now.toISOString() });
+  const expired: typeof candidates = [];
+  for (const u of candidates) {
+    // Re-check the same condition inside the write: a charge that landed after the read must win.
+    const r = await prisma.user.updateMany({ where: { id: u.id, ...accessOver, planExpiresAt: u.planExpiresAt }, data: { plan: 'free', planExpiresAt: null, graceEndsAt: null, expiryReminderSentAt: null } });
+    if (r.count !== 1) continue;
+    expired.push(u);
+    await recordHistory(prisma, { userId: u.id, kind: 'expired', dedupeKey: `expire:${u.id}:${u.planExpiresAt?.getTime() ?? 0}`, fromPlan: u.plan, toPlan: 'free', actorType: 'system' }).catch(() => {});
   }
 
-  await prisma.user.updateMany({
-    where: { id: { in: expired.map((u) => u.id) } },
-    data: { plan: 'free', planExpiresAt: null, expiryReminderSentAt: null },
-  });
+  if (expired.length === 0) {
+    return NextResponse.json({ ok: true, downgraded: 0, retried: stuck.length, at: now.toISOString() });
+  }
 
-  // Durable churn trail for Argus's Revenue/Growth signal — the updateMany
-  // above leaves no per-user record on its own.
+  // Durable churn trail for Argus's Revenue/Growth signal.
   await prisma.adminAuditLog.createMany({
     data: expired.map((u) => ({
       actorEmail: 'system',
@@ -72,5 +89,5 @@ export async function GET(req: NextRequest) {
     skipped = expired.length;
   }
 
-  return NextResponse.json({ ok: true, downgraded: expired.length, sent, skipped, at: now.toISOString() });
+  return NextResponse.json({ ok: true, downgraded: expired.length, sent, skipped, retried: stuck.length, at: now.toISOString() });
 }

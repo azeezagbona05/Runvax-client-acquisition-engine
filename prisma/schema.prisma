@@ -19,6 +19,7 @@ model User {
   paystackSubscriptionCode String?
   planExpiresAt            DateTime?
   expiryReminderSentAt     DateTime? // set when Argus emails a renewal reminder; cleared whenever planExpiresAt is (re)extended
+  graceEndsAt              DateTime? // set when a renewal payment fails: the paid plan stays active until the later of this and planExpiresAt (7 days); cleared on a successful charge
   searchLimitOverride      Int? // null = use plan default; set to override daily search limit
   blockedLocations         String?                  @db.Text // JSON string[] of blocked location keywords
   blockedCountries         String?                  @db.Text // JSON string[] of blocked country codes e.g. ["NG","GH"]
@@ -83,6 +84,8 @@ model User {
   acquisitionScores          AcquisitionScore[]
   acquisitionPageCache       AcquisitionPageCache[]
   acquisitionOutcomes        AcquisitionOutcome[]
+
+  @@index([graceEndsAt])
 }
 
 model WebAuthnCredential {
@@ -445,6 +448,9 @@ model Payment {
   amount    Int
   status    String   @default("success")
   paidAt    DateTime @default(now())
+  currency  String?  @db.VarChar(3)
+  provider  String?  @db.VarChar(16)
+  refunds   PaymentRefund[]
 
   @@index([userId])
 }
@@ -1790,4 +1796,96 @@ model ApplicationSubmission {
   @@index([userId, createdAt])
   @@index([status, createdAt])
   @@index([applicationId])
+}
+
+// ─── Multi-tenant foundation, phase 0b: payment safety ───────────────────────────────────────────────────────────────
+// Every provider webhook (and the post-checkout redirect) is first written to PaymentEvent. The unique (provider, eventKey)
+// is what makes a replayed event a no-op; `status` makes a failed one retryable. Additive: no existing column changes meaning.
+model PaymentEvent {
+  id          String    @id @default(cuid())
+  provider    String    @db.VarChar(16)
+  // "<event type>::<the event's own reference>" (or a hash of the body when it has none): the same delivery always maps to the same key.
+  eventKey    String    @db.VarChar(190)
+  eventType   String    @db.VarChar(48)
+  reference   String?   @db.VarChar(191)
+  userId      String?   @db.VarChar(191)
+  // Reserved for organization billing (phase 5); plain column until organizations exist.
+  orgId       String?   @db.VarChar(191)
+  // The provider payload with card authorization details removed.
+  payload     Json
+  // webhook | verify | replay
+  source      String    @default("webhook") @db.VarChar(10)
+  // received | processing | processed | failed | ignored | dead
+  status      String    @default("received") @db.VarChar(12)
+  attempts    Int       @default(0)
+  lockedUntil DateTime?
+  // Why it was ignored, or the last error (short; never a payload).
+  note        String?   @db.VarChar(300)
+  receivedAt  DateTime  @default(now())
+  processedAt DateTime?
+  history     SubscriptionHistory[]
+  refunds     PaymentRefund[]
+
+  @@unique([provider, eventKey])
+  @@index([status, receivedAt])
+  @@index([reference])
+}
+
+// What happened to an account's paid plan, in order. Append-only. `dedupeKey` makes every write idempotent. userId is deliberately
+// NOT a foreign key: financial history must survive an account deletion.
+model SubscriptionHistory {
+  id          String        @id @default(cuid())
+  userId      String        @db.VarChar(191)
+  orgId       String?       @db.VarChar(191)
+  // activated | renewed | plan_changed | payment_failed | grace_started | grace_cleared | disabled | expired | trial_started | manual_adjust | refund_review_opened | access_revoked_after_refund
+  kind        String        @db.VarChar(32)
+  fromPlan    String?       @db.VarChar(32)
+  toPlan      String?       @db.VarChar(32)
+  periodEnd   DateTime?
+  graceEndsAt DateTime?
+  paymentRef  String?       @db.VarChar(191)
+  eventId     String?
+  event       PaymentEvent? @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  // system | admin | user
+  actorType   String        @db.VarChar(8)
+  actorId     String?       @db.VarChar(191)
+  data        Json?
+  dedupeKey   String        @unique @db.VarChar(190)
+  occurredAt  DateTime      @default(now())
+
+  @@index([userId, occurredAt])
+  @@index([orgId, occurredAt])
+}
+
+// A refund the provider told us about. It opens a REVIEW. Access is never changed by the event itself: only a recorded
+// admin decision (keep_access | revoke_access) can change it.
+model PaymentRefund {
+  id               String        @id @default(cuid())
+  userId           String?       @db.VarChar(191)
+  orgId            String?       @db.VarChar(191)
+  paymentId        String?
+  payment          Payment?      @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  // The original charge's reference.
+  reference        String?       @db.VarChar(191)
+  providerRefundId String        @unique @db.VarChar(120)
+  amount           Int?
+  currency         String?       @db.VarChar(3)
+  // pending | processing | processed | failed | needs-attention
+  providerStatus   String        @db.VarChar(20)
+  // pending_review | decided
+  reviewStatus     String        @default("pending_review") @db.VarChar(14)
+  // keep_access | revoke_access
+  decision         String?       @db.VarChar(14)
+  decisionNote     String?       @db.VarChar(500)
+  decidedBy        String?       @db.VarChar(191)
+  decidedAt        DateTime?
+  accessChangedAt  DateTime?
+  eventId          String?
+  event            PaymentEvent? @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  @@index([reviewStatus, createdAt])
+  @@index([userId])
+  @@index([reference])
 }

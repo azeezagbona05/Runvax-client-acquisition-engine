@@ -49,6 +49,7 @@ export interface VerifyResult {
   reference: string;
   amount: number;       // smallest unit of the transaction currency
   currency?: string;
+  paid_at?: string;
   customer: { email: string; customer_code: string };
   subscription?: { subscription_code: string; status: string };
   metadata?: Record<string, unknown>;
