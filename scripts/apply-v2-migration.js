@@ -17,6 +17,7 @@
 //   19_career_management   -> new tables CareerResponse, CareerInterview (employer replies, interviews)
 //   20_career_submissions  -> new table ApplicationSubmission (auto-submit queue + evidence)
 //   24_payment_safety      -> new tables PaymentEvent, SubscriptionHistory, PaymentRefund + User.graceEndsAt, Payment.currency/provider (multi-tenant phase 0b)
+//   25_org_core            -> new tables Organization, Membership, Invitation, OrganizationSettings, OrgAuditLog, BackfillCheckpoint (multi-tenant phase 1)
 // Additive only. Each migration is skipped if it is already applied, so it is safe to run twice.
 // It never touches migrations 0-3 or any existing RUNVAX 1.0 table. Pass --yes to skip the confirmation prompt.
 const fs = require('fs');
@@ -46,6 +47,7 @@ const MIGRATIONS = [
   { dir: '21_lead_appointments', tables: ['LeadAppointment'], columns: [] },
   { dir: '22_team_crm', tables: ['CrmMember', 'LeadAssignment', 'CrmTask', 'CrmNote'], columns: [] },
   { dir: '24_payment_safety', tables: ['PaymentEvent', 'SubscriptionHistory', 'PaymentRefund'], columns: [], extraColumns: ['User.graceEndsAt', 'Payment.currency', 'Payment.provider'] },
+  { dir: '25_org_core', tables: ['Organization', 'Membership', 'Invitation', 'OrganizationSettings', 'OrgAuditLog', 'BackfillCheckpoint'], columns: [] },
 ];
 
 (async () => {

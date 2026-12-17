@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 export const GUARDS = {
-  user: /requireVerifiedUser|requireUser|requireCampaignUser|requireCampaignSender|requireCrm|requireFeature|requireAcquisitionAccess|getServerSession|getToken\(|checkAndIncrementAI|checkAndIncrementSearch/,
+  user: /requireOrg|requireVerifiedUser|requireUser|requireCampaignUser|requireCampaignSender|requireCrm|requireFeature|requireAcquisitionAccess|getServerSession|getToken\(|checkAndIncrementAI|checkAndIncrementSearch/,
   admin: /requireAdmin|isAdminSession|adminTokenValid|requireAcquisitionAccess/,
   cron: /guardCron/,
   signature: /verifyWebhookSignature|signatureOk|timingSafeEqual|verifyMcpToken|x-hub-signature/i,

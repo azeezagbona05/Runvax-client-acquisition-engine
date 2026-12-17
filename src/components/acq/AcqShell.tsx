@@ -19,39 +19,42 @@ import TrialBanner from './TrialBanner';
 import { SiteBanner } from '../SiteNotice';
 import { useUpgrade } from '@/context/UpgradeContext';
 import { useAcq } from './AcqProvider';
+import OrgSwitcher from '@/components/org/OrgSwitcher';
+import { ORG_CHANGED_EVENT } from '@/context/OrgContext';
 
 type NavItem = { href: string; label: string; icon: typeof Home; exact?: boolean; badge?: boolean; not?: string[] };
 type NavGroup = { heading?: string; items: ReadonlyArray<NavItem> };
 
 /** Prospecting: finding leads and winning clients, including the AI team that runs campaigns (not the agents built in the Studio). */
 const PROSPECTING_NAV: NavGroup[] = [
-  { items: [{ href: '/client-acquisition', label: 'Home', icon: Home, exact: true }] },
-  { heading: 'Prospecting & Campaigns', items: [
+  { heading: 'Overview', items: [{ href: '/client-acquisition', label: 'Home', icon: Home, exact: true }] },
+  { heading: 'Acquire customers', items: [
     { href: DEFAULT_HOME, label: 'Find Prospects', icon: MapPin },
     { href: '/client-acquisition/crm', label: 'CRM', icon: Contact },
     { href: '/client-acquisition/leads', label: 'Lead Lists', icon: Users },
     { href: '/client-acquisition/campaigns', label: 'Campaigns', icon: Send },
-    { href: '/client-acquisition/appointments', label: 'Appointments', icon: CalendarCheck },
     { href: '/client-acquisition/automation', label: 'Automation Builder', icon: Wand2 },
     { href: '/client-acquisition/campaign-agents', label: 'Campaign AI Agents', icon: Network },
     { href: '/client-acquisition/activity', label: 'Email Activity', icon: Mail },
     { href: '/client-acquisition/results', label: 'Results & Revenue', icon: BarChart3 },
-    { href: '/client-acquisition/inbox', label: 'Inbox & Opportunities', icon: MessageCircle, badge: true },
     { href: '/client-acquisition/templates', label: 'Templates', icon: FileText },
   ] },
-  { heading: 'Workspace', items: [
+  { heading: 'Convert customers', items: [
+    { href: '/client-acquisition/inbox', label: 'Inbox & Opportunities', icon: MessageCircle, badge: true },
+    { href: '/client-acquisition/appointments', label: 'Appointments', icon: CalendarCheck },
+  ] },
+  { heading: 'Organization', items: [
     { href: '/client-acquisition/integrations', label: 'Integrations', icon: Zap },
     { href: SETTINGS_HOME, label: 'Settings', icon: Settings },
   ] },
 ];
 
-/** AI Agent Studio: everything about building, deploying and watching AI agents. */
+/** AI Agent Studio: everything about building, deploying and watching AI agents. The Career Agent is personal (yours, not the organization's) and sits apart. */
 const STUDIO_NAV: NavGroup[] = [
-  { items: [{ href: STUDIO_HOME, label: 'Overview', icon: LayoutDashboard, exact: true }] },
-  { heading: 'Agents', items: [
+  { heading: 'Overview', items: [{ href: STUDIO_HOME, label: 'Overview', icon: LayoutDashboard, exact: true }] },
+  { heading: 'AI agents', items: [
     { href: STUDIO_BUILD, label: 'Build an Agent', icon: Sparkles },
     { href: '/client-acquisition/agents', label: 'My AI Agents', icon: Bot, not: [STUDIO_BUILD] },
-    { href: '/client-acquisition/career', label: 'Career Agent', icon: Briefcase },
     { href: '/client-acquisition/studio/templates', label: 'Agent Templates', icon: LayoutTemplate },
   ] },
   { heading: 'Run & improve', items: [
@@ -60,9 +63,12 @@ const STUDIO_NAV: NavGroup[] = [
     { href: '/client-acquisition/studio/conversations', label: 'Conversations', icon: MessagesSquare },
     { href: '/client-acquisition/studio/analytics', label: 'Analytics', icon: BarChart3 },
   ] },
-  { heading: 'Workspace', items: [
+  { heading: 'Organization', items: [
     { href: '/client-acquisition/integrations', label: 'Integrations', icon: Zap },
     { href: SETTINGS_HOME, label: 'Settings', icon: Settings },
+  ] },
+  { heading: 'Personal (just you)', items: [
+    { href: '/client-acquisition/career', label: 'Career Agent', icon: Briefcase },
   ] },
 ];
 
@@ -80,7 +86,7 @@ function useWorkspace(pathname: string): Workspace {
   return own ?? remembered;
 }
 
-/** The workspace switcher: shows where you are and moves you between Prospecting and AI Agent Studio. */
+/** The module switcher: moves between Prospecting and AI Agent Studio. It is NOT the organization selector (that is OrgSwitcher, above it). */
 function WorkspaceSwitcher({ current, rail, onNavigate }: { current: Workspace; rail: boolean; onNavigate: () => void }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -94,19 +100,19 @@ function WorkspaceSwitcher({ current, rail, onNavigate }: { current: Workspace; 
   const choose = () => { setOpen(false); onNavigate(); };
   return (
     <div ref={ref} style={{ position: 'relative', padding: rail ? '0 10px 6px' : '0 12px 6px' }}>
-      <button type="button" onClick={() => setOpen((v) => !v)} aria-haspopup="listbox" aria-expanded={open} aria-label={`Workspace: ${WORKSPACE_LABEL[current].name}. Switch workspace`} title={rail ? `Workspace: ${WORKSPACE_LABEL[current].name}` : undefined}
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-haspopup="listbox" aria-expanded={open} aria-label={`Module: ${WORKSPACE_LABEL[current].name}. Switch module`} title={rail ? `Module: ${WORKSPACE_LABEL[current].name}` : undefined}
         style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: rail ? 'center' : 'flex-start', gap: 10, padding: rail ? '8px 0' : '8px 10px', border: '1px solid var(--line)', borderRadius: 12, background: '#faf5ff', textAlign: 'left' }}>
         <span style={{ flex: 'none', width: 32, height: 32, borderRadius: 9, background: '#9333ea', color: '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}><Icon size={17} /></span>
         {!rail && <>
           <span style={{ flex: 1, minWidth: 0, lineHeight: 1.2 }}>
-            <span className="acq-faint" style={{ display: 'block', fontSize: 10.5, fontWeight: 700, letterSpacing: '.06em', textTransform: 'uppercase' }}>Workspace</span>
+            <span className="acq-faint" style={{ display: 'block', fontSize: 10.5, fontWeight: 700, letterSpacing: '.06em', textTransform: 'uppercase' }}>Module</span>
             <span style={{ display: 'block', fontSize: 14, fontWeight: 700, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{WORKSPACE_LABEL[current].name}</span>
           </span>
           <ChevronDown size={16} style={{ color: '#64748b', flex: 'none', transform: open ? 'rotate(180deg)' : undefined }} />
         </>}
       </button>
       {open && (
-        <div className="acq-dropdown" role="listbox" aria-label="Workspaces" style={{ top: 'calc(100% + 2px)', left: rail ? 10 : 12, right: rail ? undefined : 12, width: rail ? 250 : undefined, padding: 6, zIndex: 60 }}>
+        <div className="acq-dropdown" role="listbox" aria-label="Modules" style={{ top: 'calc(100% + 2px)', left: rail ? 10 : 12, right: rail ? undefined : 12, width: rail ? 250 : undefined, padding: 6, zIndex: 60 }}>
           {(Object.keys(WORKSPACE_LABEL) as Workspace[]).map((w) => {
             const I = WS_ICON[w]; const on = w === current;
             return (
@@ -295,7 +301,7 @@ function GateCard({ gate }: { gate: 'signin' | 'locked' | 'unverified' | 'setup'
 export default function AcqShell({ children }: { children: ReactNode }) {
   const { pricingVisible } = useSiteStatus();
   const pathname = usePathname();
-  const { data, gate, guest } = useAcq();
+  const { data, gate, guest, reload } = useAcq();
   const { triggerUpgrade } = useUpgrade();
   const [railPref, setRail] = useState(false);
   // The collapsed (icons only) sidebar is a desktop choice. On a phone the menu is a drawer and must always show labels.
@@ -330,6 +336,8 @@ export default function AcqShell({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('rvx:searching', collapse);
   }, []);
   const toggleRail = () => setRail((v) => { try { localStorage.setItem('acq_rail', v ? '0' : '1'); } catch { /* not saved */ } return !v; });
+
+  useEffect(() => { const on = () => { void reload(); }; window.addEventListener(ORG_CHANGED_EVENT, on); return () => window.removeEventListener(ORG_CHANGED_EVENT, on); }, [reload]);
 
   const workspace = useWorkspace(pathname);
   const active = (href: string, exact?: boolean) => (exact ? pathname === href : pathname === href || pathname.startsWith(`${href}/`));
@@ -368,6 +376,7 @@ export default function AcqShell({ children }: { children: ReactNode }) {
           )}
         </div>
         {rail && <button className="acq-icon-btn acq-only-desktop" onClick={toggleRail} aria-label="Expand sidebar" style={{ alignSelf: 'center', marginBottom: 6 }}><ChevronsRight size={18} /></button>}
+        <OrgSwitcher rail={rail} onNavigate={() => setMobileOpen(false)} />
         <WorkspaceSwitcher current={workspace} rail={rail} onNavigate={() => setMobileOpen(false)} />
 
         <nav className="acq-nav-compact" style={{ display: 'flex', flexDirection: 'column', gap: 2, padding: rail ? '8px 10px' : '8px 12px', flex: 1, overflowY: 'auto' }}>
@@ -423,6 +432,7 @@ export default function AcqShell({ children }: { children: ReactNode }) {
         <style>{`@media (min-width:1024px){.acq-main{padding-left:${rail ? 76 : 250}px}}`}</style>
         <header className="acq-topbar">
           <Link href={LANDING_HOME} className="acq-only-mobile" aria-label="RUNVAX home" style={{ display: 'inline-flex' }}><Logo compact /></Link>
+          <span className="acq-only-mobile"><OrgSwitcher variant="compact" /></span>
           <GlobalSearch />
           <div className="acq-spacer" style={{ flex: 1 }} />
           <span className={`acq-status acq-only-desktop${running ? '' : ' idle'}`}><span className="acq-dot" />{running ? 'Campaigns Running' : 'Nothing Running'}</span>

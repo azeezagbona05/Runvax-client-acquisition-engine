@@ -69,7 +69,7 @@ test('the menu is grouped by module, and the bottom-left and top-right are as be
   await page.goto('/client-acquisition', { waitUntil: 'domcontentloaded' });
   const side = page.getByRole('complementary', { name: 'Client Acquisition navigation' });
   await expect(side.getByRole('link', { name: 'Home' })).toHaveClass(/active/, { timeout: 120_000 });
-  for (const h of ['Prospecting & Campaigns', 'AI Agent Studio', 'Workspace']) await expect(side.getByText(h, { exact: true })).toBeVisible();
+  for (const h of ['Overview', 'Acquire customers', 'Convert customers', 'Organization']) await expect(side.getByText(h, { exact: true })).toBeVisible();
   for (const l of ['Find Prospects', 'Lead Lists', 'Campaigns', 'Automation Builder', 'Email Activity', 'Inbox & Opportunities', 'Templates', 'AI Agents', 'Integrations', 'Settings']) await expect(side.getByRole('link', { name: l, exact: true })).toBeVisible();
   // Bottom-left: unchanged.
   for (const l of ['Upgrade plan', 'Help & support', 'Sign out']) await expect(side.getByText(l, { exact: true })).toBeVisible();

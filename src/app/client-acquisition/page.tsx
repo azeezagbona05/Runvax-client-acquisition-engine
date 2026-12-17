@@ -12,6 +12,8 @@ import { EmptyState, Skeleton, fmtNum } from '@/components/acq/ui';
 import { timeAgo } from '@/lib/acqOverview';
 import { DEFAULT_HOME } from '@/lib/home';
 import { STUDIO_HOME } from '@/lib/workspace';
+import { ROLE_LABEL, useOrg } from '@/context/OrgContext';
+import { OrgAvatar } from '@/components/org/OrgSwitcher';
 
 const CAREER_HOME = '/client-acquisition/career';
 
@@ -26,7 +28,7 @@ function Delta({ pct }: { pct: number | null | undefined }) {
 const MODULES = [
   { href: DEFAULT_HOME, title: 'Prospecting & Campaigns', body: 'Find business leads, create AI campaigns, automate follow-ups and generate opportunities.', icon: Target, bg: '#faf5ff' },
   { href: STUDIO_HOME, title: 'AI Agent Studio', body: 'Build, customise and deploy AI receptionists, visibility agents and more for your business.', icon: Bot, bg: '#f5f3ff' },
-  { href: CAREER_HOME, title: 'Career Agent', body: 'Looking for a job? Upload your CV and the agent finds jobs and employers that fit, and writes your applications.', icon: Briefcase, bg: '#fdf4ff' },
+  { href: CAREER_HOME, title: 'Career Agent', body: 'Personal to you, not shared with any organization. Looking for a job? Upload your CV and the agent finds jobs and employers that fit, and writes your applications.', icon: Briefcase, bg: '#fdf4ff' },
 ];
 const ACTIONS = [
   { href: DEFAULT_HOME, title: 'Find Leads', body: 'Generate business prospects', icon: Target },
@@ -40,6 +42,7 @@ const ACTIONS = [
 export default function ClientAcquisitionHome() {
   const { data, days, setDays } = useAcq();
   const { data: session } = useSession();
+  const { available: orgAvailable, active: org } = useOrg();
   const router = useRouter();
   // A teammate invited to someone else's workspace lands in the CRM, not on an empty personal Home. Checked once per browser session.
   useEffect(() => {
@@ -74,6 +77,12 @@ export default function ClientAcquisitionHome() {
       <div className="acq-home-rise" style={{ paddingTop: 4, ['--i' as string]: 0 }}>
         <h1 className="acq-page-title">Welcome back{first ? `, ${first}` : ''} <span className="acq-wave" aria-hidden="true">👋</span></h1>
         <p className="acq-sub" style={{ marginTop: 2 }}>Choose a module to continue or view your overall performance.</p>
+        {orgAvailable && org && (
+          <p className="acq-sub" data-org-context style={{ marginTop: 10, display: 'inline-flex', alignItems: 'center', gap: 8, padding: '5px 12px 5px 6px', border: '1px solid var(--line)', borderRadius: 999, background: '#fff', fontSize: 13 }}>
+            <OrgAvatar org={org} size={20} />
+            <span>Working in <strong style={{ color: '#0f172a' }}>{org.name}</strong> · {ROLE_LABEL[org.role]}</span>
+          </p>
+        )}
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">

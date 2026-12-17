@@ -51,6 +51,7 @@ model User {
   usageRecords             UsageRecord[]
   searchHistory            SearchHistory[]
   payments                 Payment[]
+  memberships              Membership[]
   passwordResetTokens      PasswordResetToken[]
   emailVerificationTokens  EmailVerificationToken[]
   demoSites                DemoSite[]
@@ -1888,4 +1889,111 @@ model PaymentRefund {
   @@index([reviewStatus, createdAt])
   @@index([userId])
   @@index([reference])
+}
+
+
+// ───── Multi-tenant org core (phase 1) ─────────────────────────────────────────────────────────────
+// An Organization is the tenant. A user can belong to several (Membership). Every existing account gets a "personal" org
+// (legacyOwnerUserId) so nothing existing moves yet; later phases attach data to orgs.
+model Organization {
+  id                String    @id @default(cuid())
+  name              String    @db.VarChar(160)
+  slug              String    @unique @db.VarChar(64)
+  kind              String    @default("business") @db.VarChar(12) // personal | business
+  status            String    @default("active") @db.VarChar(12) // active | suspended | closed
+  legacyOwnerUserId String?   @unique @db.VarChar(40) // the pre-multi-tenant account this org was made from
+  createdById       String?   @db.VarChar(40)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  closedAt          DateTime?
+  purgeAfter        DateTime?
+
+  memberships Membership[]
+  invitations Invitation[]
+  settings    OrganizationSettings?
+  auditLogs   OrgAuditLog[]
+
+  @@index([status, purgeAfter])
+}
+
+model Membership {
+  id          String       @id @default(cuid())
+  orgId       String
+  org         Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role        String       @db.VarChar(12) // owner | admin | manager | agent | viewer
+  status      String       @default("active") @db.VarChar(12) // active | suspended
+  locationIds Json?
+  invitedById String?      @db.VarChar(40)
+  joinedAt    DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@unique([orgId, userId])
+  @@index([userId, status])
+  @@index([orgId, role, status])
+}
+
+model Invitation {
+  id               String       @id @default(cuid())
+  orgId            String
+  org              Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  email            String       @db.VarChar(190)
+  role             String       @db.VarChar(12)
+  tokenHash        String       @unique @db.VarChar(64) // sha256 of the emailed token; the token itself is never stored
+  status           String       @default("pending") @db.VarChar(10) // pending | accepted | revoked | expired
+  pendingKey       String?      @db.VarChar(250) // "<orgId>:<email>" while pending, NULL otherwise: one live invite per address per org
+  invitedById      String       @db.VarChar(40)
+  expiresAt        DateTime
+  acceptedByUserId String?      @db.VarChar(40)
+  acceptedAt       DateTime?
+  createdAt        DateTime     @default(now())
+
+  @@unique([pendingKey])
+  @@index([orgId, status])
+  @@index([email, status])
+  @@index([expiresAt])
+}
+
+model OrganizationSettings {
+  orgId         String       @id
+  org           Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  businessName  String?      @db.VarChar(160)
+  website       String?      @db.VarChar(255)
+  timezone      String       @default("UTC") @db.VarChar(64)
+  country       String?      @db.VarChar(2)
+  senderProfile Json?
+  sendWindow    Json?
+  branding      Json?
+  features      Json?
+  updatedAt     DateTime     @updatedAt
+}
+
+// Append-only record of who did what inside an org. (The blueprint calls it AuditLog; renamed to avoid confusion with AdminAuditLog.)
+model OrgAuditLog {
+  id         String       @id @default(cuid())
+  orgId      String
+  org        Organization @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  actorType  String       @db.VarChar(8) // user | system | admin
+  actorId    String?      @db.VarChar(40)
+  action     String       @db.VarChar(48)
+  targetType String?      @db.VarChar(24)
+  targetId   String?      @db.VarChar(40)
+  meta       Json?
+  ip         String?      @db.VarChar(45)
+  at         DateTime     @default(now())
+
+  @@index([orgId, at])
+  @@index([orgId, action, at])
+}
+
+// Resumable progress for data backfills: a job reads its cursor, works in small batches, and records progress after each one.
+model BackfillCheckpoint {
+  job       String    @id @db.VarChar(60)
+  cursor    String?   @db.VarChar(80)
+  status    String    @default("idle") @db.VarChar(10) // idle | running | done | failed
+  processed BigInt    @default(0)
+  failed    BigInt    @default(0)
+  startedAt DateTime?
+  updatedAt DateTime  @updatedAt
 }

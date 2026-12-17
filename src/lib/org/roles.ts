@@ -1,0 +1,32 @@
+/**
+ * Organization roles and what each may do. Pure (no database) so routes, UI and tests read one table.
+ * Order matters: a higher role can do everything a lower one can.
+ */
+export const ROLES = ['viewer', 'agent', 'manager', 'admin', 'owner'] as const;
+export type Role = (typeof ROLES)[number];
+export const isRole = (r: unknown): r is Role => typeof r === 'string' && (ROLES as readonly string[]).includes(r);
+export const rank = (r: Role): number => ROLES.indexOf(r);
+export const atLeast = (have: Role, need: Role): boolean => rank(have) >= rank(need);
+
+/** The lowest role allowed to perform each org-level action. Data actions (contacts, campaigns...) are added with their phases. */
+export const ACTIONS = {
+  'org.read': 'viewer',
+  'org.update': 'admin',
+  'org.close': 'owner',
+  'billing.manage': 'owner',
+  'member.list': 'agent',
+  'member.invite': 'admin',
+  'member.remove': 'admin',
+  'member.change_role': 'admin',
+  'invitation.revoke': 'admin',
+  'audit.read': 'admin',
+} as const satisfies Record<string, Role>;
+export type Action = keyof typeof ACTIONS;
+export const can = (role: Role, action: Action): boolean => atLeast(role, ACTIONS[action]);
+
+/** Roles an actor may hand out: never above their own, and only an owner can create another owner. */
+export function grantableRoles(actor: Role): Role[] {
+  if (actor === 'owner') return [...ROLES];
+  if (actor === 'admin') return ROLES.filter((r) => r !== 'owner' && r !== 'admin');
+  return [];
+}
