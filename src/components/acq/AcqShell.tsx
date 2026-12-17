@@ -20,7 +20,7 @@ import { SiteBanner } from '../SiteNotice';
 import { useUpgrade } from '@/context/UpgradeContext';
 import { useAcq } from './AcqProvider';
 import OrgSwitcher from '@/components/org/OrgSwitcher';
-import { ORG_CHANGED_EVENT } from '@/context/OrgContext';
+import { ORG_CHANGED_EVENT, useOrg } from '@/context/OrgContext';
 
 type NavItem = { href: string; label: string; icon: typeof Home; exact?: boolean; badge?: boolean; not?: string[] };
 type NavGroup = { heading?: string; items: ReadonlyArray<NavItem> };
@@ -302,6 +302,7 @@ export default function AcqShell({ children }: { children: ReactNode }) {
   const { pricingVisible } = useSiteStatus();
   const pathname = usePathname();
   const { data, gate, guest, reload } = useAcq();
+  const { available: orgAvailable, active: activeOrg } = useOrg();
   const { triggerUpgrade } = useUpgrade();
   const [railPref, setRail] = useState(false);
   // The collapsed (icons only) sidebar is a desktop choice. On a phone the menu is a drawer and must always show labels.
@@ -445,6 +446,11 @@ export default function AcqShell({ children }: { children: ReactNode }) {
 
         <main className="acq-content">
           <SiteBanner light />
+          {orgAvailable && activeOrg && activeOrg.kind !== 'personal' && (
+            <div className="acq-notice" role="note" data-org-data-notice style={{ marginBottom: 12 }}>
+              <strong>{activeOrg.name}</strong> has no data of its own yet. Your campaigns, leads, agents and conversations are still tied to your account, so they look the same in every organization. Organization-owned data is the next phase.
+            </div>
+          )}
           <TrialBanner />
           {gate && !(gate !== 'signin' && (pathname === DEFAULT_HOME || pathname === SETTINGS_HOME)) ? <GateCard gate={gate} /> : children}
         </main>
