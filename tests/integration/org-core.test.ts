@@ -26,6 +26,7 @@ const ids = [A, B, C];
 
 async function wipe() {
   await prisma.$executeRawUnsafe('DELETE FROM `OrgAuditLog`');
+  await prisma.$executeRawUnsafe('DELETE FROM `CrmMember`');
   await prisma.$executeRawUnsafe('DELETE FROM `Invitation`');
   await prisma.$executeRawUnsafe('DELETE FROM `OrganizationSettings`');
   await prisma.$executeRawUnsafe('DELETE FROM `Membership`');

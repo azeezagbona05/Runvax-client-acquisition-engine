@@ -19,7 +19,7 @@ async function handleGet(req: NextRequest) {
   const q = (sp.get('q') ?? '').trim().toLowerCase().slice(0, 80);
   const page = Math.max(1, Math.floor(Number(sp.get('page')) || 1));
 
-  const { campaigns, leads } = await loadAcqData(user.userId);
+  const { campaigns, leads } = await loadAcqData(await user.scope());
   const names = new Map(campaigns.map((c) => [c.id, c.name]));
 
   const counts: Record<string, number> = { all: 0 };

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireCampaignUser } from '@/lib/campaignAuth';
+import { readOnly } from '@/lib/org/scope';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,10 +14,11 @@ type Ctx = { params: { id: string; leadId: string } };
 export async function PATCH(req: NextRequest, { params }: Ctx) {
   const user = await requireCampaignUser(req);
   if (!user.ok) return user.response;
+  const scope = await user.scope(); if (readOnly(scope)) return NextResponse.json({ error: 'Your role is read-only.' }, { status: 403 });
   const body = await req.json().catch(() => ({})) as { replied?: unknown; outcome?: unknown };
 
   const data: Record<string, unknown> = {};
-  const where: Record<string, unknown> = { id: params.leadId, campaignId: params.id, userId: user.userId };
+  const where: Record<string, unknown> = { AND: [{ id: params.leadId, campaignId: params.id }, scope.leadWhere] };
   if (body.replied !== undefined) {
     if (typeof body.replied !== 'boolean') return NextResponse.json({ error: 'replied must be true or false' }, { status: 400 });
     data.repliedAt = body.replied ? new Date() : null;
@@ -37,7 +39,7 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
   if (res.count === 0) return NextResponse.json({ error: 'Only people you have emailed can be marked as replied.' }, { status: 404 });
   // Deciding on a reply means it was a reply, but an existing reply time is kept.
   if (typeof body.outcome === 'string' && body.replied === undefined) {
-    await prisma.outreachLead.updateMany({ where: { id: params.leadId, userId: user.userId, repliedAt: null }, data: { repliedAt: new Date() } });
+    await prisma.outreachLead.updateMany({ where: { AND: [{ id: params.leadId, repliedAt: null }, scope.leadWhere] }, data: { repliedAt: new Date() } });
   }
   return NextResponse.json({ ok: true });
 }
@@ -46,7 +48,8 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
 export async function DELETE(req: NextRequest, { params }: Ctx) {
   const user = await requireCampaignUser(req);
   if (!user.ok) return user.response;
-  const where = { id: params.leadId, campaignId: params.id, userId: user.userId };
+  const scope = await user.scope(); if (readOnly(scope)) return NextResponse.json({ error: 'Your role is read-only.' }, { status: 403 });
+  const where = { AND: [{ id: params.leadId, campaignId: params.id }, scope.leadWhere] };
   const lead = await prisma.outreachLead.findFirst({ where, select: { sentAt: true } });
   if (!lead) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   if (lead.sentAt) {

@@ -4,6 +4,7 @@ import { authOptions } from '@/lib/auth';
 import { isAdminSession } from '@/lib/adminSessionShared';
 import { prisma } from '@/lib/prisma';
 import { backfillPersonalOrgs, JOB } from '@/lib/org/backfill';
+import { migrateLegacyTeam } from '@/lib/org/legacyTeam';
 import { backfillOwnership, isOwnedTable, ownershipReport } from '@/lib/org/ownership';
 
 export const dynamic = 'force-dynamic';
@@ -23,13 +24,19 @@ export async function GET() {
 
 /**
  * Admin: run (part of) a backfill. DRY RUN unless the body says { "dryRun": false }. Resumable; call again until `done` is true.
- * Body `table` (OutreachCampaign | CampaignTemplate | CustomAgent | OutreachLead) backfills row ownership instead of personal orgs.
- * Order: personal orgs first, then campaigns/templates/agents, then leads.
+ * Body `legacyTeam: true` moves the team CRM's members and pending invitations into organizations (CrmMember is never changed).
+ * Body `table` (OutreachCampaign | CampaignTemplate | CustomAgent | OutreachLead | LeadAssignment | CrmTask | CrmNote) backfills row ownership instead of personal orgs.
+ * Order: personal orgs first, then legacy team, campaigns/templates/agents, then leads, then LeadAssignment/CrmTask/CrmNote.
  */
 export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions);
   if (!isAdminSession(session)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-  const b = (await req.json().catch(() => ({}))) as { dryRun?: boolean; batchSize?: number; maxBatches?: number; restart?: boolean; table?: string };
+  const b = (await req.json().catch(() => ({}))) as { dryRun?: boolean; batchSize?: number; maxBatches?: number; restart?: boolean; table?: string; legacyTeam?: boolean };
+  if (b.legacyTeam === true) {
+    const res = await migrateLegacyTeam({ dryRun: b.dryRun !== false, batchSize: b.batchSize, maxBatches: b.maxBatches ?? 5, restart: b.restart === true });
+    if (!res.dryRun) await prisma.adminAuditLog.create({ data: { actorEmail: session.user.email, action: 'org_legacy_team_migration', title: `Legacy team migration: ${res.memberships} members, ${res.invitations} invitations, ${res.skipped} skipped, ${res.failed} failed${res.done ? ' (done)' : ''}` } });
+    return NextResponse.json(res);
+  }
   if (b.table !== undefined) {
     if (!isOwnedTable(b.table)) return NextResponse.json({ error: 'Unknown table' }, { status: 400 });
     const res = await backfillOwnership(b.table, { dryRun: b.dryRun !== false, batchSize: b.batchSize, maxBatches: b.maxBatches ?? 5, restart: b.restart === true });

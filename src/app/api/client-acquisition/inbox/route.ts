@@ -15,7 +15,7 @@ async function handleGet(req: NextRequest) {
   const user = await requireCampaignUser(req);
   if (!user.ok) return user.response;
 
-  const { campaigns, leads } = await loadAcqData(user.userId);
+  const { campaigns, leads } = await loadAcqData(await user.scope());
   const byId = new Map(campaigns.map((c) => [c.id, c]));
   const shape = (l: (typeof leads)[number]) => ({
     id: l.id, campaignId: l.campaignId, campaignName: byId.get(l.campaignId)?.name ?? 'Campaign',

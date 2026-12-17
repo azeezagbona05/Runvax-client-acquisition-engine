@@ -15,7 +15,7 @@ async function handleGet(req: NextRequest) {
 
   const type = req.nextUrl.searchParams.get('type') as ActivityType | null;
   const limit = Math.min(300, Math.max(1, Math.floor(Number(req.nextUrl.searchParams.get('limit')) || 100)));
-  const { campaigns, leads } = await loadAcqData(user.userId);
+  const { campaigns, leads } = await loadAcqData(await user.scope());
   const all = activityFeed(leads, campaigns, 5000);
   const events = (type && TYPES.includes(type) ? all.filter((e) => e.type === type) : all).slice(0, limit);
   return NextResponse.json({ events });

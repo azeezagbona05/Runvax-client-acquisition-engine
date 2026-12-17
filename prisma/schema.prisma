@@ -1274,18 +1274,21 @@ model CrmMember {
 model LeadAssignment {
   id         String       @id @default(cuid())
   ownerId    String
+  orgId String? @db.VarChar(191) // owning organization (phase 2); NULL until backfilled
   leadId     String       @unique
   lead       OutreachLead @relation(fields: [leadId], references: [id], onDelete: Cascade)
   assigneeId String
   assignedAt DateTime     @default(now())
 
   @@index([ownerId, assigneeId])
+  @@index([orgId])
 }
 
 // A thing to do: usually tied to a contact, assigned to a teammate, with a due date.
 model CrmTask {
   id         String        @id @default(cuid())
   ownerId    String
+  orgId String? @db.VarChar(191) // owning organization (phase 2); NULL until backfilled
   leadId     String?
   lead       OutreachLead? @relation(fields: [leadId], references: [id], onDelete: Cascade)
   assigneeId String?
@@ -1299,12 +1302,14 @@ model CrmTask {
   @@index([ownerId, doneAt, dueAt])
   @@index([leadId])
   @@index([assigneeId])
+  @@index([orgId])
 }
 
 // What the team did or learned about a contact. `kind`: note | call | email | whatsapp | meeting | system.
 model CrmNote {
   id        String       @id @default(cuid())
   ownerId   String
+  orgId String? @db.VarChar(191) // owning organization (phase 2); NULL until backfilled
   leadId    String
   lead      OutreachLead @relation(fields: [leadId], references: [id], onDelete: Cascade)
   authorId  String
@@ -1314,6 +1319,7 @@ model CrmNote {
 
   @@index([leadId, createdAt])
   @@index([ownerId, createdAt])
+  @@index([orgId])
 }
 
 // The WhatsApp side of a campaign contact: their phone number and whether the approved template has been sent.

@@ -17,23 +17,38 @@ export interface OwnerScope {
   orgId: string | null;
   where: Record<string, unknown>;
   create: { userId: string; orgId: string | null };
+  /** The caller's role in that organization (null when org reads are off or the org can't be resolved). */
+  role: string | null;
+  /**
+   * What a read of OutreachLead rows (and things reached through a lead) filters on: `where`, narrowed for agents and viewers to
+   * contacts nobody owns plus their own (contacts assigned exclusively to someone else stay hidden). Owner, admin and manager see all.
+   */
+  leadWhere: Record<string, unknown>;
 }
+
+const seesEveryContact = (role: string | null) => role === 'owner' || role === 'admin' || role === 'manager';
+
+/** Viewers can read but never change anything. */
+export const readOnly = (s: Pick<OwnerScope, 'role'>) => s.role === 'viewer';
 
 export const orgScopedReads = () => process.env.ORG_SCOPED_READS === '1';
 
-export function buildScope(userId: string, org: { orgId: string; orgKind: string } | null, scoped = orgScopedReads()): OwnerScope {
+export function buildScope(userId: string, org: { orgId: string; orgKind: string; role?: string } | null, scoped = orgScopedReads()): OwnerScope {
   const orgId = org?.orgId ?? null;
   const create = { userId, orgId };
-  if (!scoped || !org) return { orgId, where: { userId }, create };
+  if (!scoped || !org) return { orgId, where: { userId }, create, role: null, leadWhere: { userId } };
   const legacy = org.orgKind === 'personal' ? [{ orgId: null, userId }] : [];
-  return { orgId, where: { OR: [{ orgId: org.orgId }, ...legacy] }, create };
+  const where = { OR: [{ orgId: org.orgId }, ...legacy] };
+  const role = org.role ?? null;
+  const leadWhere = seesEveryContact(role) ? where : { AND: [where, { OR: [{ assignment: { is: null } }, { assignment: { is: { assigneeId: userId } } }] }] };
+  return { orgId, where, create, role, leadWhere };
 }
 
 export async function ownerScope(req: NextRequest | null, userId: string): Promise<OwnerScope> {
   try {
     const requested = req ? (req.headers.get(ORG_HEADER) ?? req.cookies.get(ORG_COOKIE)?.value ?? null) : null;
     const ctx = await resolveOrgContext(userId, requested);
-    return buildScope(userId, ctx ? { orgId: ctx.orgId, orgKind: ctx.orgKind } : null);
+    return buildScope(userId, ctx ? { orgId: ctx.orgId, orgKind: ctx.orgKind, role: ctx.role } : null);
   } catch (e) {
     console.error('[org] scope unavailable, using account scope:', e instanceof Error ? e.message.slice(0, 120) : 'error');
     return buildScope(userId, null);

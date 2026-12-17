@@ -37,3 +37,37 @@ Rollback: unset the flag (instant); `26_org_ownership_core/down.sql` drops the c
 ## Known limits
 - A collaborator (member of an org, not the creator) can read org rows once the flag is on, but the sender/cron still check `userId`, so they cannot send another member's campaign. Role rules arrive in Phase 4.
 - Viewers/agents are not yet blocked from writing: backend role enforcement per action is Phase 4.
+
+---
+
+# Tranche 2a: team CRM and lead reads
+
+Implements the accepted Tranche 2 design (D1-D7) for the team CRM and for reads of leads. Nothing here touches wallets, integrations, prospects or briefs (Tranche 2b).
+
+## What changed
+- **Migration `27_org_team_crm`** (additive): nullable `orgId` + index on `LeadAssignment`, `CrmTask`, `CrmNote`. `down.sql` drops them. Leads remain the contact record.
+- **Legacy team -> organizations** (`src/lib/org/legacyTeam.ts`): a `CrmMember` (owner + email + admin|member) becomes a `Membership` in the owner's personal organization (admin->admin, member->agent). Pending invitations become `Invitation` rows with token hash `legacy-<CrmMember.id>`, claimable ONLY by signing in with that VERIFIED address (same behaviour as before). `CrmMember` is never edited or deleted by the migration. Runs on demand per user (`resolveOrgContext`, 60 s memo) and in bulk via `POST /api/admin/tenant/backfill {legacyTeam:true}` (dry run by default, resumable).
+- **D7**: a user who only joined someone's team gets no personal organization (`onlyJoinedTeams`); the personal-org backfill skips them too.
+- **Access** (`src/lib/crm/access.ts`): two modes behind `ORG_SCOPED_READS`. Off = the original workspace rules, untouched. On = the active organization (resolved server-side from memberships, never from the browser id) and the caller's role:
+  | Role | Contacts | Assign | Team |
+  |---|---|---|---|
+  | owner / admin | all | anyone | invite, change roles, remove |
+  | manager | all | anyone | none |
+  | agent | unassigned + assigned to them | take unassigned / hand back own | none |
+  | viewer | unassigned only (conservative) | read-only everywhere | none |
+  Assignees must be active members. Admins cannot touch or invite owners; the last owner can never be demoted or removed.
+- **Converted to org scope + role visibility:** `/api/crm/{contacts,contacts/[id],contacts/[id]/notes,tasks,tasks/[id],team,team/[id],today}`; `/api/client-acquisition/{inbox,activity,leads,search,overview,replies,workforce}`; gates in `pipeline/[leadId]`, `appointments/[leadId]`, `outreach-campaigns/[id]` (lead list) and `outreach-campaigns/[id]/leads/[leadId]`. Viewers get 403 on every write above. New CRM rows record `orgId` (dual-write).
+- **Team screen in org mode** lists Memberships/Invitations (ids are their ids) and mirrors role changes/removals into `CrmMember` so the legacy sync cannot resurrect a removed person; in flag-off mode team edits are mirrored into the organization tables for the same reason.
+- **Backfill** (`ownership.ts`) now also covers `LeadAssignment`, `CrmTask`, `CrmNote` (from their lead; tasks with no lead from the owner's personal org). Run leads first.
+
+## Deliberately unchanged
+Ingestion and senders (`acqReplies`, `outreachSender`, WhatsApp, cron, reply respond/book) still act with the campaign creator's mailbox/calendar (`userId`): mailboxes are personal (D2). A teammate can read and work contacts but cannot send as someone else. MCP tools unchanged.
+
+## Runbook additions (each production step needs approval)
+1. Apply 26 then 27 (`scripts/apply-v2-migration.js`, additive). 2. Deploy (dual-write starts, reads unchanged). 3. Personal-org backfill (D7-aware). 4. `{legacyTeam:true}` dry run, then real. 5. Ownership backfills in order: campaigns/templates/agents, OutreachLead, LeadAssignment, CrmTask, CrmNote. 6. `GET` report: `withoutOrg: 0` everywhere. 7. Flag only after 2b.
+Rollback: unset the flag; `27/down.sql`. Invitations created in org mode are lost on a flag-off rollback only if they never reached `CrmMember` (they are not mirrored).
+
+## Known limits
+- The CRM screens still read `me.role` in the old vocabulary (owner/admin/member); managers/viewers are enforced server-side but the UI does not yet hide controls for them (`me.orgRole` is returned for the UI phase).
+- Flag off keeps the old rule that a member sees the whole workspace.
+- Reply respond/book by a teammate needs their own mailbox/calendar.

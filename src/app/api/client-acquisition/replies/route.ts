@@ -14,7 +14,7 @@ async function handleGet(req: NextRequest) {
   const user = await requireCampaignUser(req);
   if (!user.ok) return user.response;
   const rows = await prisma.campaignReply.findMany({
-    where: { userId: user.userId }, orderBy: { receivedAt: 'desc' }, take: 200,
+    where: { lead: (await user.scope()).leadWhere }, orderBy: { receivedAt: 'desc' }, take: 200,
     include: { lead: true, campaign: { select: { name: true } } },
   });
   return NextResponse.json({

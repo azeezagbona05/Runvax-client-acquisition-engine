@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { guardInstalled } from '@/lib/v2Setup';
 import { requireCampaignUser } from '@/lib/campaignAuth';
+import { readOnly } from '@/lib/org/scope';
 import { OUTCOMES } from '@/lib/appointments';
 import { logAgent } from '@/lib/acqReplies';
 
@@ -18,7 +19,8 @@ async function handle(req: NextRequest, leadId: string) {
   const user = await requireCampaignUser(req); if (!user.ok) return user.response;
   const b = await req.json().catch(() => null) as Record<string, unknown> | null;
   if (!b) return NextResponse.json({ error: 'Nothing to update.' }, { status: 400 });
-  const lead = await prisma.outreachLead.findFirst({ where: { id: leadId, userId: user.userId }, select: { id: true, campaignId: true, email: true, name: true, business: true, stage: true } });
+  const scope = await user.scope(); if (readOnly(scope)) return NextResponse.json({ error: 'Your role is read-only.' }, { status: 403 });
+  const lead = await prisma.outreachLead.findFirst({ where: { AND: [{ id: leadId }, scope.leadWhere] }, select: { id: true, campaignId: true, email: true, name: true, business: true, stage: true } });
   if (!lead) return NextResponse.json({ error: 'Contact not found.' }, { status: 404 });
 
   const ap: Record<string, unknown> = {};

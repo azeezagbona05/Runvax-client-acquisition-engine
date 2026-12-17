@@ -12,7 +12,7 @@ export const GET = (req: NextRequest) => guardInstalled(async () => {
   const { ctx } = a; const sp = new URL(req.url).searchParams;
   const q = (sp.get('q') ?? '').trim().toLowerCase(); const stage = sp.get('stage') ?? ''; const assignee = sp.get('assignee') ?? '';
   const limit = Math.min(100, Math.max(1, Number(sp.get('limit')) || 50)); const offset = Math.max(0, Number(sp.get('offset')) || 0);
-  const [rows, users] = await Promise.all([loadWorkspaceContacts(ctx.ownerId), workspaceUsers(ctx.ownerId)]);
+  const [rows, users] = await Promise.all([loadWorkspaceContacts(ctx), workspaceUsers(ctx)]);
   const who = (id: string | null) => (id ? users.find((u) => u.id === id)?.name || users.find((u) => u.id === id)?.email || 'Former teammate' : null);
   let list = rows.filter((r) => !r.queue.unsubscribed || stage === 'unsubscribed');
   if (q) list = list.filter((r) => `${r.lead.email} ${r.lead.name ?? ''} ${r.lead.business ?? ''}`.toLowerCase().includes(q));

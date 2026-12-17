@@ -11,7 +11,7 @@ export const GET = (req: NextRequest) => guardInstalled(async () => {
   const a = await requireCrm(req); if (!a.ok) return a.response;
   const { ctx } = a;
   const scope = new URL(req.url).searchParams.get('scope') === 'all' ? 'all' : 'mine';
-  const [rows, users] = await Promise.all([loadWorkspaceContacts(ctx.ownerId), workspaceUsers(ctx.ownerId)]);
+  const [rows, users] = await Promise.all([loadWorkspaceContacts(ctx), workspaceUsers(ctx)]);
   const by = new Map(rows.map((r) => [r.lead.id, r]));
   const name = (id: string | null) => (id ? users.find((u) => u.id === id)?.name || users.find((u) => u.id === id)?.email || null : null);
   const queue = buildQueue(rows.map((r) => r.queue), { userId: ctx.userId, scope }).slice(0, 100).map((i) => {

@@ -14,7 +14,7 @@ async function handleGet(req: NextRequest) {
   if (!user.ok) return user.response;
   const days = Number(req.nextUrl.searchParams.get('days'));
   const tz = Number(req.nextUrl.searchParams.get('tz'));
-  const { campaigns, leads } = await loadAcqData(user.userId);
+  const { campaigns, leads } = await loadAcqData(await user.scope());
   const mailbox = await loadMailbox(user.userId);
 
   return NextResponse.json({

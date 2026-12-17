@@ -20,7 +20,7 @@ export async function GET(req: NextRequest, { params }: Ctx) {
 
   const [leads, mailbox] = await Promise.all([
     prisma.outreachLead.findMany({
-      where: { campaignId: campaign.id },
+      where: { AND: [{ campaignId: campaign.id }, (await user.scope()).leadWhere] },
       orderBy: [{ createdAt: 'asc' }, { email: 'asc' }],
       // The token is the secret behind the open pixel and unsubscribe link, so it stays server-side.
       select: {

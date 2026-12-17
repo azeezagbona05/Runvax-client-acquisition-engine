@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { guardInstalled } from '@/lib/v2Setup';
 import { requireCampaignUser } from '@/lib/campaignAuth';
+import { readOnly } from '@/lib/org/scope';
 import { MANUAL_STAGES } from '@/lib/replyIntel';
 import { logAgent } from '@/lib/acqReplies';
 
@@ -28,7 +29,8 @@ async function handlePatch(req: NextRequest, leadId: string) {
     else if (typeof b.dealValue === 'number' && Number.isInteger(b.dealValue) && b.dealValue >= 0 && b.dealValue <= 1_000_000_000) data.dealValue = b.dealValue;
     else return NextResponse.json({ error: 'The deal value must be a whole number.' }, { status: 400 });
   }
-  const lead = await prisma.outreachLead.findFirst({ where: { id: leadId, userId: user.userId }, select: { id: true, campaignId: true, email: true, business: true, name: true } });
+  const scope = await user.scope(); if (readOnly(scope)) return NextResponse.json({ error: 'Your role is read-only.' }, { status: 403 });
+  const lead = await prisma.outreachLead.findFirst({ where: { AND: [{ id: leadId }, scope.leadWhere] }, select: { id: true, campaignId: true, email: true, business: true, name: true } });
   if (!lead) return NextResponse.json({ error: 'Contact not found.' }, { status: 404 });
   await prisma.outreachLead.update({ where: { id: lead.id }, data });
   if (typeof b.stage === 'string') await logAgent(user.userId, 'reply', `${lead.business || lead.name || lead.email} marked ${b.stage.replace('_', ' ')}`, 'Follow-ups to this contact have stopped.', lead.campaignId, lead.id);
