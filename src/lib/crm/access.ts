@@ -24,6 +24,8 @@ export interface CrmContext {
   userId: string; ownerId: string; role: CrmRole; email: string; name: string | null;
   mode: 'legacy' | 'org';
   orgId: string | null;
+  /** 'personal' = the organization that mirrors the legacy account workspace; only those are mirrored into the legacy team table. */
+  orgKind: 'personal' | 'business';
   orgRole: Role;
   /** Filter for OutreachLead rows this person may see (organization + visibility). */
   leadWhere: Record<string, unknown>;
@@ -62,7 +64,7 @@ export async function resolveWorkspace(userId: string): Promise<CrmContext | nul
   const email = u.email.trim().toLowerCase();
   const base = { userId, email, name: u.name };
   const mk = async (ownerId: string, role: CrmRole): Promise<CrmContext> => ({
-    ...base, ownerId, role, mode: 'legacy', orgId: await personalOrgIdOf(ownerId), orgRole: role === 'member' ? 'agent' : role,
+    ...base, ownerId, role, mode: 'legacy', orgId: await personalOrgIdOf(ownerId), orgKind: 'personal', orgRole: role === 'member' ? 'agent' : role,
     leadWhere: { userId: ownerId }, rowWhere: { ownerId },
   });
 
@@ -89,7 +91,7 @@ export async function resolveOrgWorkspace(userId: string, req: NextRequest | nul
   const personal = org.orgKind === 'personal';
   const visible = seesAll({ mode: 'org', orgRole: org.role }) ? [] : [visibilityFilter(userId)];
   return {
-    userId, ownerId, role: legacyRole(org.role), email: u.email.trim().toLowerCase(), name: u.name, mode: 'org', orgId: org.orgId, orgRole: org.role,
+    userId, ownerId, role: legacyRole(org.role), email: u.email.trim().toLowerCase(), name: u.name, mode: 'org', orgId: org.orgId, orgKind: personal ? 'personal' : 'business', orgRole: org.role,
     // Personal organization: rows that predate organizations (orgId NULL) still belong to the account that owns them, so nothing vanishes mid-backfill.
     leadWhere: { AND: [{ OR: [{ orgId: org.orgId }, ...(personal ? [{ orgId: null, userId: ownerId }] : [])] }, ...visible] },
     rowWhere: { OR: [{ orgId: org.orgId }, ...(personal ? [{ orgId: null, ownerId }] : [])] },

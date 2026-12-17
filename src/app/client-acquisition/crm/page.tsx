@@ -4,22 +4,23 @@ import { useCallback, useEffect, useState } from 'react';
 import { Check, Loader2 } from 'lucide-react';
 import { Card, EmptyState } from '@/components/acq/ui';
 import ContactPanel from '@/components/acq/crm/ContactPanel';
+import { capsOf, ROLE_BLURB, ROLE_LABEL, roleOf } from '@/components/acq/crm/roles';
 import { ago, call, dateLabel, send, STAGES, stageLabel, who, type Person } from '@/components/acq/crm/shared';
 
 type Tab = 'today' | 'contacts' | 'tasks' | 'team';
 interface QueueItem { leadId: string; score: number; reasons: string[]; action: string; business: string | null; name: string | null; email: string; stage: string; campaign: string; assigneeName: string | null; unassigned: boolean }
 interface ContactRow { id: string; email: string; name: string | null; business: string | null; stage: string; campaign: string; assigneeId: string | null; assigneeName: string | null; nextTask: { title: string; dueAt: string | null } | null; lastTouchAt: string | null; needsAttention: boolean }
 interface TaskRow { id: string; title: string; dueAt: string | null; assigneeName: string | null; overdue: boolean; contact: { id: string; label: string } | null }
-interface Workspace { me: { id: string; role: string; name: string | null; email: string }; users: Person[]; members: Array<{ id: string; email: string; role: string; status: string }> }
+interface Workspace { me: { id: string; role: string; orgRole?: string; mode?: string; name: string | null; email: string }; users: Array<Person & { orgRole?: string }>; members: Array<{ id: string; email: string; role: string; orgRole?: string; status: string }> }
 
-function Today({ me, open, version }: { me: string; open: (id: string) => void; version: number }) {
+function Today({ me, open, version, ws }: { me: string; open: (id: string) => void; version: number; ws: Workspace }) {
   const [scope, setScope] = useState<'mine' | 'all'>('mine'); const [list, setList] = useState<QueueItem[] | null>(null); const [err, setErr] = useState('');
   useEffect(() => { void call<{ queue: QueueItem[] }>(`/api/crm/today?scope=${scope}`).then((r) => { if (r.ok) { setList(r.j.queue); setErr(''); } else setErr(r.error); }); }, [scope, version]);
   return (
     <Card title="Who to reach out to today">
       <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap', alignItems: 'center' }}>
         <button className={`acq-btn acq-btn-sm${scope === 'mine' ? ' acq-btn-primary' : ''}`} onClick={() => setScope('mine')}>Mine and unassigned</button>
-        <button className={`acq-btn acq-btn-sm${scope === 'all' ? ' acq-btn-primary' : ''}`} onClick={() => setScope('all')}>Whole team</button>
+        <button className={`acq-btn acq-btn-sm${scope === 'all' ? ' acq-btn-primary' : ''}`} onClick={() => setScope('all')}>{ws.me.mode === 'org' && !capsOf(ws.me).seesEverything ? 'Everything I can see' : 'Whole team'}</button>
         <span className="acq-faint" style={{ fontSize: 12.5 }}>Most urgent first. Each line says why.</span>
       </div>
       {err && <div role="alert" className="acq-notice">{err}</div>}
@@ -55,7 +56,8 @@ function Contacts({ open, ws, version }: { open: (id: string) => void; ws: Works
   );
 }
 
-function Tasks({ open, version, bump }: { open: (id: string) => void; version: number; bump: () => void }) {
+function Tasks({ open, version, bump, ws }: { open: (id: string) => void; version: number; bump: () => void; ws: Workspace }) {
+  const caps = capsOf(ws.me);
   const [scope, setScope] = useState<'mine' | 'all'>('mine'); const [rows, setRows] = useState<TaskRow[] | null>(null); const [err, setErr] = useState('');
   useEffect(() => { void call<{ tasks: TaskRow[] }>(`/api/crm/tasks?scope=${scope}`).then((r) => { if (r.ok) { setRows(r.j.tasks); setErr(''); } else setErr(r.error); }); }, [scope, version]);
   const done = async (id: string) => { const r = await call(`/api/crm/tasks/${id}`, send('PATCH', { done: true })); if (!r.ok) setErr(r.error); else bump(); };
@@ -66,7 +68,7 @@ function Tasks({ open, version, bump }: { open: (id: string) => void; version: n
       {!rows && !err ? <Loader2 size={16} className="animate-spin" /> : rows && rows.length === 0 ? <EmptyState title="No open tasks" body="Add a task from any contact to remember the next step." />
         : <div style={{ display: 'grid', gap: 8 }}>{rows?.map((t) => (
           <div key={t.id} style={{ display: 'flex', gap: 10, alignItems: 'center', border: '1px solid #e2e8f0', borderRadius: 12, padding: '8px 12px', flexWrap: 'wrap' }}>
-            <button className="acq-btn acq-btn-sm" aria-label={`Mark done: ${t.title}`} onClick={() => void done(t.id)}><Check size={13} /></button>
+            {caps.canWrite && <button className="acq-btn acq-btn-sm" aria-label={`Mark done: ${t.title}`} onClick={() => void done(t.id)}><Check size={13} /></button>}
             <span style={{ flex: 1, minWidth: 160 }}>{t.title}{t.contact && <> · <button className="acq-link" onClick={() => open(t.contact!.id)}>{t.contact.label}</button></>}</span>
             {t.overdue && <span className="acq-pill acq-pill-red">Overdue</span>}<span className="acq-faint" style={{ fontSize: 12.5 }}>{t.assigneeName ?? 'Unassigned'}{t.dueAt ? ` · ${dateLabel(t.dueAt)}` : ''}</span>
           </div>))}</div>}
@@ -75,27 +77,30 @@ function Tasks({ open, version, bump }: { open: (id: string) => void; version: n
 }
 
 function Team({ ws, reload }: { ws: Workspace; reload: () => Promise<void> }) {
-  const [email, setEmail] = useState(''); const [role, setRole] = useState('member'); const [busy, setBusy] = useState(false); const [msg, setMsg] = useState(''); const [err, setErr] = useState('');
-  const manager = ws.me.role === 'owner' || ws.me.role === 'admin';
+  const [email, setEmail] = useState(''); const caps = capsOf(ws.me); const mine = roleOf(ws.me); const [role, setRole] = useState(caps.fiveRoles ? 'agent' : 'member'); const [busy, setBusy] = useState(false); const [msg, setMsg] = useState(''); const [err, setErr] = useState('');
+  const manager = caps.canManageTeam;
+  const roleOptions = caps.fiveRoles ? [['admin', 'Admin'], ['manager', 'Manager'], ['agent', 'Agent'], ['viewer', 'Viewer']] : [['member', 'Member'], ['admin', 'Admin']];
+  const shown = (r: string, o?: string) => (caps.fiveRoles ? ROLE_LABEL[roleOf({ role: r, orgRole: o, mode: 'org' })] : r === 'member' ? 'Member' : r.charAt(0).toUpperCase() + r.slice(1));
   const act = async (fn: () => ReturnType<typeof call>) => { setBusy(true); setErr(''); setMsg(''); const r = await fn(); setBusy(false); if (!r.ok) setErr(r.error); else { await reload(); return r.j; } return null; };
   return (
     <Card title="Your team">
+      {caps.fiveRoles && <p className="acq-notice" style={{ marginBottom: 12 }}><b>You are {/^[aeiou]/i.test(ROLE_LABEL[mine]) ? 'an' : 'a'} {ROLE_LABEL[mine]}.</b> {ROLE_BLURB[mine]}</p>}
       <p className="acq-sub" style={{ marginBottom: 12 }}>Teammates sign in with their own account and see these contacts, who owns them and what to do next. They cannot see your campaigns, mailbox, billing or settings.</p>
       {err && <div role="alert" className="acq-notice">{err}</div>}{msg && <div role="status" className="acq-notice">{msg}</div>}
-      <div style={{ display: 'grid', gap: 8, marginBottom: 14 }}>{ws.users.map((u) => <div key={u.id} style={{ display: 'flex', gap: 10, alignItems: 'center', border: '1px solid #e2e8f0', borderRadius: 12, padding: '8px 12px' }}><b style={{ flex: 1 }}>{who(u)}{u.id === ws.me.id ? ' (you)' : ''}</b><span className="acq-faint" style={{ fontSize: 12.5 }}>{u.email}</span><span className="acq-pill">{u.role}</span></div>)}</div>
+      <div style={{ display: 'grid', gap: 8, marginBottom: 14 }}>{ws.users.map((u) => <div key={u.id} style={{ display: 'flex', gap: 10, alignItems: 'center', border: '1px solid #e2e8f0', borderRadius: 12, padding: '8px 12px' }}><b style={{ flex: 1 }}>{who(u)}{u.id === ws.me.id ? ' (you)' : ''}</b><span className="acq-faint" style={{ fontSize: 12.5 }}>{u.email}</span><span className="acq-pill">{shown(u.role, u.orgRole)}</span></div>)}</div>
       {manager && <>
-        {ws.members.filter((m) => m.status === 'invited').length > 0 && <div style={{ marginBottom: 12 }}><h3 style={{ fontSize: 14, fontWeight: 650, marginBottom: 6 }}>Waiting to join</h3>{ws.members.filter((m) => m.status === 'invited').map((m) => <div key={m.id} style={{ display: 'flex', gap: 10, alignItems: 'center', fontSize: 13.5, marginBottom: 4 }}><span style={{ flex: 1 }}>{m.email} <span className="acq-faint">({m.role})</span></span><button className="acq-btn acq-btn-sm" disabled={busy} onClick={() => void act(() => call(`/api/crm/team/${m.id}`, { method: 'DELETE' }))}>Cancel invitation</button></div>)}</div>}
+        {ws.members.filter((m) => m.status === 'invited').length > 0 && <div style={{ marginBottom: 12 }}><h3 style={{ fontSize: 14, fontWeight: 650, marginBottom: 6 }}>Waiting to join</h3>{ws.members.filter((m) => m.status === 'invited').map((m) => <div key={m.id} style={{ display: 'flex', gap: 10, alignItems: 'center', fontSize: 13.5, marginBottom: 4 }}><span style={{ flex: 1 }}>{m.email} <span className="acq-faint">({shown(m.role, m.orgRole)})</span></span><button className="acq-btn acq-btn-sm" disabled={busy} onClick={() => void act(() => call(`/api/crm/team/${m.id}`, { method: 'DELETE' }))}>Cancel invitation</button></div>)}</div>}
         <h3 style={{ fontSize: 14, fontWeight: 650, marginBottom: 6 }}>Invite a teammate</h3>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <input className="acq-input" type="email" aria-label="Teammate email" placeholder="teammate@company.com" value={email} onChange={(e) => setEmail(e.target.value)} style={{ flex: 1, minWidth: 220, height: 36 }} />
-          <select className="acq-input" aria-label="Role" value={role} onChange={(e) => setRole(e.target.value)} style={{ height: 36, width: 'auto' }}><option value="member">Member</option><option value="admin">Admin</option></select>
+          <select className="acq-input" aria-label="Role" value={role} onChange={(e) => setRole(e.target.value)} style={{ height: 36, width: 'auto' }}>{roleOptions.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
           <button className="acq-btn acq-btn-primary acq-btn-sm" disabled={busy || !email.trim()} onClick={async () => { const j = await act(() => call('/api/crm/team', send('POST', { email, role }))); if (j) { setEmail(''); setMsg('Invited. Tell them to sign in (or sign up) at RUNVAX with that exact email address and verify it. They will land in the CRM.'); } }}>Invite</button>
         </div>
-        <p className="acq-faint" style={{ fontSize: 12.5, marginTop: 8 }}>Members can add notes and tasks, take unassigned contacts and work their own. Admins can also reassign contacts and manage the team.</p>
-        {ws.users.filter((u) => u.role !== 'owner' && u.id !== ws.me.id).length > 0 && <div style={{ marginTop: 14, display: 'grid', gap: 6 }}>
+        <p className="acq-faint" style={{ fontSize: 12.5, marginTop: 8 }}>{caps.fiveRoles ? 'Admins manage the team. Managers see every contact and assign them. Agents work their own and unassigned contacts. Viewers can only read.' : 'Members can add notes and tasks, take unassigned contacts and work their own. Admins can also reassign contacts and manage the team.'}</p>
+        {ws.users.filter((u) => (u.orgRole ?? u.role) !== 'owner' && u.id !== ws.me.id).length > 0 && <div style={{ marginTop: 14, display: 'grid', gap: 6 }}>
           <h3 style={{ fontSize: 14, fontWeight: 650 }}>Manage</h3>
-          {ws.members.filter((m) => m.status === 'active').map((m) => <div key={m.id} style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13.5 }}><span style={{ flex: 1 }}>{m.email}</span>
-            <select className="acq-input" aria-label={`Role for ${m.email}`} value={m.role} onChange={(e) => void act(() => call(`/api/crm/team/${m.id}`, send('PATCH', { role: e.target.value })))} style={{ height: 32, width: 'auto' }}><option value="member">Member</option><option value="admin">Admin</option></select>
+          {ws.members.filter((m) => m.status === 'active' && (m.orgRole ?? m.role) !== 'owner').map((m) => <div key={m.id} style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13.5 }}><span style={{ flex: 1 }}>{m.email}</span>
+            <select className="acq-input" aria-label={`Role for ${m.email}`} value={caps.fiveRoles ? (m.orgRole ?? 'agent') : m.role} onChange={(e) => void act(() => call(`/api/crm/team/${m.id}`, send('PATCH', { role: e.target.value })))} style={{ height: 32, width: 'auto' }}>{roleOptions.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
             <button className="acq-btn acq-btn-sm" disabled={busy} onClick={() => { if (window.confirm(`Remove ${m.email}? Their contacts become unassigned.`)) void act(() => call(`/api/crm/team/${m.id}`, { method: 'DELETE' })); }}>Remove</button></div>)}
         </div>}
       </>}
@@ -118,9 +123,9 @@ export default function CrmPage() {
       {err && <div role="alert" className="acq-notice">{err.includes('database') || err.includes('installed') ? 'The CRM is not available yet. The database update for it has not been applied.' : err}</div>}
       {ws && <>
         <div role="tablist" aria-label="CRM" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{tabs.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={`acq-btn acq-btn-sm${tab === k ? ' acq-btn-primary' : ''}`} onClick={() => setTab(k)}>{l}</button>)}</div>
-        {tab === 'today' && <Today me={ws.me.name || ws.me.email} open={setOpen} version={version} />}
+        {tab === 'today' && <Today me={ws.me.name || ws.me.email} open={setOpen} version={version} ws={ws} />}
         {tab === 'contacts' && <Contacts open={setOpen} ws={ws} version={version} />}
-        {tab === 'tasks' && <Tasks open={setOpen} version={version} bump={bump} />}
+        {tab === 'tasks' && <Tasks open={setOpen} version={version} bump={bump} ws={ws} />}
         {tab === 'team' && <Team ws={ws} reload={load} />}
       </>}
       {!ws && !err && <div style={{ display: 'flex', gap: 8 }}><Loader2 size={16} className="animate-spin" /> Loading…</div>}

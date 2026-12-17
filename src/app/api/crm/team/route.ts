@@ -13,7 +13,7 @@ export const GET = (req: NextRequest) => guardInstalled(async () => {
   const a = await requireCrm(req); if (!a.ok) return a.response;
   const { ctx } = a;
   const [users, invited] = await Promise.all([workspaceUsers(ctx), ctx.mode === 'org' ? listOrgTeam(ctx) : prisma.crmMember.findMany({ where: { ownerId: ctx.ownerId }, orderBy: { invitedAt: 'asc' }, select: { id: true, email: true, role: true, status: true, invitedAt: true, joinedAt: true } })]);
-  return NextResponse.json({ me: { id: ctx.userId, role: ctx.role, orgRole: ctx.orgRole, name: ctx.name, email: ctx.email }, users, members: canManageTeam(ctx) ? invited : [] });
+  return NextResponse.json({ me: { id: ctx.userId, role: ctx.role, orgRole: ctx.orgRole, mode: ctx.mode, name: ctx.name, email: ctx.email }, users, members: canManageTeam(ctx) ? invited : [] });
 });
 
 /** POST { email, role? }: invite a teammate. They sign in with their own account using that email. Owner or admin only. */

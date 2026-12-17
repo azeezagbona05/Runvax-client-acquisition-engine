@@ -32,7 +32,7 @@ export const GET = (req: NextRequest, { params }: { params: { id: string } }) =>
   return NextResponse.json({
     contact: { id: l.id, email: l.email, name: l.name, business: l.business, website: l.website, stage: l.stage, campaign: l.campaign, demoAt: l.demoAt?.toISOString() ?? null, dealValue: l.dealValue, unsubscribed: !!l.unsubscribedAt || l.status === 'unsubscribed', appointmentOutcome: l.appointment?.outcome ?? null, assigneeId: l.assignment?.assigneeId ?? null, assigneeName: nm(l.assignment?.assigneeId ?? null) },
     tasks: l.crmTasks.map((t) => ({ id: t.id, title: t.title, dueAt: t.dueAt?.toISOString() ?? null, doneAt: t.doneAt?.toISOString() ?? null, assigneeId: t.assigneeId, assigneeName: nm(t.assigneeId) })),
-    timeline, users, me: { id: ctx.userId, role: ctx.role, orgRole: ctx.orgRole },
+    timeline, users, me: { id: ctx.userId, role: ctx.role, orgRole: ctx.orgRole, mode: ctx.mode },
   });
 });
 

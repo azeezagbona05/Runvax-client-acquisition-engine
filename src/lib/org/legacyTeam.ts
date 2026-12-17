@@ -28,8 +28,10 @@ export async function migrateLegacyMember(m: LegacyRow): Promise<'membership' | 
     if (m.status === 'active' && m.userId) {
       await prisma.$transaction(async (tx) => {
         const existing = await tx.membership.findUnique({ where: { orgId_userId: { orgId, userId: m.userId! } } });
-        if (existing) return;
+        if (existing) { await tx.invitation.updateMany({ where: { tokenHash: `${LEGACY_PREFIX}${m.id}`, status: 'pending' }, data: { status: 'accepted', pendingKey: null, acceptedByUserId: m.userId!, acceptedAt: new Date() } }); return; }
         await tx.membership.create({ data: { orgId, userId: m.userId!, role: roleFor(m.role), invitedById: m.ownerId, joinedAt: m.joinedAt ?? m.invitedAt } });
+        // Accepted in legacy mode: close the matching pending invitation so it is not listed twice or claimable again.
+        await tx.invitation.updateMany({ where: { tokenHash: `${LEGACY_PREFIX}${m.id}`, status: 'pending' }, data: { status: 'accepted', pendingKey: null, acceptedByUserId: m.userId!, acceptedAt: new Date() } });
         await auditOrg(tx, { orgId, actorType: 'system', action: 'member.migrated_from_team_crm', targetType: 'user', targetId: m.userId!, meta: { role: roleFor(m.role) } });
       });
       return 'membership';
@@ -51,8 +53,22 @@ export async function migrateLegacyMember(m: LegacyRow): Promise<'membership' | 
 }
 
 /** Migrates every team row owned by, or naming, this user. Cheap enough to run on demand. */
+/**
+ * Expiry, applied everywhere an invitation could still be honoured. A pending invitation past its date becomes `expired`, and its mirror in the
+ * legacy team table (an `invited` CrmMember) is removed, so rolling back to legacy mode cannot resurrect an expired invitation.
+ */
+export async function expireStaleInvitations(orgId?: string): Promise<number> {
+  const stale = await prisma.invitation.findMany({ where: { status: 'pending', expiresAt: { lt: new Date() }, ...(orgId ? { orgId } : {}) }, select: { id: true, tokenHash: true }, take: 200 });
+  for (const i of stale) {
+    await prisma.invitation.updateMany({ where: { id: i.id, status: 'pending' }, data: { status: 'expired', pendingKey: null } });
+    if (i.tokenHash.startsWith(LEGACY_PREFIX)) await prisma.crmMember.deleteMany({ where: { id: i.tokenHash.slice(LEGACY_PREFIX.length), status: 'invited' } }).catch(() => {});
+  }
+  return stale.length;
+}
+
 export async function syncLegacyForUser(userId: string): Promise<void> {
   try {
+    await expireStaleInvitations().catch(() => 0);
     const u = await prisma.user.findUnique({ where: { id: userId }, select: { email: true } });
     const email = u?.email?.trim().toLowerCase();
     const rows = await prisma.crmMember.findMany({
