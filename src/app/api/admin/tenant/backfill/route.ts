@@ -4,6 +4,7 @@ import { authOptions } from '@/lib/auth';
 import { isAdminSession } from '@/lib/adminSessionShared';
 import { prisma } from '@/lib/prisma';
 import { backfillPersonalOrgs, JOB } from '@/lib/org/backfill';
+import { backfillOwnership, isOwnedTable, ownershipReport } from '@/lib/org/ownership';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -16,14 +17,25 @@ export async function GET() {
     prisma.backfillCheckpoint.findUnique({ where: { job: JOB } }),
     prisma.user.count(), prisma.organization.count({ where: { kind: 'personal' } }),
   ]);
-  return NextResponse.json({ users, personalOrgs: orgs, checkpoint: checkpoint ? { ...checkpoint, processed: Number(checkpoint.processed), failed: Number(checkpoint.failed) } : null });
+  const ownership = await ownershipReport().catch(() => null); // null until migration 26 is applied
+  return NextResponse.json({ users, personalOrgs: orgs, ownership, checkpoint: checkpoint ? { ...checkpoint, processed: Number(checkpoint.processed), failed: Number(checkpoint.failed) } : null });
 }
 
-/** Admin: run (part of) the backfill. DRY RUN unless the body says { "dryRun": false }. Resumable; call again until `done` is true. */
+/**
+ * Admin: run (part of) a backfill. DRY RUN unless the body says { "dryRun": false }. Resumable; call again until `done` is true.
+ * Body `table` (OutreachCampaign | CampaignTemplate | CustomAgent | OutreachLead) backfills row ownership instead of personal orgs.
+ * Order: personal orgs first, then campaigns/templates/agents, then leads.
+ */
 export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions);
   if (!isAdminSession(session)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-  const b = (await req.json().catch(() => ({}))) as { dryRun?: boolean; batchSize?: number; maxBatches?: number; restart?: boolean };
+  const b = (await req.json().catch(() => ({}))) as { dryRun?: boolean; batchSize?: number; maxBatches?: number; restart?: boolean; table?: string };
+  if (b.table !== undefined) {
+    if (!isOwnedTable(b.table)) return NextResponse.json({ error: 'Unknown table' }, { status: 400 });
+    const res = await backfillOwnership(b.table, { dryRun: b.dryRun !== false, batchSize: b.batchSize, maxBatches: b.maxBatches ?? 5, restart: b.restart === true });
+    if (!res.dryRun) await prisma.adminAuditLog.create({ data: { actorEmail: session.user.email, action: 'org_ownership_backfill', title: `Ownership backfill ${res.table}: ${res.updated} updated, ${res.unmatched} unmatched${res.done ? ' (done)' : ''}` } });
+    return NextResponse.json(res);
+  }
   const result = await backfillPersonalOrgs({ dryRun: b.dryRun !== false, batchSize: b.batchSize, maxBatches: b.maxBatches ?? 5, restart: b.restart === true });
   if (!result.dryRun) await prisma.adminAuditLog.create({ data: { actorEmail: session.user.email, action: 'org_backfill_run', title: `Personal-org backfill: ${result.created} created, ${result.existing} existing, ${result.failed} failed${result.done ? ' (done)' : ''}` } });
   return NextResponse.json(result);

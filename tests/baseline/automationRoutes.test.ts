@@ -6,7 +6,7 @@ const m = vi.hoisted(() => ({
   user: { ok: true as boolean, userId: 'u1' },
 }));
 vi.mock('@/lib/prisma', () => ({ prisma: { outreachCampaign: { findFirst: m.findFirst, update: m.update, create: m.create, count: m.count }, outreachLead: { updateMany: m.updateMany, count: m.leadCount, createMany: vi.fn() } } }));
-vi.mock('@/lib/campaignAuth', () => ({ requireCampaignUser: async () => (m.user.ok ? m.user : { ok: false, response: new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 }) }) }));
+vi.mock('@/lib/campaignAuth', () => ({ requireCampaignUser: async () => (m.user.ok ? { ...m.user, scope: async () => ({ orgId: null, where: { userId: m.user.userId }, create: { userId: m.user.userId, orgId: null } }) } : { ok: false, response: new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 }) }) }));
 vi.mock('@/lib/outreachSender', () => ({ loadMailbox: async () => ({}) }));
 vi.mock('@/lib/outreachLeads', () => ({ addLeads: vi.fn() }));
 

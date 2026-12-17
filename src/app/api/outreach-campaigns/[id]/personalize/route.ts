@@ -38,7 +38,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     return NextResponse.json({ error: 'Slow down: try again in a minute.' }, { status: 429 });
   }
   return guardInstalled(async () => {
-    const campaign = await prisma.outreachCampaign.findFirst({ where: { id: params.id, userId: user.userId }, select: { id: true } });
+    const campaign = await prisma.outreachCampaign.findFirst({ where: { id: params.id, ...(await user.scope()).where }, select: { id: true } });
     if (!campaign) return NextResponse.json({ error: 'Not found' }, { status: 404 });
     const body = await req.json().catch(() => ({})) as { offer?: unknown };
     const offer: OfferType = body.offer === 'ai_system' ? 'ai_system' : 'website';

@@ -1157,6 +1157,7 @@ model LifecycleEmail {
 model OutreachCampaign {
   id                String   @id @default(cuid())
   userId            String
+  orgId String? @db.VarChar(191) // owning organization (phase 2); NULL until backfilled. A plain column for now: the foreign key is added in the contract step.
   user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   name              String
   subject           String
@@ -1177,6 +1178,7 @@ model OutreachCampaign {
   logs              CampaignLog[]
 
   @@index([userId, status])
+  @@index([orgId])
 }
 
 model OutreachLead {
@@ -1184,6 +1186,7 @@ model OutreachLead {
   campaignId    String
   campaign      OutreachCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   userId        String
+  orgId String? @db.VarChar(191) // owning organization (phase 2); NULL until backfilled. A plain column for now: the foreign key is added in the contract step.
   email         String
   name          String?
   business      String?
@@ -1230,6 +1233,7 @@ model OutreachLead {
   @@index([campaignId, status])
   @@index([userId, email])
   @@index([userId, createdAt])
+  @@index([orgId])
 }
 
 // What happened at a booked meeting and the next step for the team. `outcome`: held | missed | rescheduled (null = not recorded yet).
@@ -1379,6 +1383,7 @@ model CampaignLog {
 model CampaignTemplate {
   id             String   @id @default(cuid())
   userId         String
+  orgId String? @db.VarChar(191) // owning organization (phase 2); NULL until backfilled. A plain column for now: the foreign key is added in the contract step.
   name           String
   industry       String
   description    String?  @db.VarChar(500)
@@ -1388,6 +1393,7 @@ model CampaignTemplate {
   updatedAt      DateTime @updatedAt
 
   @@index([userId, createdAt])
+  @@index([orgId])
 }
 
 // A tool a user has connected to Client Acquisition (Apollo, Snov.io, Google Calendar, Airtable, webhooks).
@@ -1440,6 +1446,7 @@ model EmailCreditLedger {
 model CustomAgent {
   id         String    @id @default(cuid())
   userId     String
+  orgId String? @db.VarChar(191) // owning organization (phase 2); NULL until backfilled. A plain column for now: the foreign key is added in the contract step.
   user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   kind       String    @default("visibility")
   name       String    @db.VarChar(120)
@@ -1457,6 +1464,7 @@ model CustomAgent {
 
   @@index([userId, createdAt])
   @@index([status, nextRunAt])
+  @@index([orgId])
 }
 
 // One article written by a visibility agent. `body` is already sanitised HTML (a small allow-list of tags).

@@ -15,7 +15,7 @@ export async function GET(req: NextRequest) {
   const user = await requireCampaignUser(req);
   if (!user.ok) return user.response;
   try {
-    const rows = await prisma.campaignTemplate.findMany({ where: { userId: user.userId }, orderBy: { createdAt: 'desc' }, take: MAX_PER_USER });
+    const rows = await prisma.campaignTemplate.findMany({ where: (await user.scope()).where, orderBy: { createdAt: 'desc' }, take: MAX_PER_USER });
     return NextResponse.json({ official: OFFICIAL_TEMPLATES, mine: rows.map(toConfig).filter(Boolean), ready: true });
   } catch (e) {
     if (isNotInstalled(e)) return NextResponse.json({ official: OFFICIAL_TEMPLATES, mine: [], ready: false });
@@ -32,14 +32,14 @@ export async function POST(req: NextRequest) {
   const meta = sanitizeTemplateMeta(b);
   if (!meta.name) return NextResponse.json({ error: 'Give the template a name.' }, { status: 400 });
   try {
-    const campaign = await prisma.outreachCampaign.findFirst({ where: { id: b.campaignId, userId: user.userId }, select: { id: true, automation: true } });
+    const campaign = await prisma.outreachCampaign.findFirst({ where: { id: b.campaignId, ...(await user.scope()).where }, select: { id: true, automation: true } });
     if (!campaign) return NextResponse.json({ error: 'Campaign not found.' }, { status: 404 });
     const data = templateDataFromCampaign(campaign.automation);
     if (!data) return NextResponse.json({ error: 'This campaign has no saved email sequence yet. Build it in the Automation Builder first, then save it as a template.' }, { status: 422 });
-    if ((await prisma.campaignTemplate.count({ where: { userId: user.userId } })) >= MAX_PER_USER) return NextResponse.json({ error: `You can keep up to ${MAX_PER_USER} templates. Delete one first.` }, { status: 409 });
+    if ((await prisma.campaignTemplate.count({ where: (await user.scope()).where })) >= MAX_PER_USER) return NextResponse.json({ error: `You can keep up to ${MAX_PER_USER} templates. Delete one first.` }, { status: 409 });
     const industry = meta.industry !== 'Custom' ? meta.industry : (data.brief.templateId ? undefined : 'Custom');
     const created = await prisma.campaignTemplate.create({
-      data: { userId: user.userId, name: meta.name, industry: industry ?? 'Custom', description: meta.description || null, baseTemplateId: data.brief.templateId ?? null, data: JSON.parse(JSON.stringify(data)) },
+      data: { ...(await user.scope()).create, name: meta.name, industry: industry ?? 'Custom', description: meta.description || null, baseTemplateId: data.brief.templateId ?? null, data: JSON.parse(JSON.stringify(data)) },
       select: { id: true },
     });
     await logAgent(user.userId, 'strategist', `Saved "${meta.name}" as a template`, 'Structure and wording only: no contacts or results.', campaign.id);

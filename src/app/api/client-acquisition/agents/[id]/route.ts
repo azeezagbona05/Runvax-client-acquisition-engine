@@ -1,17 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { requireCampaignUser } from '@/lib/campaignAuth';
+import { requireCampaignUser, type CampaignUser } from '@/lib/campaignAuth';
 import { configIssues, isKind, sanitizeConfig } from '@/lib/agents/kinds';
 import { presentAgent } from '@/lib/agents/present';
 import { newSecret, openSecrets, sealSecrets } from '@/lib/agents/store';
 
 export const dynamic = 'force-dynamic';
 type Ctx = { params: Promise<{ id: string }> };
-const own = (id: string, userId: string) => prisma.customAgent.findFirst({ where: { id, userId } });
+const own = async (id: string, u: CampaignUser) => prisma.customAgent.findFirst({ where: { id, ...(await u.scope()).where } });
 
 export async function GET(req: NextRequest, ctx: Ctx) {
   const u = await requireCampaignUser(req); if (!u.ok) return u.response;
-  const { id } = await ctx.params; const a = await own(id, u.userId);
+  const { id } = await ctx.params; const a = await own(id, u);
   if (!a) return NextResponse.json({ error: 'Agent not found.' }, { status: 404 });
   const [posts, chats] = await Promise.all([
     a.kind === 'visibility' ? prisma.customAgentPost.findMany({ where: { agentId: a.id, status: { not: 'rejected' } }, orderBy: { createdAt: 'desc' }, take: 60, select: { id: true, slug: true, title: true, summary: true, body: true, status: true, source: true, pushed: true, publishedAt: true, createdAt: true } }) : [],
@@ -23,7 +23,7 @@ export async function GET(req: NextRequest, ctx: Ctx) {
 /** PATCH { name?, status?, config?, secrets? }. Switching on needs a complete setup; secrets are write-only. */
 export async function PATCH(req: NextRequest, ctx: Ctx) {
   const u = await requireCampaignUser(req); if (!u.ok) return u.response;
-  const { id } = await ctx.params; const a = await own(id, u.userId);
+  const { id } = await ctx.params; const a = await own(id, u);
   if (!a || !isKind(a.kind)) return NextResponse.json({ error: 'Agent not found.' }, { status: 404 });
   const b = await req.json().catch(() => ({})) as { name?: unknown; status?: unknown; config?: unknown; secrets?: { wpPassword?: unknown; telegramToken?: unknown; rotateWebhookSecret?: unknown } };
   const data: Record<string, unknown> = {};
@@ -47,7 +47,7 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
 
 export async function DELETE(req: NextRequest, ctx: Ctx) {
   const u = await requireCampaignUser(req); if (!u.ok) return u.response;
-  const { id } = await ctx.params; const a = await own(id, u.userId);
+  const { id } = await ctx.params; const a = await own(id, u);
   if (!a) return NextResponse.json({ error: 'Agent not found.' }, { status: 404 });
   await prisma.customAgent.delete({ where: { id: a.id } });
   return NextResponse.json({ ok: true });

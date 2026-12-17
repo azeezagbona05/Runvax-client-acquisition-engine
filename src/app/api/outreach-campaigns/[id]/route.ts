@@ -15,7 +15,7 @@ export async function GET(req: NextRequest, { params }: Ctx) {
   const user = await requireCampaignUser(req);
   if (!user.ok) return user.response;
 
-  const campaign = await prisma.outreachCampaign.findFirst({ where: { id: params.id, userId: user.userId } });
+  const campaign = await prisma.outreachCampaign.findFirst({ where: { id: params.id, ...(await user.scope()).where } });
   if (!campaign) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
   const [leads, mailbox] = await Promise.all([
@@ -49,7 +49,7 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
   const user = await requireCampaignUser(req);
   if (!user.ok) return user.response;
 
-  const campaign = await prisma.outreachCampaign.findFirst({ where: { id: params.id, userId: user.userId } });
+  const campaign = await prisma.outreachCampaign.findFirst({ where: { id: params.id, ...(await user.scope()).where } });
   if (!campaign) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
   const body = await req.json().catch(() => ({})) as Record<string, unknown>;
@@ -119,7 +119,7 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
 export async function DELETE(req: NextRequest, { params }: Ctx) {
   const user = await requireCampaignUser(req);
   if (!user.ok) return user.response;
-  const res = await prisma.outreachCampaign.deleteMany({ where: { id: params.id, userId: user.userId } });
+  const res = await prisma.outreachCampaign.deleteMany({ where: { id: params.id, ...(await user.scope()).where } });
   if (res.count === 0) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   return NextResponse.json({ ok: true });
 }

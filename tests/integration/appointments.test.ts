@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeAll } from 'vitest';
 import { NextRequest } from 'next/server';
 
 let uid = 'ap_userA';
-vi.mock('@/lib/campaignAuth', () => ({ requireCampaignUser: async () => ({ ok: true, userId: uid }) }));
+vi.mock('@/lib/campaignAuth', () => ({ requireCampaignUser: async () => ({ ok: true, userId: uid, scope: async () => ({ orgId: null, where: { userId: uid }, create: { userId: uid, orgId: null } }) }) }));
 
 import { prisma } from '@/lib/prisma';
 import * as list from '@/app/api/client-acquisition/appointments/route';

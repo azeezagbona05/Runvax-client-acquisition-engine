@@ -18,6 +18,7 @@
 //   20_career_submissions  -> new table ApplicationSubmission (auto-submit queue + evidence)
 //   24_payment_safety      -> new tables PaymentEvent, SubscriptionHistory, PaymentRefund + User.graceEndsAt, Payment.currency/provider (multi-tenant phase 0b)
 //   25_org_core            -> new tables Organization, Membership, Invitation, OrganizationSettings, OrgAuditLog, BackfillCheckpoint (multi-tenant phase 1)
+//   26_org_ownership_core  -> new nullable column orgId (+ index) on OutreachCampaign, OutreachLead, CampaignTemplate, CustomAgent (multi-tenant phase 2, first tranche)
 // Additive only. Each migration is skipped if it is already applied, so it is safe to run twice.
 // It never touches migrations 0-3 or any existing RUNVAX 1.0 table. Pass --yes to skip the confirmation prompt.
 const fs = require('fs');
@@ -48,6 +49,7 @@ const MIGRATIONS = [
   { dir: '22_team_crm', tables: ['CrmMember', 'LeadAssignment', 'CrmTask', 'CrmNote'], columns: [] },
   { dir: '24_payment_safety', tables: ['PaymentEvent', 'SubscriptionHistory', 'PaymentRefund'], columns: [], extraColumns: ['User.graceEndsAt', 'Payment.currency', 'Payment.provider'] },
   { dir: '25_org_core', tables: ['Organization', 'Membership', 'Invitation', 'OrganizationSettings', 'OrgAuditLog', 'BackfillCheckpoint'], columns: [] },
+  { dir: '26_org_ownership_core', tables: [], columns: [], extraColumns: ['OutreachCampaign.orgId', 'OutreachLead.orgId', 'CampaignTemplate.orgId', 'CustomAgent.orgId'] },
 ];
 
 (async () => {

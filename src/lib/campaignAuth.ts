@@ -3,13 +3,22 @@ import { requireVerifiedUser } from '@/lib/requireUser';
 import { requireFeature } from '@/lib/usage';
 import { trialOfferOpen } from '@/lib/promo';
 import { getSiteSettings } from '@/lib/siteSettings';
+import { ownerScope, type OwnerScope } from '@/lib/org/scope';
+
+/** A signed-in campaign user. `scope()` (resolved once, on first use) says which organization's rows to read and where new rows belong. */
+export type CampaignUser = { ok: true; userId: string; scope: () => Promise<OwnerScope> };
+const withScope = (req: NextRequest, userId: string): CampaignUser => {
+  let memo: Promise<OwnerScope> | null = null;
+  return { ok: true, userId, scope: () => (memo ??= ownerScope(req, userId)) };
+};
 
 /**
  * Who may use the Client Acquisition app (build campaigns, import leads, find prospects, read activity):
  * any verified account. Everyone gets the new experience; only SENDING is restricted, below.
  */
-export async function requireCampaignUser(req: NextRequest): Promise<{ ok: true; userId: string } | { ok: false; response: NextResponse }> {
-  return requireVerifiedUser(req);
+export async function requireCampaignUser(req: NextRequest): Promise<CampaignUser | { ok: false; response: NextResponse }> {
+  const u = await requireVerifiedUser(req);
+  return u.ok ? withScope(req, u.userId) : u;
 }
 
 /**
@@ -17,11 +26,11 @@ export async function requireCampaignUser(req: NextRequest): Promise<{ ok: true;
  * with Email Blast. Cold email from free accounts is the easiest way to abuse a sending tool, so this stays behind Pro.
  * The error is a plain sentence the page can show as it is; it uses 403 and its own code so the generic upgrade popup (which talks about daily limits) does not open.
  */
-export async function requireCampaignSender(req: NextRequest): Promise<{ ok: true; userId: string } | { ok: false; response: NextResponse }> {
+export async function requireCampaignSender(req: NextRequest): Promise<CampaignUser | { ok: false; response: NextResponse }> {
   const user = await requireVerifiedUser(req);
   if (!user.ok) return user;
   const gate = await requireFeature(req, 'emailBlast');
-  if (gate.ok) return user;
+  if (gate.ok) return withScope(req, user.userId);
   const site = await getSiteSettings();
   return {
     ok: false,

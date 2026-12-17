@@ -18,7 +18,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     return NextResponse.json({ error: 'Too many test emails. Try again in a minute.' }, { status: 429 });
   }
   const [campaign, account] = await Promise.all([
-    prisma.outreachCampaign.findFirst({ where: { id: params.id, userId: user.userId }, select: { subject: true, body: true, automation: true } }),
+    prisma.outreachCampaign.findFirst({ where: { id: params.id, ...(await user.scope()).where }, select: { subject: true, body: true, automation: true } }),
     prisma.user.findUnique({ where: { id: user.userId }, select: { email: true } }),
   ]);
   if (!campaign) return NextResponse.json({ error: 'Not found' }, { status: 404 });

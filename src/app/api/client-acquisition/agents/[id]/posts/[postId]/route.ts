@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic';
 export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: string; postId: string }> }) {
   const u = await requireCampaignUser(req); if (!u.ok) return u.response;
   const { id, postId } = await ctx.params;
-  const agent = await prisma.customAgent.findFirst({ where: { id, userId: u.userId } });
+  const agent = await prisma.customAgent.findFirst({ where: { id, ...(await u.scope()).where } });
   const post = agent ? await prisma.customAgentPost.findFirst({ where: { id: postId, agentId: agent.id } }) : null;
   if (!agent || !post) return NextResponse.json({ error: 'Article not found.' }, { status: 404 });
   const b = await req.json().catch(() => ({})) as { action?: unknown; title?: unknown; summary?: unknown; body?: unknown };

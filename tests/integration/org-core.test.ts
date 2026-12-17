@@ -245,7 +245,7 @@ describe('personal-org backfill', () => {
     const p1 = await backfillPersonalOrgs({ dryRun: false, batchSize: 3, maxBatches: 1 });
     expect(p1.done).toBe(false);
     expect((await prisma.backfillCheckpoint.findUniqueOrThrow({ where: { job: JOB } })).cursor).toBe(p1.cursor);
-    const p2 = await backfillPersonalOrgs({ dryRun: false, batchSize: 3, maxBatches: 10 });
+    const p2 = await backfillPersonalOrgs({ dryRun: false, batchSize: 3, maxBatches: 1000 });
     expect(p2.done).toBe(true);
     expect(await prisma.organization.count({ where: { kind: 'personal' } })).toBe(total);
     const again = await backfillPersonalOrgs({ dryRun: false, restart: true });

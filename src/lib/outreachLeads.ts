@@ -50,9 +50,11 @@ export async function addLeads(campaignId: string, userId: string, raw: unknown)
   result.overLimit = fresh.length - take.length;
   if (!take.length) return result;
 
+  // Leads belong to the same organization as their campaign.
+  const owner = await prisma.outreachCampaign.findUnique({ where: { id: campaignId }, select: { orgId: true } });
   const created = await prisma.outreachLead.createMany({
     data: take.map((l) => ({
-      campaignId, userId, email: l.email, name: l.name ?? null, business: l.business ?? null,
+      campaignId, userId, orgId: owner?.orgId ?? null, email: l.email, name: l.name ?? null, business: l.business ?? null,
       website: l.website ?? null, token: newLeadToken(),
     })),
     skipDuplicates: true,

@@ -36,7 +36,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   if (!snovEnabled()) return NextResponse.json({ error: 'Email checking is not switched on yet.' }, { status: 501 });
 
   return guardInstalled(async () => {
-    const campaign = await prisma.outreachCampaign.findFirst({ where: { id: params.id, userId: user.userId }, select: { id: true } });
+    const campaign = await prisma.outreachCampaign.findFirst({ where: { id: params.id, ...(await user.scope()).where }, select: { id: true } });
     if (!campaign) return NextResponse.json({ error: 'Not found' }, { status: 404 });
     const account = await prisma.user.findUnique({ where: { id: user.userId }, select: { plan: true } });
     if (!account || account.plan === 'free') return NextResponse.json({ error: 'Checking emails in bulk is available on paid plans.' }, { status: 403 });

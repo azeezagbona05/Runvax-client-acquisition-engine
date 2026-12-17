@@ -34,6 +34,7 @@ vi.mock('@/lib/prisma', () => ({ prisma: {
   outreachCampaign: {
     create: async ({ data }: Lead) => { const c = { id: `c${++seq}`, status: 'draft', startedAt: null, ...data }; campaigns.push(c); return c; },
     findFirst: async ({ where }: Lead) => campaigns.find((c) => c.id === where.id && c.userId === where.userId) ?? null,
+    findUnique: async ({ where }: Lead) => campaigns.find((c) => c.id === where.id) ?? null,
     findMany: async ({ where }: Lead) => campaigns.filter((c) => where.id.in.includes(c.id) && c.userId === where.userId),
     update: async ({ where, data }: Lead) => { Object.assign(campaigns.find((c) => c.id === where.id)!, data); },
     deleteMany: async ({ where }: Lead) => { campaigns = campaigns.filter((c) => !(c.id === where.id && c.userId === where.userId)); leads = leads.filter((l) => l.campaignId !== where.id); },

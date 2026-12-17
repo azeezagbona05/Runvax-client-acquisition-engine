@@ -5,7 +5,7 @@ const m = vi.hoisted(() => ({
   campaign: vi.fn(), user: vi.fn(), leads: vi.fn(), updateMany: vi.fn(), verify: vi.fn(), enabled: { on: true }, log: vi.fn(),
 }));
 vi.mock('@/lib/prisma', () => ({ prisma: { outreachCampaign: { findFirst: m.campaign }, user: { findUnique: m.user }, outreachLead: { findMany: m.leads, updateMany: m.updateMany } } }));
-vi.mock('@/lib/campaignAuth', () => ({ requireCampaignUser: async () => ({ ok: true, userId: 'u1' }) }));
+vi.mock('@/lib/campaignAuth', () => ({ requireCampaignUser: async () => ({ ok: true, userId: 'u1', scope: async () => ({ orgId: null, where: { userId: 'u1' }, create: { userId: 'u1', orgId: null } }) }) }));
 vi.mock('@/lib/rateLimiter', () => ({ rateLimit: () => ({ ok: true }) }));
 vi.mock('@/lib/acqReplies', () => ({ logAgent: m.log }));
 vi.mock('@/lib/snov', () => ({ snovEnabled: () => m.enabled.on, verifyEmails: m.verify }));

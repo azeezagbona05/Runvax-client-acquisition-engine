@@ -17,7 +17,7 @@ async function handleGet(req: NextRequest) {
   if (!user.ok) return user.response;
 
   const [campaigns, leads, mailbox] = await Promise.all([
-    prisma.outreachCampaign.findMany({ where: { userId: user.userId }, orderBy: { createdAt: 'desc' }, take: 100 }),
+    prisma.outreachCampaign.findMany({ where: (await user.scope()).where, orderBy: { createdAt: 'desc' }, take: 100 }),
     prisma.outreachLead.findMany({
       where: { userId: user.userId },
       select: { campaignId: true, status: true, sentAt: true, lastSentAt: true, openedAt: true, clickedAt: true, repliedAt: true, outcome: true, unsubscribedAt: true, followUpsSent: true },
@@ -53,14 +53,14 @@ export async function POST(req: NextRequest) {
   const v = validateCampaignFields(body);
   if (!v.ok) return NextResponse.json({ error: v.error }, { status: 400 });
 
-  if (await prisma.outreachCampaign.count({ where: { userId: user.userId } }) >= MAX_CAMPAIGNS) {
+  if (await prisma.outreachCampaign.count({ where: (await user.scope()).where }) >= MAX_CAMPAIGNS) {
     return NextResponse.json({ error: `You have ${MAX_CAMPAIGNS} campaigns already. Delete an old one first.` }, { status: 400 });
   }
 
   const d = v.data;
   const campaign = await prisma.outreachCampaign.create({
     data: {
-      userId: user.userId, name: d.name!, subject: d.subject!, body: d.body!,
+      ...(await user.scope()).create, name: d.name!, subject: d.subject!, body: d.body!,
       followUpSubject: d.followUpSubject ?? null, followUpBody: d.followUpBody ?? null,
       followUpAfterDays: d.followUpAfterDays ?? 3, maxFollowUps: d.maxFollowUps ?? 1, dailyCap: d.dailyCap ?? DEFAULT_DAILY_CAP,
       ...(automation ? { automation: automation as unknown as object } : {}),

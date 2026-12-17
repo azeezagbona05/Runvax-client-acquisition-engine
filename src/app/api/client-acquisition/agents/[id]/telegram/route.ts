@@ -14,7 +14,7 @@ export const maxDuration = 30;
 export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   const u = await requireCampaignUser(req); if (!u.ok) return u.response;
   if (!rateLimit(`agent-tg:${u.userId}`, { maxRequests: 8, windowMs: 60_000 }).ok) return NextResponse.json({ error: 'Slow down: try again in a minute.' }, { status: 429 });
-  const { id } = await ctx.params; const a = await prisma.customAgent.findFirst({ where: { id, userId: u.userId } });
+  const { id } = await ctx.params; const a = await prisma.customAgent.findFirst({ where: { id, ...(await u.scope()).where } });
   if (!a || a.kind !== 'assistant') return NextResponse.json({ error: 'Agent not found.' }, { status: 404 });
   const s = openSecrets(a.secret); const cfg = sanitizeConfig('assistant', a.config) as AssistantConfig;
   const { action } = await req.json().catch(() => ({})) as { action?: unknown };

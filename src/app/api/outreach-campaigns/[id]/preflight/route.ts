@@ -30,7 +30,7 @@ async function handleGet(req: NextRequest, id: string) {
   if (!user.ok) return user.response;
   if (!rateLimit(`oc-preflight:${user.userId}`, { maxRequests: 30, windowMs: 60_000 }).ok) return NextResponse.json({ error: 'Slow down: try again in a minute.' }, { status: 429 });
 
-  const campaign = await prisma.outreachCampaign.findFirst({ where: { id, userId: user.userId }, select: { subject: true, body: true, followUpBody: true, dailyCap: true, status: true, maxFollowUps: true, automation: true } });
+  const campaign = await prisma.outreachCampaign.findFirst({ where: { id, ...(await user.scope()).where }, select: { subject: true, body: true, followUpBody: true, dailyCap: true, status: true, maxFollowUps: true, automation: true } });
   if (!campaign) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
   const [mailbox, leads] = await Promise.all([

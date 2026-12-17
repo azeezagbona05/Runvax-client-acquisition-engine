@@ -6,7 +6,7 @@ const m = vi.hoisted(() => ({
   auth: { ok: true as boolean },
 }));
 vi.mock('@/lib/prisma', () => ({ prisma: { outreachCampaign: { findFirst: m.campaign }, user: { findUnique: m.user }, outreachLead: { findMany: m.leads, update: m.update, count: m.count } } }));
-vi.mock('@/lib/campaignAuth', () => ({ requireCampaignUser: async () => (m.auth.ok ? { ok: true, userId: 'u1' } : { ok: false, response: new Response('{}', { status: 401 }) }) }));
+vi.mock('@/lib/campaignAuth', () => ({ requireCampaignUser: async () => (m.auth.ok ? { ok: true, userId: 'u1', scope: async () => ({ orgId: null, where: { userId: 'u1' }, create: { userId: 'u1', orgId: null } }) } : { ok: false, response: new Response('{}', { status: 401 }) }) }));
 vi.mock('@/lib/usage', () => ({ checkAndIncrementAIForUser: m.ai }));
 vi.mock('@/lib/outreach/compose', () => ({ composeOutreach: m.compose }));
 vi.mock('@/lib/rateLimiter', () => ({ rateLimit: () => ({ ok: true }) }));

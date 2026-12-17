@@ -11,7 +11,7 @@ async function handleGet(req: NextRequest) {
   const user = await requireCampaignUser(req);
   if (!user.ok) return user.response;
   const [campaigns, leads] = await Promise.all([
-    prisma.outreachCampaign.findMany({ where: { userId: user.userId }, select: { id: true, name: true, status: true }, orderBy: { createdAt: 'desc' }, take: 200 }),
+    prisma.outreachCampaign.findMany({ where: (await user.scope()).where, select: { id: true, name: true, status: true }, orderBy: { createdAt: 'desc' }, take: 200 }),
     prisma.outreachLead.findMany({
       where: { userId: user.userId }, orderBy: { createdAt: 'desc' }, take: 20_000,
       select: { campaignId: true, status: true, sentAt: true, openedAt: true, repliedAt: true, outcome: true, stage: true, demoAt: true, closedAt: true, dealValue: true },

@@ -1,3 +1,4 @@
+import { personalOrgIdOf } from '@/lib/org/scope';
 import { prisma } from '@/lib/prisma';
 import { getAppUrl } from '@/lib/url';
 import { getSiteSettings } from '@/lib/siteSettings';
@@ -136,7 +137,7 @@ export async function createPlatformCampaign(args: { adminUserId: string; adminE
   const f = toCampaignFields(plan.automation);
   const campaign = await prisma.outreachCampaign.create({
     data: {
-      userId: args.adminUserId, name: plan.name, subject: f.subject, body: f.body, followUpSubject: f.followUpSubject, followUpBody: f.followUpBody,
+      userId: args.adminUserId, orgId: await personalOrgIdOf(args.adminUserId), name: plan.name, subject: f.subject, body: f.body, followUpSubject: f.followUpSubject, followUpBody: f.followUpBody,
       followUpAfterDays: f.followUpAfterDays, maxFollowUps: f.maxFollowUps, dailyCap: f.dailyCap, automation: plan.automation as unknown as object,
     },
   });

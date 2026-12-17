@@ -14,7 +14,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   const user = await requireCampaignUser(req);
   if (!user.ok) return user.response;
 
-  const campaign = await prisma.outreachCampaign.findFirst({ where: { id: params.id, userId: user.userId }, select: { id: true, status: true } });
+  const campaign = await prisma.outreachCampaign.findFirst({ where: { id: params.id, ...(await user.scope()).where }, select: { id: true, status: true } });
   if (!campaign) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
   const body = await req.json().catch(() => ({})) as { leads?: unknown };
