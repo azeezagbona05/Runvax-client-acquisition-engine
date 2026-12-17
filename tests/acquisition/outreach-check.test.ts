@@ -132,7 +132,7 @@ describe('isolation and fail-safes', () => {
 
   it('refuses (503) on any other database error', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    vi.spyOn(prisma.prospect, 'findUnique').mockRejectedValueOnce(new Error('connection lost'));
+    vi.spyOn(prisma.prospect, 'findFirst').mockRejectedValueOnce(new Error('connection lost'));
     expect(await checkOutreachTarget(U, { businessId: 'biz_p1' })).toMatchObject({ allowed: false, status: 503, code: 'check_unavailable' });
   });
 });

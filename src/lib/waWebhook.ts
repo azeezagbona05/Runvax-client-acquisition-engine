@@ -6,6 +6,10 @@ import crypto from 'node:crypto';
 export const verifyTokenFor = (userId: string): string => crypto.createHmac('sha256', process.env.NEXTAUTH_SECRET ?? 'x').update(`wa-verify:${userId}`).digest('hex').slice(0, 24);
 export const webhookUrlFor = (userId: string): string => `${(process.env.NEXTAUTH_URL ?? '').replace(/\/$/, '')}/api/whatsapp/webhook/${userId}`;
 
+/** Organization WhatsApp numbers use their own URL and verify token, so a personal webhook can never be confused with an organization's. */
+export const orgVerifyToken = (orgId: string): string => verifyTokenFor(`org:${orgId}`);
+export const orgWebhookUrl = (orgId: string): string => `${(process.env.NEXTAUTH_URL ?? '').replace(/\/$/, '')}/api/whatsapp/webhook/org/${orgId}`;
+
 /** True when `signature` ("sha256=…") is the HMAC of the raw body under the user's Meta app secret. */
 export function signatureOk(raw: string, signature: string | null, appSecret: string): boolean {
   if (!signature || !signature.startsWith('sha256=')) return false;

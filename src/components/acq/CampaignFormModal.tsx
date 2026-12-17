@@ -29,6 +29,7 @@ export interface CampaignFull {
   automation?: unknown;
   /** 'personal' (the creator's own mailbox) or 'org' (the organization's shared mailbox). */
   senderKind?: string;
+  waSenderKind?: string;
 }
 
 export interface CampaignPreset { name?: string; subject?: string; body?: string; followUpSubject?: string; followUpBody?: string }
@@ -58,9 +59,11 @@ export default function CampaignFormModal({ existing, preset, initialLeads, onCl
   const [followBody, setFollowBody] = useState(existing?.followUpBody ?? preset?.followUpBody ?? DEFAULT_FOLLOW_UP_BODY);
   const [cap, setCap] = useState(existing?.dailyCap ?? DEFAULT_DAILY_CAP);
   const [senderKind, setSenderKind] = useState<'personal' | 'org'>(existing?.senderKind === 'org' ? 'org' : 'personal');
+  const [waSenderKind, setWaSenderKind] = useState<'personal' | 'org'>(existing?.waSenderKind === 'org' ? 'org' : 'personal');
+  const [sharedWa, setSharedWa] = useState<string | null>(null);
   const [sharedMailbox, setSharedMailbox] = useState<string | null>(null);
   // Offered only when the organization has a connected shared mailbox and the role may use it (the server decides and re-checks).
-  useEffect(() => { void fetch('/api/orgs/integrations', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((j: { integrations?: Array<{ provider: string; state: string; summary: string }> } | null) => { const m = j?.integrations?.find((i) => i.provider === 'mailbox' && i.state === 'connected'); setSharedMailbox(m ? m.summary : null); }).catch(() => {}); }, []);
+  useEffect(() => { void fetch('/api/orgs/integrations', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((j: { integrations?: Array<{ provider: string; state: string; summary: string }> } | null) => { const m = j?.integrations?.find((i) => i.provider === 'mailbox' && i.state === 'connected'); setSharedMailbox(m ? m.summary : null); const w = j?.integrations?.find((i) => i.provider === 'wa' && i.state === 'connected'); setSharedWa(w ? w.summary : null); }).catch(() => {}); }, []);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const bodyRef = useRef<HTMLTextAreaElement>(null);
@@ -81,7 +84,7 @@ export default function CampaignFormModal({ existing, preset, initialLeads, onCl
     setError('');
     try {
       const payload = {
-        name, subject, body, dailyCap: cap, ...(sharedMailbox || senderKind === 'org' ? { senderKind } : {}),
+        name, subject, body, dailyCap: cap, ...(sharedMailbox || senderKind === 'org' ? { senderKind } : {}), ...(sharedWa || waSenderKind === 'org' ? { waSenderKind } : {}),
         maxFollowUps: followOn ? 1 : 0, followUpAfterDays: followDays,
         followUpSubject: followOn ? followSubject : null, followUpBody: followOn ? followBody : null,
         ...(existing ? {} : { leads }),
@@ -172,6 +175,17 @@ export default function CampaignFormModal({ existing, preset, initialLeads, onCl
                 <option value="org">{sharedMailbox ?? 'The organization shared mailbox'}</option>
               </select>
               <p className="acq-sub" style={{ fontSize: 12.5, marginTop: 4 }}>{senderKind === 'org' ? 'Replies arrive in the shared mailbox and are filed on the contact for the whole team. If that mailbox is disconnected, this campaign stops instead of sending from anyone else.' : 'Sends from your own connected mailbox.'}{existing?.status === 'running' ? ' Pause the campaign to change this.' : ''}</p>
+            </div>
+          )}
+
+          {(sharedWa || waSenderKind === 'org') && (
+            <div>
+              <label className="acq-label" htmlFor="acq-wa-sender">Send WhatsApp from</label>
+              <select id="acq-wa-sender" className="acq-input" value={waSenderKind} onChange={(e) => setWaSenderKind(e.target.value === 'org' ? 'org' : 'personal')} disabled={existing?.status === 'running'}>
+                <option value="personal">My own WhatsApp number</option>
+                <option value="org">{sharedWa ?? "The organization's WhatsApp number"}</option>
+              </select>
+              <p className="acq-sub" style={{ fontSize: 12.5, marginTop: 4 }}>{waSenderKind === 'org' ? "Replies go to the organization and are filed on the contact. If the organization's number is disconnected, WhatsApp sending for this campaign stops instead of using anyone's personal number." : 'Sends from your own connected WhatsApp number.'}{existing?.status === 'running' ? ' Pause the campaign to change this.' : ''}</p>
             </div>
           )}
 

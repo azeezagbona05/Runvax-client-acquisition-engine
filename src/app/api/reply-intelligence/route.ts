@@ -87,8 +87,8 @@ Stage mapping guide:
       const token = await getToken({ req });
       const userId = (token?.id ?? token?.sub) as string | undefined;
       if (userId && businessId && result.summary) {
-        const prospect = await prisma.prospect.findUnique({
-          where: { userId_businessId: { userId, businessId } },
+        const prospect = await prisma.prospect.findFirst({
+          where: { userId, businessId },
           select: { id: true },
         });
         if (prospect) {

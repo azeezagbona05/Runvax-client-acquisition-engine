@@ -19,10 +19,11 @@ Legend: ✅ allowed · 🔒 allowed only for rows the role can see · ⛔ refuse
 | **Appointments** read / update outcome | ✅ | ✅ | ✅ | 🔒 | ⛔ | Booking: see Integrations. |
 | **Saved prospects** read | ✅ all | ✅ all | ✅ all | ✅ all | ✅ all | Shared org-wide (decision D1). |
 | Saved prospects save / edit | ✅ | ✅ | ✅ | ✅ | ⛔ | One record per business per organization. |
-| Saved prospects delete | ✅ | ✅ | ✅ | own only | ⛔ | *Proposed* rule; see "Decisions to confirm". |
+| Saved prospects delete (soft) | ✅ | ✅ | ✅ | ⛔ | ⛔ | **Approved.** Soft delete; records who and when; audited; only that organization's record. |
 | **Campaigns** list / read | ✅ | ✅ | ✅ | ✅ | ✅ | Organization scope (tranche 1). |
 | Campaigns create / edit | ✅ | ✅ | ✅ | ✅ | ⛔ for the shared sender | Plan gating (Email Blast) still applies to sending. |
 | Campaign sender = shared mailbox | ✅ | ✅ | ✅ | ✅ | ⛔ | Explicit per campaign; never a silent fallback. |
+| Campaign WhatsApp number = organization's | ✅ | ✅ | ✅ | ✅ | ⛔ | Explicit per campaign (`waSenderKind`); blocked, never redirected, when the org number is unavailable. A personal-number campaign can only be sent by its creator. |
 | Run / send a campaign | creator only | creator only | creator only | creator only | ⛔ | Sending still runs as the campaign creator (see limitations). |
 | Reply from the shared mailbox | ✅ | ✅ | ✅ | ✅ | ⛔ | Only for campaigns that send from the shared mailbox. |
 | **Team** invite / change role / remove | ✅ | ✅ (not owners, not admins) | ⛔ | ⛔ | ⛔ | Owners can grant owner; admins grant manager, agent, viewer. Last owner protected. |
@@ -43,9 +44,12 @@ Legend: ✅ allowed · 🔒 allowed only for rows the role can see · ⛔ refuse
 - **Organization billing / seats / shared wallets** (Phase 5). Billing stays with the person.
 - **A separate Opportunity entity** (Phase 9): today it is the lead's stage and deal value.
 - **Business-organization data behind the old pages** that are not yet converted: classic CRM pages other than saved prospects, agent chats outside tranche 1, MCP tools, the Career Agent (personal by design).
-- **Shared WhatsApp sending.** The organization's WhatsApp Business number can be connected, tested and audited, but campaign sending over WhatsApp still uses the creator's own number.
+- **Org WhatsApp replies need the Meta app secret.** Sending from the organization number works once it is connected with an approved template; inbound replies are filed only when an owner/admin also registers the organization callback URL in Meta and supplies the app secret.
 
-## Decisions to confirm
-1. Saved-prospect deletion by managers/admins/owners and by the person who saved it, not by other agents (the design said only "shared"). Easy to loosen or tighten in `src/lib/org/prospects.ts`.
-2. Viewers see unassigned contacts only (kept from tranche 2a).
-3. Any member except viewers may use the shared mailbox and organization calendar; only owners/admins manage them.
+## Decisions
+**Resolved (approved):** saved-prospect deletion: owner, admin and manager may delete; agent and viewer may not; soft delete; audited.
+
+**Still awaiting a decision (current behaviour is the proposed default, not a decision):**
+1. Viewers see unassigned contacts only (kept from tranche 2a). Alternatives: no contacts, or every org contact read-only. Change point: `leadWhere` / `seesEveryContact` in `src/lib/org/scope.ts` and `src/lib/crm/access.ts`.
+2. Any member except viewers may use the shared mailbox, the organization WhatsApp number and the organization calendar; only owners/admins manage them. Alternative: managers and above only. Change point: `integration.use` in `src/lib/org/roles.ts` (one line; the routes and the sender checks all read it).
+3. Teammates cannot send someone else's campaign (sending runs as the creator); organization WhatsApp batches may be sent by any non-viewer on an org-number campaign. Alternative: creator or manager+ only for every send.

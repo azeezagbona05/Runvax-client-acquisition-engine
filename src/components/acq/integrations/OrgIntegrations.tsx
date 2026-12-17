@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Card } from '@/components/acq/ui';
 import { ORG_CHANGED_EVENT, useOrg } from '@/context/OrgContext';
 
-interface Row { provider: 'mailbox' | 'wa' | 'webhooks' | 'gcal'; state: 'connected' | 'not_connected' | 'error'; summary: string; detail?: string }
+interface Row { provider: 'mailbox' | 'wa' | 'webhooks' | 'gcal'; state: 'connected' | 'not_connected' | 'error'; summary: string; detail?: string; extra?: Record<string, string> }
 const LABEL: Record<Row['provider'], string> = { mailbox: 'Shared mailbox', wa: 'WhatsApp Business', webhooks: 'CRM webhook', gcal: 'Calendar' };
 const HELP: Record<Row['provider'], string> = {
   mailbox: 'One address the whole team can send campaigns from. Replies arrive here and are filed on the contact for everyone.',
@@ -14,7 +14,7 @@ const HELP: Record<Row['provider'], string> = {
 };
 const FIELDS: Record<Row['provider'], Array<[string, string, string]>> = {
   mailbox: [['email', 'Mailbox address', 'text'], ['password', 'Password or app password', 'password'], ['host', 'SMTP server (e.g. smtp.example.com)', 'text'], ['businessName', 'Business name (signs every email)', 'text']],
-  wa: [['phoneNumberId', 'Phone number ID', 'text'], ['accessToken', 'Permanent access token', 'password']],
+  wa: [['phoneNumberId', 'Phone number ID', 'text'], ['accessToken', 'Permanent access token', 'password'], ['wabaId', 'WhatsApp Business account ID (to check the template)', 'text'], ['templateName', 'Approved message template name', 'text'], ['appSecret', 'Meta app secret (to receive replies)', 'password']],
   webhooks: [['url', 'https:// endpoint', 'text']],
   gcal: [],
 };
@@ -65,6 +65,7 @@ export default function OrgIntegrations() {
               {canManage && <button className="acq-btn acq-btn-sm acq-btn-primary" disabled={!!busy} onClick={() => (r.provider === 'gcal' ? void act('gcal', 'connect', { tz: Intl.DateTimeFormat().resolvedOptions().timeZone }) : (setOpen(open === r.provider ? null : r.provider), setForm({})))}>{r.state === 'not_connected' ? 'Connect' : 'Replace'}</button>}
             </div>
             <p className="acq-faint" style={{ fontSize: 12.5, marginTop: 4 }}>{HELP[r.provider]}{r.detail ? ` ${r.detail}` : ''}</p>
+            {r.provider === 'wa' && r.extra?.webhookUrl && <p className="acq-faint" style={{ fontSize: 12, marginTop: 4, wordBreak: 'break-all' }}>To receive replies, register this callback in your Meta app: {r.extra.webhookUrl} with verify token {r.extra.verifyToken}.</p>}
             {canManage && open === r.provider && (
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
                 {FIELDS[r.provider].map(([k, label, type]) => <input key={k} className="acq-input" type={type} aria-label={label} placeholder={label} autoComplete="off" value={form[k] ?? ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })} style={{ flex: 1, minWidth: 200, height: 36 }} />)}

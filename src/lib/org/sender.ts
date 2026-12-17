@@ -1,7 +1,7 @@
 import { prisma } from '@/lib/prisma';
 import { can, type Role } from './roles';
 import { loadMailbox, type UserMailbox } from '@/lib/outreachSender';
-import { loadOrgMailbox } from './integrations';
+import { loadOrgMailbox, NO_ORG_WA_MESSAGE } from './integrations';
 
 /**
  * Which mailbox a campaign sends from is an EXPLICIT choice, stored on the campaign (`senderKind`):
@@ -29,5 +29,17 @@ export async function checkSenderChoice(requested: unknown, a: { orgId: string |
   if (!a.role || !can(a.role as Role, 'integration.use')) return { ok: false, status: 403, error: 'Your role cannot send from the shared mailbox.' };
   const row = await prisma.orgIntegration.findUnique({ where: { orgId_provider: { orgId: a.orgId, provider: 'mailbox' } }, select: { status: true } });
   if (!row || row.status !== 'connected') return { ok: false, status: 409, error: NO_ORG_MAILBOX_MESSAGE };
+  return { ok: true, kind: 'org' };
+}
+
+/** Validates the WhatsApp sender for a campaign. Same rules as the mailbox: explicit, role-checked, no silent fallback. */
+export async function checkWaSenderChoice(requested: unknown, a: { orgId: string | null; role: string | null }): Promise<{ ok: true; kind: SenderKind | undefined } | { ok: false; error: string; status: number }> {
+  if (requested === undefined) return { ok: true, kind: undefined };
+  if (!isSenderKind(requested)) return { ok: false, status: 400, error: 'WhatsApp sender must be "personal" or "org".' };
+  if (requested === 'personal') return { ok: true, kind: 'personal' };
+  if (!a.orgId) return { ok: false, status: 400, error: 'There is no organization to send from.' };
+  if (!a.role || !can(a.role as Role, 'integration.use')) return { ok: false, status: 403, error: "Your role cannot send from the organization's WhatsApp number." };
+  const row = await prisma.orgIntegration.findUnique({ where: { orgId_provider: { orgId: a.orgId, provider: 'wa' } }, select: { status: true } });
+  if (!row || row.status !== 'connected') return { ok: false, status: 409, error: NO_ORG_WA_MESSAGE };
   return { ok: true, kind: 'org' };
 }

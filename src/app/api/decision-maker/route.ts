@@ -26,7 +26,7 @@ function cityOf(address?: string): string {
 /** Finds the saved prospect row this request refers to, if the user has saved it. */
 async function findProspect(userId: string, ref: { prospectId?: string; businessId?: string }) {
   if (ref.prospectId) return prisma.prospect.findFirst({ where: { id: ref.prospectId, userId } });
-  if (ref.businessId) return prisma.prospect.findUnique({ where: { userId_businessId: { userId, businessId: ref.businessId } } });
+  if (ref.businessId) return prisma.prospect.findFirst({ where: { userId, businessId: ref.businessId }, orderBy: { savedAt: 'asc' } });
   return null;
 }
 

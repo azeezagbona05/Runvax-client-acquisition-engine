@@ -187,8 +187,8 @@ export async function composeOutreach(params: ComposeOutreachParams): Promise<Co
   let priorContext: string[] | undefined;
   try {
     if (userId && business?.id) {
-      const prospect = await prisma.prospect.findUnique({
-        where: { userId_businessId: { userId, businessId: business.id } },
+      const prospect = await prisma.prospect.findFirst({
+        where: { userId, businessId: business.id },
         select: { id: true },
       });
       if (prospect) {

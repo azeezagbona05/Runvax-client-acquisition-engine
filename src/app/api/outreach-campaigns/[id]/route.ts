@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireCampaignUser, requireCampaignSender } from '@/lib/campaignAuth';
-import { checkSenderChoice, mailboxForCampaign, NO_ORG_MAILBOX_MESSAGE } from '@/lib/org/sender';
+import { checkSenderChoice, checkWaSenderChoice, mailboxForCampaign, NO_ORG_MAILBOX_MESSAGE } from '@/lib/org/sender';
 import { followRule } from '@/lib/automation';
 import { cleanEmail, needsFollowUp, stageOf, statsOf, validateCampaignFields } from '@/lib/outreachCampaign';
 import { autoFollowUpsOn, sanitizeAutomation, toCampaignFields, validateAutomation } from '@/lib/automation';
@@ -70,6 +70,10 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
   if (!sender.ok) return NextResponse.json({ error: sender.error }, { status: sender.status });
   if (sender.kind && sender.kind !== campaign.senderKind && campaign.status === 'running') return NextResponse.json({ error: 'Pause the campaign before changing who it sends from.' }, { status: 409 });
 
+  const waSender = await checkWaSenderChoice(body.waSenderKind, { orgId: campaign.orgId, role: sc.role });
+  if (!waSender.ok) return NextResponse.json({ error: waSender.error }, { status: waSender.status });
+  if (waSender.kind && waSender.kind !== campaign.waSenderKind && campaign.status === 'running') return NextResponse.json({ error: 'Pause the campaign before changing its WhatsApp number.' }, { status: 409 });
+
   let replied = 0;
   if (Array.isArray(body.repliedEmails)) {
     const emails = body.repliedEmails.filter((e): e is string => typeof e === 'string').map(cleanEmail).slice(0, 2000);
@@ -84,6 +88,7 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
 
   const data: Record<string, unknown> = { ...v.data };
   if (sender.kind) data.senderKind = sender.kind;
+  if (waSender.kind) data.waSenderKind = waSender.kind;
   // Automatic follow-ups are an explicit choice made here, not part of a plan: a re-saved plan keeps whatever the owner chose.
   const keepAuto = autoFollowUpsOn(campaign.automation);
   if (automation) data.automation = { ...automation, ...(keepAuto ? { autoFollowUps: true } : {}) } as unknown as object;

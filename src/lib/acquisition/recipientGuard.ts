@@ -103,8 +103,8 @@ export async function checkOutreachTarget(
   let stored: { email?: string; phone?: string } = {};
   try {
     if (t.businessId) {
-      const prospect = await prisma.prospect.findUnique({
-        where: { userId_businessId: { userId, businessId: t.businessId } },
+      const prospect = await prisma.prospect.findFirst({
+        where: { userId, businessId: t.businessId },
         select: { id: true, source: true, businessData: true },
       });
       if (prospect) {

@@ -7,6 +7,7 @@ import { isPublicMailHost } from '@/lib/integrations/crypto';
 import { checkMailbox, deliver, freeSlots, type Result, type WebhookEvent } from '@/lib/integrations/providers';
 import { deleteOrgIntegration, getOrgIntegration, isOrgProvider, markOrgStatus, putOrgIntegration, type OrgProvider } from './integrationStore';
 import type { UserMailbox } from '@/lib/outreachSender';
+import { orgVerifyToken, orgWebhookUrl } from '@/lib/waWebhook';
 
 /**
  * Organization-owned integrations (shared mailbox, WhatsApp Business, CRM webhook, calendar).
@@ -20,18 +21,27 @@ const fail = (message: string): Result => ({ ok: false, message });
 const FORBIDDEN: Result = { ok: false, message: 'Only an owner or admin can manage organization integrations.' };
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
-export interface OrgIntegrationView { provider: OrgProvider; state: 'connected' | 'not_connected' | 'error'; summary: string; detail?: string; connectedBy?: string; updatedAt?: string; lastCheckedAt?: string | null }
+export interface OrgIntegrationView { provider: OrgProvider; state: 'connected' | 'not_connected' | 'error'; summary: string; detail?: string; connectedBy?: string; updatedAt?: string; lastCheckedAt?: string | null; extra?: Record<string, string> }
 export interface OrgIntegrationDeps {
   verifyMailbox?: typeof checkMailbox;
   deliver?: typeof deliver;
   fetchJson?: (url: string, headers: Record<string, string>) => Promise<{ ok: boolean; body: Record<string, unknown> }>;
+}
+type FetchJson = NonNullable<OrgIntegrationDeps['fetchJson']>;
+const defaultFetchJson: FetchJson = async (url, headers) => { const res = await fetch(url, { headers, signal: AbortSignal.timeout(10_000) }); return { ok: res.ok, body: (await res.json().catch(() => ({}))) as Record<string, unknown> }; };
+/** Meta's review status for the organization's WhatsApp template ('APPROVED', 'PENDING', 'REJECTED', or 'UNKNOWN' when it cannot be read). */
+async function templateStatusOf(get: FetchJson, wabaId: string | null, token: string, name: string): Promise<string> {
+  if (!wabaId || !name) return 'UNKNOWN';
+  const r = await get(`https://graph.facebook.com/v20.0/${wabaId}/message_templates?name=${encodeURIComponent(name)}&fields=name,status`, { Authorization: `Bearer ${token}` }).catch(() => null);
+  const row = ((r?.body?.data ?? []) as Array<{ name?: string; status?: string }>).find((t) => t.name === name);
+  return r?.ok && row?.status ? row.status : 'UNKNOWN';
 }
 const hostOf = (u: string) => { try { return new URL(u).host; } catch { return 'your endpoint'; } };
 
 function summarize(provider: OrgProvider, meta: Record<string, unknown>): string {
   switch (provider) {
     case 'mailbox': return `Shared mailbox ${String(meta.email ?? '')} (${String(meta.host ?? '')})`;
-    case 'wa': return meta.displayPhone ? `WhatsApp Business ${String(meta.displayPhone)}` : 'WhatsApp Business connected';
+    case 'wa': return `${meta.displayPhone ? `WhatsApp Business ${String(meta.displayPhone)}` : 'WhatsApp Business connected'}. ${meta.templateStatus === 'APPROVED' ? 'Message template approved.' : meta.templateName ? `Message template ${String(meta.templateStatus ?? 'UNKNOWN').toLowerCase()}.` : 'No message template set yet.'}`;
     case 'webhooks': return `CRM webhook posting to ${hostOf(String(meta.url ?? ''))}`;
     case 'gcal': return `Organization calendar of ${String(meta.email ?? 'a Google account')}`;
   }
@@ -47,7 +57,7 @@ export async function listOrgIntegrations(orgId: string, role: Role): Promise<Or
     const r = by.get(p);
     if (!r) return { provider: p, state: 'not_connected', summary: 'Not connected' };
     const ok = r.status === 'connected';
-    return { provider: p, state: ok ? 'connected' : 'error', summary: ok ? summarize(p, (r.meta ?? {}) as Record<string, unknown>) : 'Needs attention', ...(manage && !ok && r.statusDetail ? { detail: r.statusDetail } : {}), ...(manage ? { connectedBy: r.connectedById } : {}), updatedAt: r.updatedAt.toISOString(), lastCheckedAt: r.lastCheckedAt?.toISOString() ?? null };
+    return { provider: p, state: ok ? 'connected' : 'error', summary: ok ? summarize(p, (r.meta ?? {}) as Record<string, unknown>) : 'Needs attention', ...(manage && !ok && r.statusDetail ? { detail: r.statusDetail } : {}), ...(manage ? { connectedBy: r.connectedById } : {}), ...(manage && p === 'wa' ? { extra: { webhookUrl: orgWebhookUrl(orgId), verifyToken: orgVerifyToken(orgId) } } : {}), updatedAt: r.updatedAt.toISOString(), lastCheckedAt: r.lastCheckedAt?.toISOString() ?? null };
   });
 }
 
@@ -85,12 +95,14 @@ export async function connectOrgIntegration(a: Actor & { provider: OrgProvider; 
   } else if (a.provider === 'wa') {
     const phoneNumberId = s('phoneNumberId'), token = s('accessToken');
     if (!/^\d{6,}$/.test(phoneNumberId) || token.length < 20) return fail('Enter the WhatsApp phone number ID and a permanent access token.');
-    const get = deps.fetchJson ?? (async (url: string, headers: Record<string, string>) => { const res = await fetch(url, { headers, signal: AbortSignal.timeout(10_000) }); return { ok: res.ok, body: (await res.json().catch(() => ({}))) as Record<string, unknown> }; });
+    const get = deps.fetchJson ?? defaultFetchJson;
     const r = await get(`https://graph.facebook.com/v20.0/${phoneNumberId}?fields=display_phone_number,verified_name`, { Authorization: `Bearer ${token}` }).catch(() => null);
     if (!r?.ok || r.body.error) return fail('Meta rejected that access token or phone number ID.');
     const display = typeof r.body.display_phone_number === 'string' ? r.body.display_phone_number : s('displayPhone');
     secrets = { accessToken: token, ...(s('appSecret') ? { appSecret: s('appSecret') } : {}) };
-    meta = { phoneNumberId, displayPhone: display || null, wabaId: s('wabaId') || null }; auditMeta = { phone: display || null };
+    const wabaId = s('wabaId') || null, templateName = s('templateName').slice(0, 120);
+    const templateStatus = await templateStatusOf(get, wabaId, token, templateName);
+    meta = { phoneNumberId, displayPhone: display || null, wabaId, templateName: templateName || null, templateStatus: templateName ? templateStatus : null }; auditMeta = { phone: display || null, template: templateName || null };
   } else if (a.provider === 'gcal') {
     return fail('Connect the organization calendar by signing in with Google (use the connect link).');
   }
@@ -117,9 +129,14 @@ export async function testOrgIntegration(a: Actor & { provider: OrgProvider }, d
   else if (a.provider === 'webhooks') { const d = await (deps.deliver ?? deliver)(String(c.metaObj.url), c.secrets.secret, 'test.ping', { message: 'RUNVAX test ping.' }); r = d.ok ? { ok: true, message: `Your endpoint answered ${d.status}.` } : fail(d.error ?? `Your endpoint answered ${d.status}.`); }
   else if (a.provider === 'gcal') { const f = await freeSlots(a.actorId, { max: 3, orgId: a.orgId }); r = f.ok ? { ok: true, message: f.message } : f; }
   else {
-    const get = deps.fetchJson ?? (async (url: string, headers: Record<string, string>) => { const res = await fetch(url, { headers, signal: AbortSignal.timeout(10_000) }); return { ok: res.ok, body: (await res.json().catch(() => ({}))) as Record<string, unknown> }; });
+    const get = deps.fetchJson ?? defaultFetchJson;
     const g = await get(`https://graph.facebook.com/v20.0/${String(c.metaObj.phoneNumberId)}?fields=display_phone_number,verified_name`, { Authorization: `Bearer ${c.secrets.accessToken}` }).catch(() => null);
     r = g?.ok && !g.body.error ? { ok: true, message: 'WhatsApp is working.' } : fail('Meta rejected the saved access token. Reconnect WhatsApp.');
+    if (r.ok && c.metaObj.templateName) {
+      const status = await templateStatusOf(get, (c.metaObj.wabaId as string | null) ?? null, c.secrets.accessToken, String(c.metaObj.templateName));
+      await prisma.orgIntegration.updateMany({ where: { orgId: a.orgId, provider: 'wa' }, data: { meta: { ...c.metaObj, templateStatus: status } as object } });
+      r = { ok: true, message: `WhatsApp is working. Message template: ${status.toLowerCase()}.` };
+    }
   }
   await markOrgStatus(a.orgId, a.provider, r.ok ? 'connected' : 'error', r.ok ? null : r.message);
   await audit(a, 'integration.tested', a.provider, { ok: r.ok });
@@ -172,3 +189,24 @@ export function emitOrgWebhook(orgId: string, event: WebhookEvent, data: unknown
 }
 
 export const parseOrgProvider = (p: unknown): OrgProvider | null => (isOrgProvider(p) ? p : null);
+
+/**
+ * The organization's WhatsApp sender, or a reason it cannot send. Credentials stay in the server process.
+ * There is no fallback to anyone's personal WhatsApp: a campaign that chose the organization number sends from it or does not send.
+ */
+export async function loadOrgWa(orgId: string): Promise<{ ok: true; phoneNumberId: string; accessToken: string; templateName: string } | { ok: false; blocker: string }> {
+  const c = await getOrgIntegration(orgId, 'wa');
+  if (!c) return { ok: false, blocker: NO_ORG_WA_MESSAGE };
+  if (c.status !== 'connected' || !c.secrets.accessToken) return { ok: false, blocker: "The organization's WhatsApp connection needs attention. An owner or admin must reconnect it in Integrations." };
+  const templateName = String(c.metaObj.templateName ?? '');
+  if (!templateName || c.metaObj.templateStatus !== 'APPROVED') return { ok: false, blocker: "The organization's WhatsApp message template is not approved by Meta yet. An owner or admin can finish that in Integrations." };
+  return { ok: true, phoneNumberId: String(c.metaObj.phoneNumberId ?? ''), accessToken: c.secrets.accessToken, templateName };
+}
+export const NO_ORG_WA_MESSAGE = "This campaign sends WhatsApp from the organization's number, which is not connected. An owner or admin can connect it in Integrations.";
+
+/** The org's Meta app secret and phone number id, for verifying inbound webhooks only. */
+export async function orgWaWebhookAuth(orgId: string): Promise<{ appSecret: string; phoneNumberId: string } | null> {
+  const c = await getOrgIntegration(orgId, 'wa');
+  if (!c || !c.secrets.appSecret) return null;
+  return { appSecret: c.secrets.appSecret, phoneNumberId: String(c.metaObj.phoneNumberId ?? '') };
+}

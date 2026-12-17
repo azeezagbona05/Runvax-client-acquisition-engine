@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireCampaignSender, requireCampaignUser } from '@/lib/campaignAuth';
+import { readOnly } from '@/lib/org/scope';
 import { rateLimit } from '@/lib/rateLimiter';
 import { sendWhatsAppBatch, waState } from '@/lib/waCampaign';
 
@@ -9,7 +10,7 @@ export const dynamic = 'force-dynamic';
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
   const user = await requireCampaignUser(req);
   if (!user.ok) return user.response;
-  try { return NextResponse.json(await waState(user.userId, params.id)); }
+  try { return NextResponse.json(await (async () => { const sc = await user.scope(); return waState(user.userId, params.id, { where: sc.where, role: sc.role }); })()); }
   catch { return NextResponse.json({ blocker: 'WhatsApp for campaigns is not switched on yet.', withPhone: 0, waiting: 0, sent: 0, sentToday: 0, cap: 0, failed: 0 }); }
 }
 
@@ -19,7 +20,9 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   if (!user.ok) return user.response;
   if (!rateLimit(`acq-wa:${user.userId}`, { maxRequests: 20, windowMs: 60_000 }).ok) return NextResponse.json({ error: 'Slow down: try again in a minute.' }, { status: 429 });
   try {
-    const r = await sendWhatsAppBatch(user.userId, params.id);
+    const sc = await user.scope();
+    if (readOnly(sc)) return NextResponse.json({ error: 'Your role is read-only.' }, { status: 403 });
+    const r = await sendWhatsAppBatch(user.userId, params.id, { where: sc.where, role: sc.role });
     return 'error' in r ? NextResponse.json(r, { status: 422 }) : NextResponse.json(r);
   } catch { return NextResponse.json({ error: 'WhatsApp for campaigns is not switched on yet.' }, { status: 503 }); }
 }

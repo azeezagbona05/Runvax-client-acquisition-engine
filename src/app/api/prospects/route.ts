@@ -4,7 +4,8 @@ import { prisma } from '@/lib/prisma';
 import { getPlanConfig } from '@/lib/plans';
 import { requireVerifiedUser } from '@/lib/requireUser';
 import { ownerScope } from '@/lib/org/scope';
-import { findExistingProspect, prospectsReadOnly } from '@/lib/org/prospects';
+import { auditOrg } from '@/lib/org/audit';
+import { findExistingProspect, findTombstone, prospectsReadOnly } from '@/lib/org/prospects';
 import type { Business, ConversationEntry, FollowUpStep, ProspectStage, SavedProspect } from '@/types';
 
 export const dynamic = 'force-dynamic';
@@ -103,28 +104,38 @@ export async function POST(req: NextRequest) {
     const refreshed = await prisma.prospect.update({ where: { id: existing.id }, data: { businessData: business as object, businessName: business.name, ...(existing.orgId ? {} : scope.orgId ? { orgId: scope.orgId } : {}) }, include: { conversations: { orderBy: { createdAt: 'asc' } } } });
     return NextResponse.json(toSavedProspect(refreshed), { status: 200 });
   }
-  // The database still allows one row per (person, business) until the contract step, so the same person cannot hold it in two organizations at once.
-  if (await prisma.prospect.findUnique({ where: { userId_businessId: { userId, businessId: business.id } }, select: { id: true } })) {
-    return NextResponse.json({ error: 'You already saved this business in another organization. Remove it there first.', code: 'PROSPECT_IN_OTHER_ORG' }, { status: 409 });
+  // A tombstone (soft-deleted record) for this business in THIS organization is restored rather than duplicated.
+  const include = { conversations: { orderBy: { createdAt: 'asc' as const } } };
+  const tomb = scope.orgId ? await findTombstone(business.id, scope.orgId) : null;
+  if (tomb) {
+    const restored = await prisma.prospect.update({
+      where: { id: tomb.id },
+      data: { deletedAt: null, deletedById: null, businessData: business as object, businessName: business.name, userId },
+      include,
+    });
+    await auditOrg(prisma, { orgId: scope.orgId!, actorType: 'user', actorId: userId, action: 'prospect.restored', targetType: 'prospect', targetId: tomb.id, meta: { businessId: business.id } });
+    return NextResponse.json(toSavedProspect(restored), { status: 201 });
   }
-  const prospect = await prisma.prospect.upsert({
-    where: { userId_businessId: { userId, businessId: business.id } },
-    create: {
-      userId,
-      orgId: scope.orgId,
-      businessId: business.id,
-      businessName: business.name,
-      businessData: business as object,
-      score,
-      estimatedPriceMin: price.min,
-      estimatedPriceMax: price.max,
-    },
-    update: {
-      businessData: business as object,
-      businessName: business.name,
-    },
-    include: { conversations: { orderBy: { createdAt: 'asc' } } },
-  });
+  let prospect;
+  try {
+    prospect = await prisma.prospect.create({
+      data: {
+        userId,
+        orgId: scope.orgId,
+        businessId: business.id,
+        businessName: business.name,
+        businessData: business as object,
+        score,
+        estimatedPriceMin: price.min,
+        estimatedPriceMax: price.max,
+      },
+      include,
+    });
+  } catch (e) {
+    // Lost a race with a teammate saving the same business: uniqueness is (organization, business). Says nothing about any other organization.
+    if ((e as { code?: string })?.code === 'P2002') return NextResponse.json({ error: 'This business is already saved in your organization.', code: 'PROSPECT_EXISTS' }, { status: 409 });
+    throw e;
+  }
 
   return NextResponse.json(toSavedProspect(prospect), { status: 201 });
 }

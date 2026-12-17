@@ -3,6 +3,7 @@ import { getToken } from 'next-auth/jwt';
 import { prisma } from '@/lib/prisma';
 import { ownerScope } from '@/lib/org/scope';
 import { findVisibleProspect, mayDeleteProspect, prospectsReadOnly } from '@/lib/org/prospects';
+import { auditOrg } from '@/lib/org/audit';
 import { Prisma } from '@prisma/client';
 import { FollowUpStep } from '@/types';
 
@@ -87,8 +88,10 @@ export async function DELETE(req: NextRequest, { params }: Params) {
   if (!prospect) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 });
   }
-  if (!mayDeleteProspect(scope, prospect, userId)) return NextResponse.json({ error: 'Only the person who saved this prospect, or a manager or admin, can delete it.' }, { status: 403 });
+  if (!mayDeleteProspect(scope, prospect, userId)) return NextResponse.json({ error: 'Only an owner, admin or manager can delete saved prospects.' }, { status: 403 });
 
-  await prisma.prospect.delete({ where: { id: params.id } });
+  // Soft delete: only this organization's record is tombstoned (never other organizations' records or the shared business identity).
+  await prisma.prospect.update({ where: { id: params.id }, data: { deletedAt: new Date(), deletedById: userId } });
+  if (prospect.orgId) await auditOrg(prisma, { orgId: prospect.orgId, actorType: 'user', actorId: userId, action: 'prospect.deleted', targetType: 'prospect', targetId: prospect.id, meta: { businessId: prospect.businessId } });
   return NextResponse.json({ ok: true });
 }

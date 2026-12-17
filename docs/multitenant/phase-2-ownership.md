@@ -82,7 +82,7 @@ Code: `src/lib/org/{prospects,integrations,integrationStore,sender,briefs}.ts`, 
 `Prospect.orgId` (+ index), `OutreachCampaign.senderKind` (NOT NULL DEFAULT `'personal'`, so every existing campaign keeps its own mailbox), new tables `OrgIntegration` and `OrgBrief` (FK to Organization, cascade). `down.sql` drops exactly these. Apply with `scripts/apply-v2-migration.js` (idempotent). The app code from this tranche needs 28 applied: roll the code back before running `down.sql`.
 
 ## Saved prospects (D1)
-Organization-owned, shared by every member, deduplicated per organization (a teammate saving a business that is already saved gets the shared record). Viewers read only. Existing rows keep `userId`; `orgId` is backfilled from the owner's personal organization (`Prospect` added to the ownership backfill, order: any time after the personal-org backfill). Limit: the database still enforces one row per (person, business) until the contract step, so the same person cannot hold one business in two organizations (the API answers 409 with a clear message). Plan limits still count the person's own saves.
+Organization-owned, shared by every member, deduplicated per organization (a teammate saving a business that is already saved gets the shared record). Viewers read only. Existing rows keep `userId`; `orgId` is backfilled from the owner's personal organization (`Prospect` added to the ownership backfill, order: any time after the personal-org backfill). (Superseded by migration 29 below: uniqueness is now per organization.) Plan limits still count the person's own saves.
 
 ## Integrations (D2, D3)
 Organization-level WhatsApp Business, CRM webhook, Google calendar and a shared mailbox live in `OrgIntegration`, sealed with the same key as personal ones (do not change `NEXTAUTH_SECRET`). Only owners/admins connect, replace, test or remove (checked in the route and again in the service); each change writes an `integration.*` row to the organization audit log with non-secret facts only. Members see status, never credentials; the webhook signing secret is returned once at connect time, as the personal webhook already does. Personal mailboxes are unchanged and remain the default.
@@ -101,3 +101,39 @@ No code path in this tranche reads or writes `EmailWallet`, ledgers, plans or pa
 
 ## Backfills to verify before cutover
 Order: personal orgs → `{legacyTeam:true}` → OutreachCampaign / CampaignTemplate / CustomAgent / **Prospect** → OutreachLead → LeadAssignment / CrmTask / CrmNote. `GET /api/admin/tenant/backfill` must report `withoutOrg: 0` for all eight tables (and `OrgIntegration` needs none: it is born with an org).
+
+---
+
+# Final review (2c): per-organization prospects, soft delete, organization WhatsApp
+
+## Migration 29 `29_prospect_org_unique_wa_sender` (additive except one index swap)
+- `Prospect.deletedAt`, `Prospect.deletedById` (soft delete); `OutreachCampaign.waSenderKind` NOT NULL DEFAULT `'personal'` (existing campaigns keep their own number).
+- Uniqueness moves from `(userId, businessId)` to **`(orgId, businessId)`**. A non-unique `(userId, businessId)` index is created first (the userId foreign key needs one), then the old unique index and the old `(orgId, businessId)` index are dropped. Rows with `orgId` NULL are not constrained until backfilled.
+- `down.sql` reverses it. **Roll the application code back first.** Recreating the per-person unique index fails if one person holds the same business in two organizations or has a soft-deleted twin; the pre-check query is in `down.sql`; resolve those rows manually (do not delete blindly).
+- Production has 23, 24, 25. **26, 27, 28 and 29 are not applied.** Apply order 26 → 29 with `scripts/apply-v2-migration.js`.
+
+## Saved prospects
+One live record per business per organization, enforced by the database. Two organizations (including the same person acting in two) save independently. The API never reveals another organization's record: the only conflict answer is a generic 409 `PROSPECT_EXISTS` ("already saved in your organization", only reachable in a save race or with organization reads off). Re-saving a deleted business in the same organization restores the tombstone (`prospect.restored` audit) instead of duplicating.
+Deletion: owner/admin/manager only (agent and viewer refused). Soft delete sets `deletedAt` and `deletedById`, writes `prospect.deleted` to the organization audit log, and touches only that organization's row. The Prisma client extension (`src/lib/prisma.ts`) hides tombstones from every read unless the query names `deletedAt`. With reads off (no role) the row's owner may delete their own, as before. Conversations and other child rows are kept.
+
+## Organization WhatsApp
+- Explicit per campaign: `waSenderKind` `personal` | `org`, validated by `checkWaSenderChoice` (role must be able to use integrations, caller must be a member, the org number must be connected). Cannot change while running.
+- Credentials: the organization number lives in `OrgIntegration('wa')` (sealed). `templateName`/`templateStatus` are stored in its meta and refreshed on connect/test from Meta (`WABA id` needed). Never returned by any route.
+- Sending (`src/lib/waCampaign.ts`): resolves credentials for the campaign's chosen number only. Org number unavailable, errored, template not approved, or role not allowed means the batch is refused with a clear message and nothing is sent. There is no fallback to the creator's personal number, in either direction. A personal-number campaign can be sent only by its creator. Warm-up counters (active days, sent today) are per number: personal counts the creator's personal-number campaigns; organization counts the organization's org-number campaigns.
+- Replies: `/api/whatsapp/webhook/org/[orgId]` verifies Meta's signature with that organization's app secret and matches only contacts of that organization's org-number campaigns; replies are filed on the lead (as the lead's creator) exactly like personal ones. The personal webhook (`/api/whatsapp/webhook/[userId]`) is untouched, so existing conversation history and routing are unchanged. Owners/admins see the callback URL and verify token in the organization integrations panel.
+
+## Updated rollback procedure
+1. Set/keep `ORG_SCOPED_READS` unset (the app is back to account-level reads immediately; no deploy needed).
+2. If the code must also go back: redeploy the previous release first, then run down scripts in reverse order only for migrations that must be removed (29, 28, 27, 26), each via `scripts/tenant/dev-db.sh`-style review on staging first. Migration 29's down warns on duplicate-per-person rows (see above).
+3. Invitations: personal-org invitations are mirrored to `CrmMember`, so the legacy team screens keep working after a code rollback; business-org invitations are not mirrored by design.
+4. Soft-deleted prospects remain in the table (`deletedAt` set); the previous release would show them again. Before rolling the code back past migration 29, either keep `deletedAt` hidden with a one-off `DELETE FROM Prospect WHERE deletedAt IS NOT NULL` after the team agrees, or accept their reappearance.
+5. Take a database backup before any production migration (none exists today: `mysqldump` 9.4 cannot authenticate to the production server; this is an open approval item).
+
+## Final staging cutover checklist
+1. Restore a production snapshot into staging; confirm the staging `DATABASE_URL` is NOT production.
+2. Apply 26, 27, 28, 29 with `scripts/apply-v2-migration.js`; run `dev-db.sh drift`-equivalent (`prisma migrate diff`) and confirm none.
+3. Backfills in order: personal orgs, `{legacyTeam:true}`, OutreachCampaign / CampaignTemplate / CustomAgent / Prospect, OutreachLead, LeadAssignment / CrmTask / CrmNote; `GET /api/admin/tenant/backfill` shows `withoutOrg: 0` everywhere. Check no person holds the same business in two orgs they own after backfill (unique `(orgId, businessId)` would reject it; the pre-check is in migration 29 down.sql).
+4. Run the unit and integration suites against staging; run the route inventory.
+5. With the flag still OFF: smoke test personal mailbox, personal calendar, personal WhatsApp, replies, wallets.
+6. Turn `ORG_SCOPED_READS=1` on staging only; walk all five roles, org switching, invitation create/accept/cancel/expire with a rollback after each, shared mailbox, org calendar, org WhatsApp (sandbox Meta number), brief history.
+7. Confirm security items below, get owner sign-off, then request approval for the production migration and the flag. Nothing in this branch has been pushed, deployed or migrated in production.

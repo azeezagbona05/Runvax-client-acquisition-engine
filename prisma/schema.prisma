@@ -162,9 +162,12 @@ model Prospect {
   outreachDrafts    OutreachDraft[]
   acquisition       AcquisitionProspect?
 
-  @@unique([userId, businessId])
+  deletedAt         DateTime? // soft delete: hidden everywhere (see prisma.ts), restored if the organization saves the same business again
+  deletedById       String?              @db.VarChar(40)
+
+  @@unique([orgId, businessId]) // one saved record per business PER ORGANIZATION; other organizations save the same business independently
+  @@index([userId, businessId])
   @@index([campaignId])
-  @@index([orgId, businessId])
 }
 
 model Conversation {
@@ -1162,6 +1165,8 @@ model OutreachCampaign {
   orgId String? @db.VarChar(191) // owning organization (phase 2); NULL until backfilled. A plain column for now: the foreign key is added in the contract step.
   /// Whose mailbox sends this campaign: 'personal' = the creator's own (the default, and what every existing campaign uses) or 'org' = the organization's shared mailbox.
   senderKind        String   @default("personal") @db.VarChar(10)
+  /// Whose WhatsApp number sends this campaign's WhatsApp messages: 'personal' (the creator's own, the default) or 'org' (the organization's WhatsApp Business number).
+  waSenderKind      String   @default("personal") @db.VarChar(10)
   user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   name              String
   subject           String
