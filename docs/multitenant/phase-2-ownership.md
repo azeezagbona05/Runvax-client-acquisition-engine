@@ -137,3 +137,16 @@ Deletion: owner/admin/manager only (agent and viewer refused). Soft delete sets 
 5. With the flag still OFF: smoke test personal mailbox, personal calendar, personal WhatsApp, replies, wallets.
 6. Turn `ORG_SCOPED_READS=1` on staging only; walk all five roles, org switching, invitation create/accept/cancel/expire with a rollback after each, shared mailbox, org calendar, org WhatsApp (sandbox Meta number), brief history.
 7. Confirm security items below, get owner sign-off, then request approval for the production migration and the flag. Nothing in this branch has been pushed, deployed or migrated in production.
+
+## Final staging rehearsal plan (nothing here touches production)
+Prerequisites: a staging database restored from a production snapshot (never production itself), staging env with `ORG_SCOPED_READS` unset, a sandbox Meta WhatsApp number, a throwaway mailbox and Google calendar, and one test account per role (owner, admin, manager, agent x2, viewer) plus a second organization.
+1. **Prove the target.** Print the staging `DATABASE_URL` host; refuse to continue if it matches production. Record row counts for User, Prospect, OutreachCampaign, OutreachLead, EmailWallet and ledgers as the baseline.
+2. **Pre-checks (read-only SQL).** Same person + business in more than one organization; Prospect rows with NULL orgId; people with two personal orgs. Resolve any findings first.
+3. **Apply 26, 27, 28, 29** with `scripts/apply-v2-migration.js`, then `prisma migrate diff` against `schema.prisma`: expect no difference.
+4. **Backfills in order** (personal orgs, `{legacyTeam:true}`, OutreachCampaign / CampaignTemplate / CustomAgent / Prospect, OutreachLead, LeadAssignment / CrmTask / CrmNote); run each twice (second run updates 0); `GET /api/admin/tenant/backfill` shows `withoutOrg: 0`. Compare baseline counts: nothing lost, wallets and ledgers identical.
+5. **Flag OFF smoke test:** personal mailbox send, personal calendar booking, personal WhatsApp send and reply, campaign replies, brief history, wallets. Everything must behave as before.
+6. **Flag ON (staging only), per role:** run the permission table in `permission-matrix.md` role by role: contacts (D1), integrations (D2), prospect deletion and restore, campaign send/run/WhatsApp batch (D3 incl. the personal-credentials refusal), shared mailbox send and reply routing, org WhatsApp send and reply (register the org callback URL, check signature rejection), org vs personal calendar, org switching, brief history, invitations (create / accept / cancel / expire, rolling the flag off after each, then on again with no duplicates).
+7. **Cross-organization probe:** with the second organization, try every id-addressed route (prospect, campaign, lead, contact, integration) and confirm 404/403 and no leakage in error text.
+8. **Automated gates on the staging build:** `tsc`, unit suite, integration suite (against a throwaway local MySQL only), route inventory, schema drift.
+9. **Rollback rehearsal:** flag off; then redeploy the previous build and run `down 29` through `down 26` on staging; re-apply; confirm drift none and data intact (see the 29 down.sql duplicate warning).
+10. **Sign-off package for you:** the results of 1-9, then your explicit approval for (a) a production backup, (b) production migrations 26-29, (c) the flag. Each is a separate approval.

@@ -20,9 +20,11 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
 
   const body = await req.json().catch(() => ({})) as { kind?: string };
   const kind = body.kind === 'followup' ? 'followup' : 'initial';
-  const result = await sendBatch({ campaignId: params.id, userId: user.userId, kind });
+  const sc = await user.scope();
+  const result = await sendBatch({ campaignId: params.id, userId: user.userId, kind, actor: { where: sc.where, role: sc.role } });
 
   const status = result.aborted === 'not_found' ? 404
+    : result.aborted === 'forbidden' ? 403
     : result.aborted === 'no_mailbox' || result.aborted === 'not_started' ? 400
     : result.aborted ? 502 : 200;
   return NextResponse.json(result, { status });

@@ -23,6 +23,7 @@ import { trackedLink } from '@/lib/trackedLink';
 import { DEFAULT_WINDOW, conditionMet, followUpWaits, inSendWindow, sanitizeAutomation, stepCopy } from '@/lib/automation';
 import { STOPS_FOLLOW_UPS } from '@/lib/replyIntel';
 import { logAgent } from '@/lib/acqReplies';
+import { sendVerdict } from '@/lib/org/sendAuth';
 import {
   DEFAULT_FOLLOW_UP_BODY, DEFAULT_FOLLOW_UP_SUBJECT, EMAIL_RE, MAX_BATCH,
   buildEmail, remainingToday, renderTemplate, startOfToday,
@@ -111,7 +112,7 @@ export interface BatchResult {
   /** Still waiting after this batch: queued leads, or follow-ups that are due. */
   leftToSend: number;
   capReached: boolean;
-  aborted?: 'no_mailbox' | 'mailbox_error' | 'check_unavailable' | 'not_found' | 'not_started' | 'no_sender' | 'outside_window';
+  aborted?: 'no_mailbox' | 'mailbox_error' | 'check_unavailable' | 'not_found' | 'not_started' | 'no_sender' | 'outside_window' | 'forbidden';
   message?: string;
 }
 
@@ -192,7 +193,7 @@ async function dueFollowUps(c: CampaignRow, now: number) {
  * Callers loop on `leftToSend` / `capReached`.
  */
 export async function sendBatch(
-  args: { campaignId: string; userId: string; kind: BatchKind; max?: number; /** Set by the daily run: send only inside the campaign's sending window. A person pressing the button is never held back. */ respectWindow?: boolean },
+  args: { campaignId: string; userId: string; kind: BatchKind; max?: number; /** Set by the daily run: send only inside the campaign's sending window. A person pressing the button is never held back. */ respectWindow?: boolean; /** A person pressing the button: the campaign is found in their organization scope and the send rules (creator, or manager and above) are applied. Absent for the cron, which acts as the creator. */ actor?: { where: object; role: string | null } },
   deps: Deps = {},
 ): Promise<BatchResult> {
   const now = deps.now ?? Date.now;
@@ -200,8 +201,13 @@ export async function sendBatch(
   const pauseMs = deps.pauseMs ?? 400;
   const appUrl = deps.appUrl ?? getAppUrl();
 
-  const campaign = await prisma.outreachCampaign.findFirst({ where: { id: args.campaignId, userId: args.userId } });
+  const campaign = await prisma.outreachCampaign.findFirst({ where: args.actor ? { AND: [{ id: args.campaignId }, args.actor.where] } : { id: args.campaignId, userId: args.userId } });
   if (!campaign) return empty({ aborted: 'not_found', message: 'Campaign not found.' });
+  if (args.actor) {
+    const v = sendVerdict({ userId: args.userId, role: args.actor.role }, campaign);
+    if (!v.ok) return empty({ aborted: 'forbidden', message: v.error });
+  }
+  const owner = campaign.userId; // whose account the campaign belongs to: its mailbox (personal sender), caps, suppression list and activity log
   if (args.kind === 'initial' && campaign.status !== 'running') {
     return empty({ aborted: 'not_started', message: 'Press Run campaign to start sending.' });
   }
@@ -216,7 +222,7 @@ export async function sendBatch(
 
   // The campaign's own, explicitly chosen sender. A campaign set to the shared mailbox never falls back to the creator's personal one (or the reverse).
   const orgSender = campaign.senderKind === 'org';
-  const mailbox = deps.mailbox === undefined ? (orgSender ? (campaign.orgId ? await (await import('@/lib/org/integrations')).loadOrgMailbox(campaign.orgId) : null) : await loadMailbox(args.userId)) : deps.mailbox;
+  const mailbox = deps.mailbox === undefined ? (orgSender ? (campaign.orgId ? await (await import('@/lib/org/integrations')).loadOrgMailbox(campaign.orgId) : null) : await loadMailbox(owner)) : deps.mailbox;
   if (!mailbox) {
     return empty({ aborted: 'no_mailbox', message: orgSender ? "This campaign sends from the organization's shared mailbox, which is not connected. An owner or admin can connect it in Integrations." : 'Connect your own email in Settings → Email first. Campaigns send from your mailbox so replies reach you.' });
   }
@@ -229,7 +235,7 @@ export async function sendBatch(
   const dayStart = startOfToday(new Date(now()));
   const [sentCampaign, sentAccount] = await Promise.all([
     prisma.outreachLead.count({ where: { campaignId: campaign.id, lastSentAt: { gte: dayStart } } }),
-    prisma.outreachLead.count({ where: { userId: args.userId, lastSentAt: { gte: dayStart } } }),
+    prisma.outreachLead.count({ where: { userId: owner, lastSentAt: { gte: dayStart } } }),
   ]);
   const allowance = remainingToday(campaign.dailyCap, sentCampaign, sentAccount);
   const seq = sequenceOf(campaign);
@@ -259,7 +265,7 @@ export async function sendBatch(
 
     // 2. Last look before sending: opted out from any of their campaigns, or off-limits.
     const optedOut = await prisma.outreachLead.findFirst({
-      where: { userId: args.userId, email: lead.email, OR: [{ status: 'unsubscribed' }, { unsubscribedAt: { not: null } }] },
+      where: { userId: owner, email: lead.email, OR: [{ status: 'unsubscribed' }, { unsubscribedAt: { not: null } }] },
       select: { id: true },
     });
     if (optedOut) {
@@ -267,7 +273,7 @@ export async function sendBatch(
       out.skipped++;
       continue;
     }
-    const verdict = await checkRecipient(args.userId, { email: lead.email });
+    const verdict = await checkRecipient(owner, { email: lead.email });
     if (!verdict.allowed) {
       if (verdict.code === 'check_unavailable') {
         await release();
@@ -355,7 +361,7 @@ export async function sendBatch(
   out.remainingToday = Math.max(0, remainingToday(campaign.dailyCap, sentCampaign + out.sent, sentAccount + out.sent));
   out.capReached = out.remainingToday === 0 && out.leftToSend > 0;
   if (out.sent > 0 || out.failed > 0) {
-    await logAgent(args.userId, isFollowUp ? 'followup' : 'outreach', `${out.sent} ${isFollowUp ? 'follow-up' : 'introduction'}${out.sent === 1 ? '' : 's'} for ${campaign.name}`, out.failed ? `${out.failed} could not be delivered.` : undefined, campaign.id);
+    await logAgent(owner, isFollowUp ? 'followup' : 'outreach', `${out.sent} ${isFollowUp ? 'follow-up' : 'introduction'}${out.sent === 1 ? '' : 's'} for ${campaign.name}`, out.failed ? `${out.failed} could not be delivered.` : undefined, campaign.id);
   }
   return out;
 }

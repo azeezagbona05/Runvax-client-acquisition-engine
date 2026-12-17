@@ -4,6 +4,7 @@ import { dailyCapFor } from '@/lib/waWarmup';
 import { logAgent } from '@/lib/acqReplies';
 import { HARD_DAILY_MAX, startOfToday } from '@/lib/outreachCampaign';
 import { loadOrgWa } from '@/lib/org/integrations';
+import { sendVerdict } from '@/lib/org/sendAuth';
 import { can, type Role } from '@/lib/org/roles';
 
 const GRAPH = 'https://graph.facebook.com/v20.0';
@@ -80,6 +81,8 @@ export interface WaBatch { sent: number; failed: number; blocked: number; remain
 export async function sendWhatsAppBatch(userId: string, campaignId: string, access: WaAccess = { where: { userId }, role: null }): Promise<WaBatch | { error: string }> {
   const campaign = await loadCampaign(campaignId, access.where);
   if (!campaign) return { error: 'Campaign not found.' };
+  const verdict = sendVerdict({ userId, role: access.role }, { ...campaign, channel: 'whatsapp', senderKind: 'personal' });
+  if (!verdict.ok) return { error: verdict.error };
   if (campaign.status !== 'running') return { error: 'Run the campaign first. WhatsApp messages go out only while it is running.' };
   const creds = await credsFor(campaign, userId, access.role); // the chosen number only: never falls back to the other one
   if (!creds.ok) return { error: creds.blocker };
