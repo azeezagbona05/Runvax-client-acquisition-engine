@@ -257,14 +257,25 @@ export default function CommandCentrePage() {
     }).catch(() => { /* non-critical */ });
   }, []);
 
+  const loadBilling = useCallback(() => {
+    fetch('/api/billing/brief').then((r) => r.json()).then((json) => {
+      setPlan(json.recommendations?.length ? json : null);
+    }).catch(() => { /* non-critical */ });
+  }, []);
+
   useEffect(() => {
     void loadSummary();
     loadDrafts();
     loadNextSteps();
-    fetch('/api/billing/brief').then((r) => r.json()).then((json) => {
-      if (json.recommendations?.length) setPlan(json);
-    }).catch(() => { /* non-critical */ });
-  }, [loadSummary, loadDrafts, loadNextSteps]);
+    loadBilling();
+  }, [loadSummary, loadDrafts, loadNextSteps, loadBilling]);
+
+  // Switching organization changes whose briefs are shown (each organization has its own, per person): reload them.
+  useEffect(() => {
+    const on = () => { loadNextSteps(); loadBilling(); };
+    window.addEventListener('rvx:org-changed', on);
+    return () => window.removeEventListener('rvx:org-changed', on);
+  }, [loadNextSteps, loadBilling]);
 
   const refresh = () => { void loadSummary(); loadDrafts(); loadNextSteps(); };
 

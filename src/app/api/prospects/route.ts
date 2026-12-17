@@ -3,6 +3,8 @@ import { getToken } from 'next-auth/jwt';
 import { prisma } from '@/lib/prisma';
 import { getPlanConfig } from '@/lib/plans';
 import { requireVerifiedUser } from '@/lib/requireUser';
+import { ownerScope } from '@/lib/org/scope';
+import { findExistingProspect, prospectsReadOnly } from '@/lib/org/prospects';
 import type { Business, ConversationEntry, FollowUpStep, ProspectStage, SavedProspect } from '@/types';
 
 export const dynamic = 'force-dynamic';
@@ -51,8 +53,9 @@ export async function GET(req: NextRequest) {
   const userId = (token?.id ?? token?.sub) as string | undefined;
   if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
+  const scope = await ownerScope(req, userId);
   const prospects = await prisma.prospect.findMany({
-    where: { userId },
+    where: scope.where,
     include: { conversations: { orderBy: { createdAt: 'asc' } } },
     orderBy: { savedAt: 'desc' },
   });
@@ -69,6 +72,8 @@ export async function POST(req: NextRequest) {
   const userId = (token?.id ?? token?.sub) as string | undefined;
   if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
+  const scope = await ownerScope(req, userId);
+  if (prospectsReadOnly(scope)) return NextResponse.json({ error: 'Your role is read-only.' }, { status: 403 });
   const { business } = await req.json() as { business: Business };
   if (!business?.id) return NextResponse.json({ error: 'Missing business' }, { status: 400 });
 
@@ -91,10 +96,22 @@ export async function POST(req: NextRequest) {
   const score = scoreProspect(business);
   const price = estimatePrice(business.category, business.categoryTypes);
 
+  // One saved record per business per organization: a teammate saving a business that is already saved gets the shared record
+  // (and refreshes its data) instead of a duplicate. With organization reads off this finds only the caller's own, as before.
+  const existing = await findExistingProspect(business.id, scope);
+  if (existing) {
+    const refreshed = await prisma.prospect.update({ where: { id: existing.id }, data: { businessData: business as object, businessName: business.name, ...(existing.orgId ? {} : scope.orgId ? { orgId: scope.orgId } : {}) }, include: { conversations: { orderBy: { createdAt: 'asc' } } } });
+    return NextResponse.json(toSavedProspect(refreshed), { status: 200 });
+  }
+  // The database still allows one row per (person, business) until the contract step, so the same person cannot hold it in two organizations at once.
+  if (await prisma.prospect.findUnique({ where: { userId_businessId: { userId, businessId: business.id } }, select: { id: true } })) {
+    return NextResponse.json({ error: 'You already saved this business in another organization. Remove it there first.', code: 'PROSPECT_IN_OTHER_ORG' }, { status: 409 });
+  }
   const prospect = await prisma.prospect.upsert({
     where: { userId_businessId: { userId, businessId: business.id } },
     create: {
       userId,
+      orgId: scope.orgId,
       businessId: business.id,
       businessName: business.name,
       businessData: business as object,

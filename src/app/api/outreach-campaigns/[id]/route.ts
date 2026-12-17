@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireCampaignUser, requireCampaignSender } from '@/lib/campaignAuth';
-import { loadMailbox } from '@/lib/outreachSender';
+import { checkSenderChoice, mailboxForCampaign, NO_ORG_MAILBOX_MESSAGE } from '@/lib/org/sender';
 import { followRule } from '@/lib/automation';
 import { cleanEmail, needsFollowUp, stageOf, statsOf, validateCampaignFields } from '@/lib/outreachCampaign';
 import { autoFollowUpsOn, sanitizeAutomation, toCampaignFields, validateAutomation } from '@/lib/automation';
@@ -28,7 +28,7 @@ export async function GET(req: NextRequest, { params }: Ctx) {
         followUpsSent: true, customBody: true, openedAt: true, openCount: true, clickedAt: true, clickCount: true, repliedAt: true, outcome: true, unsubscribedAt: true, error: true, stage: true, pausedUntil: true, replyClass: true, demoAt: true, dealValue: true,
       },
     }),
-    loadMailbox(user.userId),
+    mailboxForCampaign(campaign, user.userId),
   ]);
   const now = Date.now();
   const rule = { ...campaign, ...followRule(campaign) };
@@ -65,6 +65,10 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
 
   const v = validateCampaignFields(body, true);
   if (!v.ok) return NextResponse.json({ error: v.error }, { status: 400 });
+  const sc = await user.scope();
+  const sender = await checkSenderChoice(body.senderKind, { orgId: campaign.orgId, role: sc.role });
+  if (!sender.ok) return NextResponse.json({ error: sender.error }, { status: sender.status });
+  if (sender.kind && sender.kind !== campaign.senderKind && campaign.status === 'running') return NextResponse.json({ error: 'Pause the campaign before changing who it sends from.' }, { status: 409 });
 
   let replied = 0;
   if (Array.isArray(body.repliedEmails)) {
@@ -79,6 +83,7 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
   }
 
   const data: Record<string, unknown> = { ...v.data };
+  if (sender.kind) data.senderKind = sender.kind;
   // Automatic follow-ups are an explicit choice made here, not part of a plan: a re-saved plan keeps whatever the owner chose.
   const keepAuto = autoFollowUpsOn(campaign.automation);
   if (automation) data.automation = { ...automation, ...(keepAuto ? { autoFollowUps: true } : {}) } as unknown as object;
@@ -96,8 +101,8 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
   if (body.action === 'run') {
     const sender = await requireCampaignSender(req);
     if (!sender.ok) return sender.response;
-    if (!(await loadMailbox(user.userId))) {
-      return NextResponse.json({ error: 'Connect your own email in Settings → Email first. Campaigns send from your mailbox so replies reach you.', code: 'NO_MAILBOX' }, { status: 400 });
+    if (!(await mailboxForCampaign(campaign, user.userId))) {
+      return NextResponse.json({ error: campaign.senderKind === 'org' ? NO_ORG_MAILBOX_MESSAGE : 'Connect your own email in Settings → Email first. Campaigns send from your mailbox so replies reach you.', code: 'NO_MAILBOX' }, { status: 400 });
     }
     const queued = await prisma.outreachLead.count({ where: { campaignId: campaign.id, status: 'queued' } });
     if (queued === 0) return NextResponse.json({ error: 'There is nobody left to send to. Upload some leads first.' }, { status: 400 });

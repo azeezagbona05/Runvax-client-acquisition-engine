@@ -20,6 +20,9 @@ export const ACTIONS = {
   'member.change_role': 'admin',
   'invitation.revoke': 'admin',
   'audit.read': 'admin',
+  'integration.read': 'agent',    // see which organization integrations are connected (never the secrets)
+  'integration.use': 'agent',     // send from the shared mailbox, book on the organization calendar
+  'integration.manage': 'admin',  // connect, replace, test or remove an organization integration
 } as const satisfies Record<string, Role>;
 export type Action = keyof typeof ACTIONS;
 export const can = (role: Role, action: Action): boolean => atLeast(role, ACTIONS[action]);

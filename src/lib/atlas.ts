@@ -1,3 +1,4 @@
+import type { BriefTarget } from '@/lib/org/briefs';
 import { notAcquisition } from '@/lib/acquisition/isolation';
 import { prisma } from '@/lib/prisma';
 import { checkAndIncrementAIForUser, checkAndIncrementSearchForUser } from '@/lib/usage';
@@ -29,10 +30,10 @@ function todayStr(): string {
   return new Date().toISOString().split('T')[0];
 }
 
-function coldLeadWhere(userId: string) {
+function coldLeadWhere(userId: string, base: Record<string, unknown> = { userId }) {
   const cutoff = new Date(Date.now() - COLD_DAYS * 24 * 60 * 60 * 1000);
   return {
-    userId,
+    ...base,
     stage: { in: ['found', 'contacted'] as string[] },
     updatedAt: { lt: cutoff },
     reminderDate: null,
@@ -47,11 +48,11 @@ function coldLeadWhere(userId: string) {
  * prospects. A prospect with no logged Conversation at all is left alone:
  * that isn't "gone quiet," it's just missing a manual log entry.
  */
-async function staleInterestedProspects(userId: string) {
+async function staleInterestedProspects(userId: string, base: Record<string, unknown> = { userId }) {
   const cutoff = new Date(Date.now() - FOLLOWUP_STALE_DAYS * 24 * 60 * 60 * 1000);
   const candidates = await prisma.prospect.findMany({
     where: {
-      userId,
+      ...base,
       stage: { in: ['interested', 'proposal'] },
       reminderDate: null,
       outreachDrafts: { none: { status: 'pending' } },
@@ -69,12 +70,12 @@ async function staleInterestedProspects(userId: string) {
  * viewing a brief costs nothing and never touches a user's AI-call quota.
  * Only the delegated actions below spend quota, and only on an explicit click.
  */
-export async function buildBrief(userId: string): Promise<AtlasBriefData> {
+export async function buildBrief(userId: string, prospectWhere?: Record<string, unknown>): Promise<AtlasBriefData> {
   const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
   const [settings, stageGroups, coldCount, pendingDrafts, dailyLog, queuedTasks, failedTasks] = await Promise.all([
     prisma.userSettings.findUnique({ where: { userId } }),
-    prisma.prospect.groupBy({ by: ['stage'], where: { userId }, _count: { _all: true } }),
-    prisma.prospect.count({ where: coldLeadWhere(userId) }),
+    prisma.prospect.groupBy({ by: ['stage'], where: prospectWhere ?? { userId }, _count: { _all: true } }),
+    prisma.prospect.count({ where: coldLeadWhere(userId, prospectWhere) }),
     prisma.outreachDraft.count({ where: { userId, status: 'pending' } }),
     prisma.dailyLog.findUnique({ where: { userId_date: { userId, date: todayStr() } } }),
     prisma.agentTask.count({ where: { userId, status: { in: ['pending', 'running'] } } }),
@@ -114,7 +115,7 @@ export async function buildBrief(userId: string): Promise<AtlasBriefData> {
     lines.push(`You've hit your daily goal of ${dailyGoal} already — nice work.`);
   }
 
-  const staleInterested = await staleInterestedProspects(userId);
+  const staleInterested = await staleInterestedProspects(userId, prospectWhere);
 
   const recommendations: AtlasRecommendation[] = [];
   if (staleInterested.length > 0) {
@@ -150,8 +151,15 @@ export async function buildBrief(userId: string): Promise<AtlasBriefData> {
 }
 
 /** Loads today's cached brief, generating and caching one if it doesn't exist yet. */
-export async function getOrCreateTodaysBrief(userId: string) {
+export async function getOrCreateTodaysBrief(userId: string, org?: BriefTarget) {
   const date = todayStr();
+  if (org) {
+    const key = { orgId_userId_kind_date: { orgId: org.orgId, userId, kind: 'atlas', date } };
+    const cached = await prisma.orgBrief.findUnique({ where: key });
+    if (cached) return cached;
+    const b = await buildBrief(userId, org.prospectWhere);
+    return prisma.orgBrief.upsert({ where: key, update: {}, create: { orgId: org.orgId, userId, kind: 'atlas', date, summary: b.summary, recommendations: b.recommendations as unknown as object } });
+  }
   const existing = await prisma.atlasBrief.findUnique({ where: { userId_date: { userId, date } } });
   if (existing) return existing;
 
@@ -161,8 +169,15 @@ export async function getOrCreateTodaysBrief(userId: string) {
   });
 }
 
-async function markRecommendationDone(userId: string, type: AtlasRecommendationType) {
+async function markRecommendationDone(userId: string, type: AtlasRecommendationType, org?: BriefTarget) {
   const date = todayStr();
+  if (org) {
+    const brief = await prisma.orgBrief.findUnique({ where: { orgId_userId_kind_date: { orgId: org.orgId, userId, kind: 'atlas', date } } });
+    if (!brief) return;
+    const recs = (brief.recommendations as unknown as AtlasRecommendation[]).map((r) => (r.type === type ? { ...r, done: true } : r));
+    await prisma.orgBrief.update({ where: { id: brief.id }, data: { recommendations: recs as unknown as object } });
+    return;
+  }
   const brief = await prisma.atlasBrief.findUnique({ where: { userId_date: { userId, date } } });
   if (!brief) return;
   const recs = (brief.recommendations as unknown as AtlasRecommendation[]).map((r) =>
@@ -214,20 +229,20 @@ async function draftMessagesFor(
  * Ava's and Rex's crons already use — ATLAS never bypasses those limits, it
  * just triggers them on an explicit click instead of waiting for the next run.
  */
-export async function runDelegatedAction(userId: string, type: AtlasRecommendationType): Promise<DelegateResult> {
+export async function runDelegatedAction(userId: string, type: AtlasRecommendationType, org?: BriefTarget): Promise<DelegateResult> {
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { plan: true } });
   if (!user) return { ok: false, message: 'User not found' };
 
   if (type === 'reactivate_cold_leads') {
     const prospects = await prisma.prospect.findMany({
-      where: { ...coldLeadWhere(userId), outreachDrafts: { none: { status: 'pending' } } },
+      where: { ...coldLeadWhere(userId, org?.prospectWhere), outreachDrafts: { none: { status: 'pending' } } },
       orderBy: { updatedAt: 'asc' },
       take: REACTIVATE_BATCH,
     });
 
     const drafted = await draftMessagesFor(userId, user.plan, prospects, 'draft_prepared');
 
-    await markRecommendationDone(userId, type);
+    await markRecommendationDone(userId, type, org);
     if (drafted === 0) return { ok: false, message: 'Daily AI limit reached — try again tomorrow.' };
     await logAgentActivity({
       userId, agentKey: 'atlas', action: 'delegated',
@@ -237,10 +252,10 @@ export async function runDelegatedAction(userId: string, type: AtlasRecommendati
   }
 
   if (type === 'follow_up_interested') {
-    const prospects = await staleInterestedProspects(userId);
+    const prospects = await staleInterestedProspects(userId, org?.prospectWhere);
     const drafted = await draftMessagesFor(userId, user.plan, prospects, 'follow_up_drafted');
 
-    await markRecommendationDone(userId, type);
+    await markRecommendationDone(userId, type, org);
     if (drafted === 0) return { ok: false, message: 'Daily AI limit reached — try again tomorrow.' };
     await logAgentActivity({
       userId, agentKey: 'atlas', action: 'delegated',
@@ -257,7 +272,7 @@ export async function runDelegatedAction(userId: string, type: AtlasRecommendati
 
     const usage = await checkAndIncrementSearchForUser(userId, user.plan);
     if (!usage.ok) {
-      await markRecommendationDone(userId, type);
+      await markRecommendationDone(userId, type, org);
       return { ok: false, message: 'Daily search limit reached — try again tomorrow.' };
     }
 
@@ -269,7 +284,7 @@ export async function runDelegatedAction(userId: string, type: AtlasRecommendati
       noWebsiteOnly: settings.autoProspectNoWebsiteOnly,
     });
 
-    await markRecommendationDone(userId, type);
+    await markRecommendationDone(userId, type, org);
     if (found > 0) {
       await logAgentActivity({
         userId, agentKey: 'research', action: 'auto_scan_completed',

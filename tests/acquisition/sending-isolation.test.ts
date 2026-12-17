@@ -198,12 +198,13 @@ describe('tripwire: every server route that messages prospects uses the guard', 
   // src/lib/career/manage/digest.ts: the Career Agent reminder email goes only to the signed-in candidate's own account address (never to an employer or prospect), at most one a day.
   // src/lib/agents/chat.ts: the assistant's new-lead alert goes only to the owner's address (capped per agent per day); visitors are only ever answered in their own chat.
   // src/lib/billing/mail.ts: payment confirmation / failed-renewal mail goes only to the paying account's own address, never to a prospect.
+  // src/lib/org/integrations.ts: only BUILDS the shared-mailbox transport and verifies the login; it never calls sendMail. The campaign sender (sendBatch) uses it and applies checkRecipient to every contact.
   const NOT_PROSPECT_FACING = new Set([
     'src/app/api/admin/users/resend-verification/route.ts', 'src/app/api/auth/forgot-password/route.ts', 'src/app/api/auth/register/route.ts',
     'src/app/api/auth/resend-verification/route.ts', 'src/app/api/cron/admin-daily-brief/route.ts', 'src/app/api/cron/expire-plans/route.ts',
     'src/app/api/cron/lifecycle-emails/route.ts', 'src/app/api/cron/onboarding-emails/route.ts', 'src/app/api/payments/webhook/route.ts',
     'src/app/api/trial/start/route.ts', 'src/app/api/user/smtp-test/route.ts', 'src/app/api/whatsapp/template-status/route.ts', 'src/app/api/whatsapp/connect/route.ts',
-    'src/app/api/whatsapp/create-template/route.ts', 'src/app/api/whatsapp/test/route.ts', 'src/lib/acqNotify.ts', 'src/lib/integrations/providers.ts', 'src/lib/adminOps.ts', 'src/lib/agents/chat.ts', 'src/lib/billing/mail.ts', 'src/lib/career/manage/digest.ts', 'src/lib/adminCode.ts', 'src/lib/email.ts', 'src/lib/launchCampaign.ts', 'src/lib/platformCampaign.ts', 'src/lib/support.ts', 'src/lib/lifecycleRunner.ts', 'src/lib/newUserSetup.ts', 'src/lib/trial.ts', 'src/lib/usage.ts',
+    'src/app/api/whatsapp/create-template/route.ts', 'src/app/api/whatsapp/test/route.ts', 'src/lib/acqNotify.ts', 'src/lib/integrations/providers.ts', 'src/lib/adminOps.ts', 'src/lib/agents/chat.ts', 'src/lib/billing/mail.ts', 'src/lib/org/integrations.ts', 'src/lib/career/manage/digest.ts', 'src/lib/adminCode.ts', 'src/lib/email.ts', 'src/lib/launchCampaign.ts', 'src/lib/platformCampaign.ts', 'src/lib/support.ts', 'src/lib/lifecycleRunner.ts', 'src/lib/newUserSetup.ts', 'src/lib/trial.ts', 'src/lib/usage.ts',
   ]);
 
   it('finds the senders, and each prospect-facing one applies checkRecipient before sending', () => {

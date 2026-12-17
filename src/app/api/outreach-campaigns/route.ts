@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { guardInstalled } from '@/lib/v2Setup';
 import { prisma } from '@/lib/prisma';
 import { requireCampaignUser } from '@/lib/campaignAuth';
+import { checkSenderChoice } from '@/lib/org/sender';
 import { addLeads } from '@/lib/outreachLeads';
 import { loadMailbox } from '@/lib/outreachSender';
 import { statsOf, validateCampaignFields, DEFAULT_DAILY_CAP } from '@/lib/outreachCampaign';
@@ -57,10 +58,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: `You have ${MAX_CAMPAIGNS} campaigns already. Delete an old one first.` }, { status: 400 });
   }
 
+  const sc = await user.scope();
+  const sender = await checkSenderChoice(body.senderKind, { orgId: sc.orgId, role: sc.role });
+  if (!sender.ok) return NextResponse.json({ error: sender.error }, { status: sender.status });
   const d = v.data;
   const campaign = await prisma.outreachCampaign.create({
     data: {
-      ...(await user.scope()).create, name: d.name!, subject: d.subject!, body: d.body!,
+      ...sc.create, ...(sender.kind ? { senderKind: sender.kind } : {}), name: d.name!, subject: d.subject!, body: d.body!,
       followUpSubject: d.followUpSubject ?? null, followUpBody: d.followUpBody ?? null,
       followUpAfterDays: d.followUpAfterDays ?? 3, maxFollowUps: d.maxFollowUps ?? 1, dailyCap: d.dailyCap ?? DEFAULT_DAILY_CAP,
       ...(automation ? { automation: automation as unknown as object } : {}),

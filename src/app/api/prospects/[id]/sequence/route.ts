@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getToken } from 'next-auth/jwt';
 import { prisma } from '@/lib/prisma';
+import { ownerScope } from '@/lib/org/scope';
+import { findVisibleProspect, mayDeleteProspect, prospectsReadOnly } from '@/lib/org/prospects';
 import { Prisma } from '@prisma/client';
 import { generate } from '@/lib/ai';
 import type { FollowUpStep } from '@/types';
@@ -21,11 +23,13 @@ export async function POST(req: NextRequest, { params }: Params) {
   const userId = (token?.id ?? token?.sub) as string | undefined;
   if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const prospect = await prisma.prospect.findUnique({
-    where: { id: params.id },
+  const scope = await ownerScope(req, userId);
+  if (prospectsReadOnly(scope)) return NextResponse.json({ error: 'Your role is read-only.' }, { status: 403 });
+  const prospect = await prisma.prospect.findFirst({
+    where: { AND: [{ id: params.id }, scope.where] },
     include: { conversations: { orderBy: { createdAt: 'asc' }, take: 1 } },
   });
-  if (!prospect || prospect.userId !== userId) {
+  if (!prospect) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 });
   }
 
@@ -114,8 +118,10 @@ export async function PATCH(req: NextRequest, { params }: Params) {
 
   const { stepId, status }: { stepId: string; status: 'sent' | 'skipped' } = await req.json();
 
-  const prospect = await prisma.prospect.findUnique({ where: { id: params.id } });
-  if (!prospect || prospect.userId !== userId) {
+  const scope = await ownerScope(req, userId);
+  if (prospectsReadOnly(scope)) return NextResponse.json({ error: 'Your role is read-only.' }, { status: 403 });
+  const prospect = await findVisibleProspect(params.id, scope);
+  if (!prospect) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 });
   }
 

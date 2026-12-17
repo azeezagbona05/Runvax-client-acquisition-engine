@@ -157,12 +157,14 @@ model Prospect {
   followUpSequence  Json?
   source            String? // 'manual' | 'auto-prospect' | 'campaign'
   campaignId        String?
+  orgId             String?              @db.VarChar(191) // owning organization (phase 2b); shared by every member. NULL until backfilled.
   conversations     Conversation[]
   outreachDrafts    OutreachDraft[]
   acquisition       AcquisitionProspect?
 
   @@unique([userId, businessId])
   @@index([campaignId])
+  @@index([orgId, businessId])
 }
 
 model Conversation {
@@ -1158,6 +1160,8 @@ model OutreachCampaign {
   id                String   @id @default(cuid())
   userId            String
   orgId String? @db.VarChar(191) // owning organization (phase 2); NULL until backfilled. A plain column for now: the foreign key is added in the contract step.
+  /// Whose mailbox sends this campaign: 'personal' = the creator's own (the default, and what every existing campaign uses) or 'org' = the organization's shared mailbox.
+  senderKind        String   @default("personal") @db.VarChar(10)
   user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   name              String
   subject           String
@@ -1924,6 +1928,8 @@ model Organization {
 
   memberships Membership[]
   invitations Invitation[]
+  integrations OrgIntegration[]
+  briefs      OrgBrief[]
   settings    OrganizationSettings?
   auditLogs   OrgAuditLog[]
 
@@ -2010,4 +2016,39 @@ model BackfillCheckpoint {
   failed    BigInt    @default(0)
   startedAt DateTime?
   updatedAt DateTime  @updatedAt
+}
+
+/// An integration owned by the ORGANIZATION (shared WhatsApp Business, CRM webhook, calendar, shared mailbox). Only owners and admins can create,
+/// replace or remove one. `secret` is sealed (AES-GCM, same key as IntegrationConnection) and never leaves the server. Personal integrations stay in IntegrationConnection.
+model OrgIntegration {
+  id            String       @id @default(cuid())
+  orgId         String
+  org           Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  provider      String       @db.VarChar(16) // mailbox | wa | webhooks | gcal
+  secret        String?      @db.Text
+  meta          Json?
+  status        String       @default("connected") @db.VarChar(12) // connected | error
+  statusDetail  String?      @db.VarChar(500)
+  connectedById String       @db.VarChar(40)
+  lastCheckedAt DateTime?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  @@unique([orgId, provider])
+}
+
+/// A daily AtlasBrief / BillingBrief generated for ONE person while working in ONE (non-personal) organization. Keyed by person so it can never be
+/// read by another member; the personal organization keeps using AtlasBrief / BillingBrief so history is preserved untouched.
+model OrgBrief {
+  id              String       @id @default(cuid())
+  orgId           String
+  org             Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  userId          String       @db.VarChar(40)
+  kind            String       @db.VarChar(8) // atlas | billing
+  date            String       @db.VarChar(10)
+  summary         String       @db.Text
+  recommendations Json
+  createdAt       DateTime     @default(now())
+
+  @@unique([orgId, userId, kind, date])
 }

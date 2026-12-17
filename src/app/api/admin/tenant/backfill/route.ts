@@ -25,7 +25,7 @@ export async function GET() {
 /**
  * Admin: run (part of) a backfill. DRY RUN unless the body says { "dryRun": false }. Resumable; call again until `done` is true.
  * Body `legacyTeam: true` moves the team CRM's members and pending invitations into organizations (CrmMember is never changed).
- * Body `table` (OutreachCampaign | CampaignTemplate | CustomAgent | OutreachLead | LeadAssignment | CrmTask | CrmNote) backfills row ownership instead of personal orgs.
+ * Body `table` (OutreachCampaign | CampaignTemplate | CustomAgent | OutreachLead | LeadAssignment | CrmTask | CrmNote | Prospect) backfills row ownership instead of personal orgs.
  * Order: personal orgs first, then legacy team, campaigns/templates/agents, then leads, then LeadAssignment/CrmTask/CrmNote.
  */
 export async function POST(req: NextRequest) {

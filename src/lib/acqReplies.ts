@@ -1,4 +1,5 @@
 import { emitWebhook } from '@/lib/integrations/providers';
+import { emitOrgWebhook } from '@/lib/org/integrations';
 import { prisma } from '@/lib/prisma';
 import { renderPlay } from '@/lib/replyPlaybook';
 import { classifyReplyRules, suggestReplyRules, freshText, STOPS_SEQUENCE, isPositive, type ReplyClass } from '@/lib/replyIntel';
@@ -47,7 +48,7 @@ export async function ingestReply(i: IngestInput, deps: IngestDeps = {}): Promis
   const now = deps.now?.() ?? new Date();
   const lead = await prisma.outreachLead.findFirst({
     where: { id: i.leadId, userId: i.userId },
-    select: { id: true, campaignId: true, email: true, name: true, business: true, repliedAt: true, stage: true, campaign: { select: { name: true, automation: true } } },
+    select: { id: true, campaignId: true, email: true, name: true, business: true, repliedAt: true, stage: true, campaign: { select: { name: true, automation: true, orgId: true } } },
   });
   if (!lead) return { ok: false, error: 'That contact was not found.' };
   const text = i.text.replace(/\0/g, '').trim().slice(0, 20000);
@@ -113,6 +114,10 @@ export async function ingestReply(i: IngestInput, deps: IngestDeps = {}): Promis
 
   emitWebhook(i.userId, 'reply.received', { replyId: reply.id, campaign: lead.campaign.name, lead: { email: lead.email, name: lead.name, business: lead.business }, replyType: cls.replyClass, text: freshText(text).slice(0, 2000) });
   if (isPositive(cls.replyClass)) emitWebhook(i.userId, 'lead.interested', { replyId: reply.id, campaign: lead.campaign.name, lead: { email: lead.email, name: lead.name, business: lead.business }, replyType: cls.replyClass });
+  if (lead.campaign.orgId) {
+    emitOrgWebhook(lead.campaign.orgId, 'reply.received', { replyId: reply.id, campaign: lead.campaign.name, lead: { email: lead.email, name: lead.name, business: lead.business }, replyType: cls.replyClass, text: freshText(text).slice(0, 2000) });
+    if (isPositive(cls.replyClass)) emitOrgWebhook(lead.campaign.orgId, 'lead.interested', { replyId: reply.id, campaign: lead.campaign.name, lead: { email: lead.email, name: lead.name, business: lead.business }, replyType: cls.replyClass });
+  }
 
   return { ok: true, duplicate: false, replyId: reply.id, replyClass: cls.replyClass, stoppedSequence: stops };
 }

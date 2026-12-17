@@ -4,7 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { guardInstalled } from '@/lib/v2Setup';
 import { requireCampaignUser } from '@/lib/campaignAuth';
 import { rateLimit } from '@/lib/rateLimiter';
-import { loadMailbox } from '@/lib/outreachSender';
+import { mailboxForCampaign } from '@/lib/org/sender';
 import { autoFollowUpsOn, sanitizeAutomation } from '@/lib/automation';
 import { isRoleAddress, preflight } from '@/lib/preflight';
 
@@ -30,11 +30,11 @@ async function handleGet(req: NextRequest, id: string) {
   if (!user.ok) return user.response;
   if (!rateLimit(`oc-preflight:${user.userId}`, { maxRequests: 30, windowMs: 60_000 }).ok) return NextResponse.json({ error: 'Slow down: try again in a minute.' }, { status: 429 });
 
-  const campaign = await prisma.outreachCampaign.findFirst({ where: { id, ...(await user.scope()).where }, select: { subject: true, body: true, followUpBody: true, dailyCap: true, status: true, maxFollowUps: true, automation: true } });
+  const campaign = await prisma.outreachCampaign.findFirst({ where: { id, ...(await user.scope()).where }, select: { subject: true, body: true, followUpBody: true, dailyCap: true, status: true, maxFollowUps: true, automation: true, senderKind: true, orgId: true } });
   if (!campaign) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
   const [mailbox, leads] = await Promise.all([
-    loadMailbox(user.userId),
+    mailboxForCampaign(campaign, user.userId),
     prisma.outreachLead.findMany({ where: { campaignId: id }, select: { email: true, name: true, status: true }, take: 5000 }),
   ]);
   const seq = campaign.automation ? sanitizeAutomation(campaign.automation) : null;

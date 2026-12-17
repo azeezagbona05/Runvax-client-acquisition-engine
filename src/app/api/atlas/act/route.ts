@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
+import { briefTarget } from '@/lib/org/briefs';
+import { ownerScope } from '@/lib/org/scope';
+import { readOnly } from '@/lib/org/scope';
 import { runDelegatedAction, type AtlasRecommendationType } from '@/lib/atlas';
 
 export const dynamic = 'force-dynamic';
@@ -16,6 +19,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Unknown recommendation type' }, { status: 400 });
   }
 
-  const result = await runDelegatedAction(session.user.id, type as AtlasRecommendationType);
+  if (readOnly(await ownerScope(req, session.user.id))) return NextResponse.json({ error: 'Your role is read-only.' }, { status: 403 });
+  const result = await runDelegatedAction(session.user.id, type as AtlasRecommendationType, await briefTarget(req, session.user.id));
   return NextResponse.json(result);
 }

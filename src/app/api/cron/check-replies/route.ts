@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { guardCron } from '@/lib/cron';
-import { checkInbox } from '@/lib/acqInboxReader';
+import { checkInbox, checkOrgInbox } from '@/lib/acqInboxReader';
 import { notifyOwnerOfReply } from '@/lib/acqNotify';
 
 export const dynamic = 'force-dynamic';
@@ -27,5 +27,13 @@ export async function GET(req: NextRequest) {
       if (out.ok) replies += out.replies; else failed++;
     } catch (e) { failed++; console.error('[cron/check-replies]', r.userId, e); }
   }
-  return NextResponse.json({ candidates: rows.length, users, replies, failed });
+  // Shared organization mailboxes: one read per organization that has a campaign sending from it.
+  const orgs = await prisma.outreachCampaign.findMany({ where: { senderKind: 'org', orgId: { not: null }, startedAt: { not: null } }, distinct: ['orgId'], select: { orgId: true }, take: 200 }).catch(() => []);
+  let orgReads = 0;
+  for (const o of orgs) {
+    if (Date.now() - started > BUDGET_MS || !o.orgId) break;
+    try { const out = await checkOrgInbox(o.orgId, { notifyOwner: notifyOwnerOfReply }); orgReads++; if (out.ok) replies += out.replies; else failed++; }
+    catch (e) { failed++; console.error('[cron/check-replies] org', o.orgId, e); }
+  }
+  return NextResponse.json({ candidates: rows.length, users, orgReads, replies, failed });
 }

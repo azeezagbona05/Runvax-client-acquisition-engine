@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getToken } from 'next-auth/jwt';
 import { prisma } from '@/lib/prisma';
+import { ownerScope } from '@/lib/org/scope';
+import { findVisibleProspect, mayDeleteProspect, prospectsReadOnly } from '@/lib/org/prospects';
 import { Prisma } from '@prisma/client';
 import { FollowUpStep } from '@/types';
 
@@ -12,6 +14,8 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   const token = await getToken({ req });
   const userId = (token?.id ?? token?.sub) as string | undefined;
   if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const scope = await ownerScope(req, userId);
+  if (prospectsReadOnly(scope)) return NextResponse.json({ error: 'Your role is read-only.' }, { status: 403 });
 
   const body = await req.json() as {
     stage?: string;
@@ -22,8 +26,8 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     followUpSequence?: FollowUpStep[] | null;
   };
 
-  const prospect = await prisma.prospect.findUnique({ where: { id: params.id } });
-  if (!prospect || prospect.userId !== userId) {
+  const prospect = await findVisibleProspect(params.id, scope);
+  if (!prospect) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 });
   }
 
@@ -76,11 +80,14 @@ export async function DELETE(req: NextRequest, { params }: Params) {
   const token = await getToken({ req });
   const userId = (token?.id ?? token?.sub) as string | undefined;
   if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const scope = await ownerScope(req, userId);
+  if (prospectsReadOnly(scope)) return NextResponse.json({ error: 'Your role is read-only.' }, { status: 403 });
 
-  const prospect = await prisma.prospect.findUnique({ where: { id: params.id } });
-  if (!prospect || prospect.userId !== userId) {
+  const prospect = await findVisibleProspect(params.id, scope);
+  if (!prospect) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 });
   }
+  if (!mayDeleteProspect(scope, prospect, userId)) return NextResponse.json({ error: 'Only the person who saved this prospect, or a manager or admin, can delete it.' }, { status: 403 });
 
   await prisma.prospect.delete({ where: { id: params.id } });
   return NextResponse.json({ ok: true });

@@ -1,3 +1,4 @@
+import type { BriefTarget } from '@/lib/org/briefs';
 import { PRICING_ENABLED } from './promo';
 import { prisma } from '@/lib/prisma';
 import { getPlanConfig } from '@/lib/plans';
@@ -93,8 +94,17 @@ export async function buildBillingBrief(userId: string): Promise<BillingBriefDat
 }
 
 /** Loads today's cached billing brief, generating and caching one if it doesn't exist yet. */
-export async function getOrCreateTodaysBillingBrief(userId: string) {
+export async function getOrCreateTodaysBillingBrief(userId: string, org?: BriefTarget) {
   const date = todayStr();
+  if (org) {
+    const key = { orgId_userId_kind_date: { orgId: org.orgId, userId, kind: 'billing', date } };
+    const cached = await prisma.orgBrief.findUnique({ where: key });
+    if (cached) return cached;
+    const b = await buildBillingBrief(userId);
+    // Plans, usage and credits are the person's own until organizations get shared billing, so say so rather than imply the team shares them.
+    const summary = b.summary ? `${b.summary} (This is your personal plan and usage; it is not shared with the organization.)` : b.summary;
+    return prisma.orgBrief.upsert({ where: key, update: {}, create: { orgId: org.orgId, userId, kind: 'billing', date, summary, recommendations: b.recommendations as unknown as object } });
+  }
   const existing = await prisma.billingBrief.findUnique({ where: { userId_date: { userId, date } } });
   if (existing) return existing;
 

@@ -36,14 +36,31 @@ export async function checkInbox(userId: string, deps: IngestDeps = {}): Promise
     if (isAdminEmail(me?.email)) imapOpts = { host: imapHostFor(process.env.SMTP_HOST), auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS } };
   }
   if (!imapOpts) return { ok: false, error: 'Connect your mailbox in Integrations first. Replies are read with the same login.' };
+  return scanMailbox(imapOpts, { leadsWhere: { userId, campaign: { senderKind: 'personal' } }, bounceWhere: { userId }, logUserId: userId, logLabel: 'Checked your inbox' }, deps);
+}
 
+type ImapOpts = { host: string; auth: { user: string; pass: string } | { user: string; accessToken: string } };
+
+/**
+ * The shared mailbox of an organization: reads it and files replies on the contacts of campaigns that send FROM it. A reply is recorded against the
+ * campaign creator (as always) and is visible to the organization through organization scope. Only that mailbox's own campaigns are matched, so one
+ * organization can never claim another's replies.
+ */
+export async function checkOrgInbox(orgId: string, deps: IngestDeps = {}): Promise<InboxCheck | { ok: false; error: string }> {
+  const { orgMailboxLogin } = await import('@/lib/org/integrations');
+  const login = await orgMailboxLogin(orgId);
+  if (!login) return { ok: false, error: 'The organization mailbox is not connected.' };
+  return scanMailbox({ host: imapHostFor(login.host), auth: { user: login.user, pass: login.pass } }, { leadsWhere: { campaign: { orgId, senderKind: 'org' } }, bounceWhere: { campaign: { orgId, senderKind: 'org' } }, logUserId: null, logLabel: '' }, deps);
+}
+
+async function scanMailbox(imapOpts: ImapOpts, scan: { leadsWhere: Record<string, unknown>; bounceWhere: Record<string, unknown>; logUserId: string | null; logLabel: string }, deps: IngestDeps): Promise<InboxCheck | { ok: false; error: string }> {
   const since = new Date(Date.now() - LOOKBACK_DAYS * 86_400_000);
   const leads = await prisma.outreachLead.findMany({
-    where: { userId, status: { in: ['sent', 'unsubscribed'] }, sentAt: { not: null } },
-    select: { id: true, email: true, sentAt: true }, orderBy: { sentAt: 'desc' }, take: 5000,
+    where: { ...scan.leadsWhere, status: { in: ['sent', 'unsubscribed'] }, sentAt: { not: null } },
+    select: { id: true, email: true, sentAt: true, userId: true }, orderBy: { sentAt: 'desc' }, take: 5000,
   });
-  const byEmail = new Map<string, string>();
-  for (const l of leads) if (!byEmail.has(l.email.toLowerCase())) byEmail.set(l.email.toLowerCase(), l.id);
+  const byEmail = new Map<string, { id: string; userId: string }>();
+  for (const l of leads) if (!byEmail.has(l.email.toLowerCase())) byEmail.set(l.email.toLowerCase(), { id: l.id, userId: l.userId });
   if (!byEmail.size) return { ok: true, scanned: 0, replies: 0, duplicates: 0, bounces: 0 };
 
   const client = new ImapFlow({ host: imapOpts.host, port: 993, secure: true, auth: imapOpts.auth, logger: false });
@@ -73,8 +90,8 @@ export async function checkInbox(userId: string, deps: IngestDeps = {}): Promise
           dsn: dsnPart ? dsnPart.content.toString('utf8') : undefined, failedHeader: typeof failed === 'string' ? failed : undefined,
         }, known);
         if (!b?.hard) continue;
-        const stopped = await prisma.outreachLead.updateMany({ where: { userId, email: { in: b.recipients }, status: 'sent' }, data: { status: 'failed', error: `Bounced: ${b.reason}` } });
-        await prisma.outreachLead.updateMany({ where: { userId, email: { in: b.recipients }, status: 'queued' }, data: { status: 'skipped', error: `Bounced earlier: ${b.reason}` } });
+        const stopped = await prisma.outreachLead.updateMany({ where: { ...scan.bounceWhere, email: { in: b.recipients }, status: 'sent' }, data: { status: 'failed', error: `Bounced: ${b.reason}` } });
+        await prisma.outreachLead.updateMany({ where: { ...scan.bounceWhere, email: { in: b.recipients }, status: 'queued' }, data: { status: 'skipped', error: `Bounced earlier: ${b.reason}` } });
         bounces += stopped.count;
       }
       for (const uid of matches) {
@@ -82,9 +99,10 @@ export async function checkInbox(userId: string, deps: IngestDeps = {}): Promise
         if (!msg || !msg.source) continue;
         const p = await simpleParser(msg.source);
         const from = p.from?.value?.[0]?.address?.toLowerCase();
-        const leadId = from ? byEmail.get(from) : undefined;
-        if (!leadId) continue;
-        const r = await ingestReply({ userId, leadId, text: p.text ?? '', subject: p.subject ?? '', source: 'inbox', messageId: p.messageId ?? `uid-${uid}`, receivedAt: p.date ?? new Date() }, deps);
+        const hit = from ? byEmail.get(from) : undefined;
+        if (!hit) continue;
+        // The reply belongs to whoever created the campaign (so it appears in the same places as ever); the organization's members see it through organization scope.
+        const r = await ingestReply({ userId: hit.userId, leadId: hit.id, text: p.text ?? '', subject: p.subject ?? '', source: 'inbox', messageId: p.messageId ?? `uid-${uid}`, receivedAt: p.date ?? new Date() }, deps);
         if (r.ok) { if (r.duplicate) duplicates++; else replies++; }
       }
     } finally { lock.release(); }
@@ -93,6 +111,6 @@ export async function checkInbox(userId: string, deps: IngestDeps = {}): Promise
     try { await client.logout(); } catch { /* already closed */ }
     return { ok: false, error: `Could not read your mailbox: ${e instanceof Error ? e.message.slice(0, 160) : 'connection failed'}` };
   }
-  await logAgent(userId, 'reply', 'Checked your inbox', `${scanned} message${scanned === 1 ? '' : 's'} looked at, ${replies} new repl${replies === 1 ? 'y' : 'ies'}${bounces ? `, ${bounces} bounced address${bounces === 1 ? '' : 'es'} found and stopped` : ''}.`);
+  if (scan.logUserId) await logAgent(scan.logUserId, 'reply', scan.logLabel, `${scanned} message${scanned === 1 ? '' : 's'} looked at, ${replies} new repl${replies === 1 ? 'y' : 'ies'}${bounces ? `, ${bounces} bounced address${bounces === 1 ? '' : 'es'} found and stopped` : ''}.`);
   return { ok: true, scanned, replies, duplicates, bounces };
 }

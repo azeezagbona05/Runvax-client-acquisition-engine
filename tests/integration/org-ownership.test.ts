@@ -152,7 +152,8 @@ describe('ownership backfill', () => {
     const aLeads = await prisma.outreachLead.findMany({ where: { campaignId: cA.id } });
     expect(aLeads.every((l) => l.orgId === pa)).toBe(true);
     const rep = await ownershipReport();
-    expect(Object.values(rep).every((x) => x.withoutOrg === 0)).toBe(true);
+    // Only the tables this test seeds: other suites leave their own CRM / prospect rows in the shared database.
+    expect((['OutreachCampaign', 'CampaignTemplate', 'CustomAgent', 'OutreachLead'] as const).every((t) => rep[t].withoutOrg === 0)).toBe(true);
     expect((await backfillOwnership('OutreachCampaign', { restart: true })).updated).toBe(0);
   });
 

@@ -6,6 +6,7 @@ import { safeFetch } from '@/lib/safeFetch';
 import { getConnection, markStatus, saveConnection, removeConnection, type Provider } from './store';
 import { open, seal, sealSecret, openSecret, isPublicMailHost } from './crypto';
 import { verifyTokenFor, webhookUrlFor } from '@/lib/waWebhook';
+import { getOrgIntegration, markOrgStatus } from '@/lib/org/integrationStore';
 
 export type IntegrationId = 'wa' | 'gmail' | 'smtp' | 'apollo' | 'snov' | 'gcal' | 'airtable' | 'webhooks';
 export type State = 'connected' | 'not_connected' | 'error';
@@ -81,7 +82,7 @@ export async function testWhatsApp(userId: string): Promise<Result> {
 
 // ───────────────────────── Email (Gmail / SMTP) ─────────────────────────
 
-async function checkMailbox(host: string, port: number, user: string, pass: string): Promise<Result> {
+export async function checkMailbox(host: string, port: number, user: string, pass: string): Promise<Result> {
   try {
     await nodemailer.createTransport({ host, port, secure: port === 465, auth: { user, pass }, connectionTimeout: 10_000, greetingTimeout: 10_000 }).verify();
   } catch (e) { return fail(`Sending failed: ${errText(e, 'could not sign in')}`); }
@@ -210,7 +211,7 @@ export async function syncAirtable(userId: string): Promise<Result> {
 export const WEBHOOK_EVENTS = ['reply.received', 'lead.interested', 'leads.sync', 'test.ping'] as const;
 export type WebhookEvent = typeof WEBHOOK_EVENTS[number];
 
-async function deliver(url: string, secret: string, event: WebhookEvent, data: unknown): Promise<{ ok: boolean; status?: number; error?: string }> {
+export async function deliver(url: string, secret: string, event: WebhookEvent, data: unknown): Promise<{ ok: boolean; status?: number; error?: string }> {
   const body = JSON.stringify({ event, createdAt: new Date().toISOString(), data });
   const sig = crypto.createHmac('sha256', secret).update(body).digest('hex');
   try {
@@ -309,15 +310,15 @@ export const GCAL_SCOPES = ['https://www.googleapis.com/auth/calendar.freebusy',
 const appUrl = () => (process.env.NEXTAUTH_URL ?? '').replace(/\/$/, '');
 export const gcalRedirect = () => `${appUrl()}/api/client-acquisition/integrations/google-calendar/callback`;
 
-export function gcalStartUrl(userId: string, tz: string): string | null {
+export function gcalStartUrl(userId: string, tz: string, orgId?: string): string | null {
   if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET || !appUrl()) return null;
-  const state = seal({ userId, tz, exp: Date.now() + 10 * 60_000 });
+  const state = seal({ userId, tz, ...(orgId ? { orgId } : {}), exp: Date.now() + 10 * 60_000 });
   const q = new URLSearchParams({ client_id: process.env.GOOGLE_CLIENT_ID, redirect_uri: gcalRedirect(), response_type: 'code', scope: GCAL_SCOPES.join(' '), access_type: 'offline', prompt: 'consent', include_granted_scopes: 'true', state });
   return `https://accounts.google.com/o/oauth2/v2/auth?${q}`;
 }
 
 export async function gcalFinish(code: string, state: string): Promise<Result & { userId?: string }> {
-  const st = open<{ userId: string; tz: string; exp: number }>(state);
+  const st = open<{ userId: string; tz: string; orgId?: string; exp: number }>(state);
   if (!st || st.exp < Date.now()) return fail('That connection link expired. Start again from Integrations.');
   const res = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ code, client_id: process.env.GOOGLE_CLIENT_ID ?? '', client_secret: process.env.GOOGLE_CLIENT_SECRET ?? '', redirect_uri: gcalRedirect(), grant_type: 'authorization_code' }) });
   const t = await res.json().catch(() => ({})) as { refresh_token?: string; id_token?: string; scope?: string; error_description?: string };
@@ -325,17 +326,22 @@ export async function gcalFinish(code: string, state: string): Promise<Result & 
   if (!(t.scope ?? '').includes('calendar.events')) return fail('Calendar permission was not granted. Try again and tick the calendar boxes.');
   let email = '';
   try { email = (JSON.parse(Buffer.from((t.id_token ?? '').split('.')[1], 'base64url').toString()) as { email?: string }).email ?? ''; } catch { /* optional */ }
+  if (st.orgId) {
+    // Organization calendar: the person who started the flow must STILL be an owner/admin of that organization right now.
+    const { connectOrgCalendar } = await import('@/lib/org/integrations');
+    return connectOrgCalendar({ orgId: st.orgId, actorId: st.userId, refreshToken: t.refresh_token, email, tz: st.tz || 'UTC' });
+  }
   await saveConnection(st.userId, 'gcal', { refreshToken: t.refresh_token }, { email, tz: st.tz || 'UTC' });
   return { ok: true, message: 'Connected', userId: st.userId };
 }
 
-async function gcalToken(userId: string): Promise<{ token: string; tz: string } | Result> {
-  const c = await getConnection(userId, 'gcal');
+async function gcalToken(userId: string, orgId?: string): Promise<{ token: string; tz: string } | Result> {
+  const c = orgId ? await getOrgIntegration(orgId, 'gcal') : await getConnection(userId, 'gcal');
   if (!c?.secrets.refreshToken) return fail('Google Calendar is not connected.');
   const res = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ refresh_token: c.secrets.refreshToken, client_id: process.env.GOOGLE_CLIENT_ID ?? '', client_secret: process.env.GOOGLE_CLIENT_SECRET ?? '', grant_type: 'refresh_token' }) });
   const t = await res.json().catch(() => ({})) as { access_token?: string; error?: string };
   if (!res.ok || !t.access_token) {
-    await markStatus(userId, 'gcal', 'error', 'Google no longer accepts the saved access. Reconnect your calendar.');
+    if (orgId) await markOrgStatus(orgId, 'gcal', 'error', 'Google no longer accepts the saved access. Reconnect the organization calendar.'); else await markStatus(userId, 'gcal', 'error', 'Google no longer accepts the saved access. Reconnect your calendar.');
     return fail('Google no longer accepts the saved access. Reconnect your calendar.');
   }
   return { token: t.access_token, tz: String(c.metaObj.tz ?? 'UTC') };
@@ -348,8 +354,8 @@ function localParts(d: Date, tz: string) {
 }
 
 /** Free half-hour-aligned slots in working hours (Mon-Fri, 9:00-17:00 in the calendar's time zone) over the next days. */
-export async function freeSlots(userId: string, opts: { days?: number; minutes?: number; max?: number } = {}): Promise<Result & { slots?: string[] }> {
-  const a = await gcalToken(userId);
+export async function freeSlots(userId: string, opts: { days?: number; minutes?: number; max?: number; orgId?: string } = {}): Promise<Result & { slots?: string[] }> {
+  const a = await gcalToken(userId, opts.orgId);
   if (!('token' in a)) return a;
   const days = Math.min(opts.days ?? 5, 14), mins = opts.minutes ?? 30, max = opts.max ?? 6;
   const from = new Date(Date.now() + 2 * 3600_000); from.setMinutes(Math.ceil(from.getMinutes() / 30) * 30, 0, 0);
@@ -368,8 +374,9 @@ export async function freeSlots(userId: string, opts: { days?: number; minutes?:
   return { ok: true, message: slots.length ? `${slots.length} free times found.` : 'No free working-hour times in the next few days.', slots };
 }
 
-export async function bookMeeting(userId: string, f: { start: string; minutes?: number; attendeeEmail?: string; title?: string; notes?: string }): Promise<Result> {
-  const a = await gcalToken(userId);
+/** `orgId` books on the ORGANIZATION's calendar instead of the person's own. The caller must already have checked that they may. */
+export async function bookMeeting(userId: string, f: { start: string; minutes?: number; attendeeEmail?: string; title?: string; notes?: string }, opts: { orgId?: string } = {}): Promise<Result> {
+  const a = await gcalToken(userId, opts.orgId);
   if (!('token' in a)) return a;
   const start = new Date(f.start);
   if (isNaN(start.getTime()) || start.getTime() < Date.now()) return fail('Pick a time in the future.');

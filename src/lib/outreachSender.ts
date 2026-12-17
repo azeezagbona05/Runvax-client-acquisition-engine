@@ -214,9 +214,11 @@ export async function sendBatch(
     if (!inSendWindow(w, now())) return empty({ aborted: 'outside_window', message: 'Outside the sending window; nothing was sent.' });
   }
 
-  const mailbox = deps.mailbox === undefined ? await loadMailbox(args.userId) : deps.mailbox;
+  // The campaign's own, explicitly chosen sender. A campaign set to the shared mailbox never falls back to the creator's personal one (or the reverse).
+  const orgSender = campaign.senderKind === 'org';
+  const mailbox = deps.mailbox === undefined ? (orgSender ? (campaign.orgId ? await (await import('@/lib/org/integrations')).loadOrgMailbox(campaign.orgId) : null) : await loadMailbox(args.userId)) : deps.mailbox;
   if (!mailbox) {
-    return empty({ aborted: 'no_mailbox', message: 'Connect your own email in Settings → Email first. Campaigns send from your mailbox so replies reach you.' });
+    return empty({ aborted: 'no_mailbox', message: orgSender ? "This campaign sends from the organization's shared mailbox, which is not connected. An owner or admin can connect it in Integrations." : 'Connect your own email in Settings → Email first. Campaigns send from your mailbox so replies reach you.' });
   }
 
   // Without a sender name or business the email would end with no signature at all (or a stray placeholder). Ask first.

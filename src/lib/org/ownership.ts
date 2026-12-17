@@ -10,7 +10,7 @@ import { prisma } from '@/lib/prisma';
  * per call). Rows whose owner has no personal organization yet are left alone and counted as `unmatched`: run the personal-org backfill first.
  * Table names come from the fixed list below, never from input.
  */
-export const OWNED_TABLES = ['OutreachCampaign', 'CampaignTemplate', 'CustomAgent', 'OutreachLead', 'LeadAssignment', 'CrmTask', 'CrmNote'] as const;
+export const OWNED_TABLES = ['OutreachCampaign', 'CampaignTemplate', 'CustomAgent', 'OutreachLead', 'LeadAssignment', 'CrmTask', 'CrmNote', 'Prospect'] as const;
 export type OwnedTable = (typeof OWNED_TABLES)[number];
 export const isOwnedTable = (t: unknown): t is OwnedTable => typeof t === 'string' && (OWNED_TABLES as readonly string[]).includes(t);
 export const ownershipJob = (t: OwnedTable) => `org.own.${t}`;
@@ -21,7 +21,7 @@ const viaLead = (nullableLead: boolean) => ({
   expr: nullableLead ? 'CASE WHEN t.leadId IS NULL THEN o.id ELSE l.orgId END' : 'l.orgId',
 });
 const ORG_SQL: Record<OwnedTable, { join: string; expr: string }> = {
-  OutreachCampaign: byUser('userId'), CampaignTemplate: byUser('userId'), CustomAgent: byUser('userId'),
+  OutreachCampaign: byUser('userId'), Prospect: byUser('userId'), CampaignTemplate: byUser('userId'), CustomAgent: byUser('userId'),
   OutreachLead: { join: 'JOIN `OutreachCampaign` c ON c.id = t.campaignId', expr: 'c.orgId' },
   LeadAssignment: viaLead(false), CrmNote: viaLead(false), CrmTask: viaLead(true),
 };

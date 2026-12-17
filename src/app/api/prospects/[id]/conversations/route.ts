@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
+import { ownerScope } from '@/lib/org/scope';
+import { findVisibleProspect, mayDeleteProspect, prospectsReadOnly } from '@/lib/org/prospects';
 import { logAgentActivity } from '@/lib/agentActivity';
 import type { ConversationEntry } from '@/types';
 
@@ -15,8 +17,10 @@ export async function POST(req: NextRequest, { params }: Params) {
 
   const entry = await req.json() as Omit<ConversationEntry, 'id' | 'timestamp'>;
 
-  const prospect = await prisma.prospect.findUnique({ where: { id: params.id } });
-  if (!prospect || prospect.userId !== session.user.id) {
+  const scope = await ownerScope(req, session.user.id);
+  if (prospectsReadOnly(scope)) return NextResponse.json({ error: 'Your role is read-only.' }, { status: 403 });
+  const prospect = await findVisibleProspect(params.id, scope);
+  if (!prospect) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 });
   }
 

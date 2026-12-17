@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2, X } from 'lucide-react';
 import {
   DEFAULT_BODY, DEFAULT_DAILY_CAP, DEFAULT_FOLLOW_UP_BODY, DEFAULT_FOLLOW_UP_SUBJECT, DEFAULT_SUBJECT,
@@ -27,6 +27,8 @@ export interface CampaignFull {
   status: 'draft' | 'running' | 'paused' | 'completed' | 'scheduled'; startedAt: string | null;
   /** The saved automation (sequence and campaign setup), when the campaign was built by the builder. */
   automation?: unknown;
+  /** 'personal' (the creator's own mailbox) or 'org' (the organization's shared mailbox). */
+  senderKind?: string;
 }
 
 export interface CampaignPreset { name?: string; subject?: string; body?: string; followUpSubject?: string; followUpBody?: string }
@@ -55,6 +57,10 @@ export default function CampaignFormModal({ existing, preset, initialLeads, onCl
   const [followSubject, setFollowSubject] = useState(existing?.followUpSubject ?? preset?.followUpSubject ?? DEFAULT_FOLLOW_UP_SUBJECT);
   const [followBody, setFollowBody] = useState(existing?.followUpBody ?? preset?.followUpBody ?? DEFAULT_FOLLOW_UP_BODY);
   const [cap, setCap] = useState(existing?.dailyCap ?? DEFAULT_DAILY_CAP);
+  const [senderKind, setSenderKind] = useState<'personal' | 'org'>(existing?.senderKind === 'org' ? 'org' : 'personal');
+  const [sharedMailbox, setSharedMailbox] = useState<string | null>(null);
+  // Offered only when the organization has a connected shared mailbox and the role may use it (the server decides and re-checks).
+  useEffect(() => { void fetch('/api/orgs/integrations', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((j: { integrations?: Array<{ provider: string; state: string; summary: string }> } | null) => { const m = j?.integrations?.find((i) => i.provider === 'mailbox' && i.state === 'connected'); setSharedMailbox(m ? m.summary : null); }).catch(() => {}); }, []);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const bodyRef = useRef<HTMLTextAreaElement>(null);
@@ -75,7 +81,7 @@ export default function CampaignFormModal({ existing, preset, initialLeads, onCl
     setError('');
     try {
       const payload = {
-        name, subject, body, dailyCap: cap,
+        name, subject, body, dailyCap: cap, ...(sharedMailbox || senderKind === 'org' ? { senderKind } : {}),
         maxFollowUps: followOn ? 1 : 0, followUpAfterDays: followDays,
         followUpSubject: followOn ? followSubject : null, followUpBody: followOn ? followBody : null,
         ...(existing ? {} : { leads }),
@@ -157,6 +163,17 @@ export default function CampaignFormModal({ existing, preset, initialLeads, onCl
               <p className="acq-sub" style={{ fontSize: 12.5, lineHeight: 1.5 }}>Start with 20 to 30 a day. A new or rarely-used mailbox that suddenly sends hundreds gets flagged as spam. The maximum is {HARD_DAILY_MAX}.</p>
             </div>
           </div>
+
+          {(sharedMailbox || senderKind === 'org') && (
+            <div>
+              <label className="acq-label" htmlFor="acq-sender">Send from</label>
+              <select id="acq-sender" className="acq-input" value={senderKind} onChange={(e) => setSenderKind(e.target.value === 'org' ? 'org' : 'personal')} disabled={existing?.status === 'running'}>
+                <option value="personal">My own mailbox (replies come to me)</option>
+                <option value="org">{sharedMailbox ?? 'The organization shared mailbox'}</option>
+              </select>
+              <p className="acq-sub" style={{ fontSize: 12.5, marginTop: 4 }}>{senderKind === 'org' ? 'Replies arrive in the shared mailbox and are filed on the contact for the whole team. If that mailbox is disconnected, this campaign stops instead of sending from anyone else.' : 'Sends from your own connected mailbox.'}{existing?.status === 'running' ? ' Pause the campaign to change this.' : ''}</p>
+            </div>
+          )}
 
           {error && <p role="alert" style={{ color: '#b91c1c', fontSize: 13.5 }}>{error}</p>}
         </div>

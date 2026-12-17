@@ -71,3 +71,33 @@ Rollback: unset the flag; `27/down.sql`. Invitations created in org mode are los
 - The CRM screens still read `me.role` in the old vocabulary (owner/admin/member); managers/viewers are enforced server-side but the UI does not yet hide controls for them (`me.orgRole` is returned for the UI phase).
 - Flag off keeps the old rule that a member sees the whole workspace.
 - Reply respond/book by a teammate needs their own mailbox/calendar.
+
+---
+
+# Tranche 2b: prospects, integrations, sending, briefs
+
+Code: `src/lib/org/{prospects,integrations,integrationStore,sender,briefs}.ts`, routes `/api/orgs/integrations[/provider]`, migration `28_org_integrations_prospects`. Permission table: `permission-matrix.md`. Still behind `ORG_SCOPED_READS` (off).
+
+## Migration 28 (additive, reversible)
+`Prospect.orgId` (+ index), `OutreachCampaign.senderKind` (NOT NULL DEFAULT `'personal'`, so every existing campaign keeps its own mailbox), new tables `OrgIntegration` and `OrgBrief` (FK to Organization, cascade). `down.sql` drops exactly these. Apply with `scripts/apply-v2-migration.js` (idempotent). The app code from this tranche needs 28 applied: roll the code back before running `down.sql`.
+
+## Saved prospects (D1)
+Organization-owned, shared by every member, deduplicated per organization (a teammate saving a business that is already saved gets the shared record). Viewers read only. Existing rows keep `userId`; `orgId` is backfilled from the owner's personal organization (`Prospect` added to the ownership backfill, order: any time after the personal-org backfill). Limit: the database still enforces one row per (person, business) until the contract step, so the same person cannot hold one business in two organizations (the API answers 409 with a clear message). Plan limits still count the person's own saves.
+
+## Integrations (D2, D3)
+Organization-level WhatsApp Business, CRM webhook, Google calendar and a shared mailbox live in `OrgIntegration`, sealed with the same key as personal ones (do not change `NEXTAUTH_SECRET`). Only owners/admins connect, replace, test or remove (checked in the route and again in the service); each change writes an `integration.*` row to the organization audit log with non-secret facts only. Members see status, never credentials; the webhook signing secret is returned once at connect time, as the personal webhook already does. Personal mailboxes are unchanged and remain the default.
+
+## Sending and ingestion
+- **Explicit sender per campaign** (`senderKind`): `personal` (creator's mailbox) or `org` (shared mailbox). Validated on create/edit (role must be able to use it; the mailbox must be connected; cannot change while running). **No silent fallback**: a campaign whose chosen sender is unavailable does not send, and removing the shared mailbox pauses its running campaigns.
+- **Inbound routing:** the cron and the Inbox check read the shared mailbox and file replies only on contacts of campaigns that send *from it in that organization*; the reply is recorded against the campaign creator (so existing screens keep working) and is visible to the organization through organization scope. The personal inbox scan now skips shared-sender campaigns. Reply emails go out from the campaign's own sender; a teammate may answer only shared-sender campaigns.
+- **Calendar:** booking takes an explicit `calendar: "personal" | "org"`. The organization calendar requires a role that may use it, a contact the caller can see, and a connected org calendar. Meeting webhooks also go to the organization webhook.
+- **Histories preserved:** existing campaigns, leads, replies and email history are untouched; replies keep their original `userId`.
+
+## Briefs (decision 7)
+Personal organization: unchanged (`AtlasBrief` / `BillingBrief`, history intact). A business organization gets one `OrgBrief` per person per day, built from the organization's shared prospects, never readable by other members or organizations. Atlas delegated actions follow the selected organization (viewers are refused). The billing brief says plainly that plan and usage are the person's own. The Command Centre reloads briefs when the organization switcher changes. Active only when `ORG_SCOPED_READS=1`.
+
+## Wallets (D4)
+No code path in this tranche reads or writes `EmailWallet`, ledgers, plans or payments (a test asserts no wallet rows are created).
+
+## Backfills to verify before cutover
+Order: personal orgs → `{legacyTeam:true}` → OutreachCampaign / CampaignTemplate / CustomAgent / **Prospect** → OutreachLead → LeadAssignment / CrmTask / CrmNote. `GET /api/admin/tenant/backfill` must report `withoutOrg: 0` for all eight tables (and `OrgIntegration` needs none: it is born with an org).

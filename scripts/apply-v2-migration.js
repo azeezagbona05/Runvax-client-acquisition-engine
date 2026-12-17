@@ -20,6 +20,7 @@
 //   25_org_core            -> new tables Organization, Membership, Invitation, OrganizationSettings, OrgAuditLog, BackfillCheckpoint (multi-tenant phase 1)
 //   26_org_ownership_core  -> new nullable column orgId (+ index) on OutreachCampaign, OutreachLead, CampaignTemplate, CustomAgent (multi-tenant phase 2, first tranche)
 //   27_org_team_crm        -> new nullable column orgId (+ index) on LeadAssignment, CrmTask, CrmNote (multi-tenant phase 2, tranche 2a)
+//   28_org_integrations_prospects -> Prospect.orgId, OutreachCampaign.senderKind (default 'personal'), new tables OrgIntegration, OrgBrief (multi-tenant phase 2, tranche 2b)
 // Additive only. Each migration is skipped if it is already applied, so it is safe to run twice.
 // It never touches migrations 0-3 or any existing RUNVAX 1.0 table. Pass --yes to skip the confirmation prompt.
 const fs = require('fs');
@@ -52,6 +53,7 @@ const MIGRATIONS = [
   { dir: '25_org_core', tables: ['Organization', 'Membership', 'Invitation', 'OrganizationSettings', 'OrgAuditLog', 'BackfillCheckpoint'], columns: [] },
   { dir: '26_org_ownership_core', tables: [], columns: [], extraColumns: ['OutreachCampaign.orgId', 'OutreachLead.orgId', 'CampaignTemplate.orgId', 'CustomAgent.orgId'] },
   { dir: '27_org_team_crm', tables: [], columns: [], extraColumns: ['LeadAssignment.orgId', 'CrmTask.orgId', 'CrmNote.orgId'] },
+  { dir: '28_org_integrations_prospects', tables: ['OrgIntegration', 'OrgBrief'], columns: [], extraColumns: ['Prospect.orgId', 'OutreachCampaign.senderKind'] },
 ];
 
 (async () => {
