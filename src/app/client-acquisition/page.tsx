@@ -15,6 +15,7 @@ import { STUDIO_HOME } from '@/lib/workspace';
 import { ROLE_LABEL, useOrg } from '@/context/OrgContext';
 import { OrgAvatar } from '@/components/org/OrgSwitcher';
 
+import { CAREER_AGENT_ENABLED } from '@/lib/careerFlag';
 const CAREER_HOME = '/client-acquisition/career';
 
 interface AgentSummary { conversations: number; changePct: number | null; leads: number; activeAgents: number; agents: number; events: Array<{ id: string; kind: 'lead' | 'agent' | 'article'; title: string; detail: string; at: string }> }
@@ -28,12 +29,14 @@ function Delta({ pct }: { pct: number | null | undefined }) {
 const MODULES = [
   { href: DEFAULT_HOME, title: 'Prospecting & Campaigns', body: 'Find business leads, create AI campaigns, automate follow-ups and generate opportunities.', icon: Target, bg: '#faf5ff' },
   { href: STUDIO_HOME, title: 'AI Agent Studio', body: 'Build, customise and deploy AI receptionists, visibility agents and more for your business.', icon: Bot, bg: '#f5f3ff' },
-  { href: CAREER_HOME, title: 'Career Agent', body: 'Personal to you, not shared with any organization. Looking for a job? Upload your CV and the agent finds jobs and employers that fit, and writes your applications.', icon: Briefcase, bg: '#fdf4ff' },
+  ...(CAREER_AGENT_ENABLED ? [{ href: CAREER_HOME, title: 'Career Agent', body: 'Personal to you, not shared with any organization. Looking for a job? Upload your CV and the agent finds jobs and employers that fit, and writes your applications.', icon: Briefcase, bg: '#fdf4ff' },
+] : []),
 ];
 const ACTIONS = [
   { href: DEFAULT_HOME, title: 'Find Leads', body: 'Generate business prospects', icon: Target },
   { href: '/client-acquisition/automation', title: 'Create Campaign', body: 'Build a full campaign with AI', icon: Send },
-  { href: CAREER_HOME, title: 'Find Me a Job', body: 'Upload your CV and let the agent search', icon: Briefcase },
+  ...(CAREER_AGENT_ENABLED ? [{ href: CAREER_HOME, title: 'Find Me a Job', body: 'Upload your CV and let the agent search', icon: Briefcase },
+] : []),
   { href: '/client-acquisition/agents/new', title: 'Build an AI Agent', body: 'Create a receptionist or other agent', icon: Bot },
   { href: '/client-acquisition/agents', title: 'Deploy on Website', body: 'Get the script and go live', icon: Code2 },
 ];

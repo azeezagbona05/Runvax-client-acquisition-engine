@@ -18,6 +18,7 @@ import ProspectLabPanel from './ProspectLabPanel';
 import EmailCampaignsPanel from './EmailCampaignsPanel';
 import SupportPanel from './SupportPanel';
 import CareerPilotPanel from './CareerPilotPanel';
+import { CAREER_AGENT_ENABLED } from '@/lib/careerFlag';
 import AdminSecurity from './AdminSecurity';
 import { ALL_FEATURES, FEATURE_LABELS, FeatureId } from '@/lib/features';
 import { AREAS, TIER_CONFIG } from '@/lib/areas';
@@ -892,7 +893,8 @@ const ADMIN_NAV: Array<{ heading: string; items: Array<{ id: AdminTab; label: st
   ] },
   { heading: 'Analytics', items: [
     { id: 'behaviour', label: 'Behaviour', desc: 'How users use the product', icon: BarChart3 },
-    { id: 'career-pilot', label: 'Career pilot', desc: 'Career Agent pilot: jobs, applications, replies', icon: BarChart3 },
+    ...(CAREER_AGENT_ENABLED ? [{ id: 'career-pilot' as AdminTab, label: 'Career pilot', desc: 'Career Agent pilot: jobs, applications, replies', icon: BarChart3 },
+] : []),
   ] },
   { heading: 'Growth', items: [
     { id: 'campaigns', label: 'Email campaigns', desc: 'Outbound campaigns to our own audience', icon: Megaphone },
@@ -1389,7 +1391,7 @@ export default function AdminPage() {
 
         {tab === 'site' && <SiteControlsPanel />}
         {tab === 'support' && <SupportPanel />}
-        {tab === 'career-pilot' && <CareerPilotPanel />}
+        {CAREER_AGENT_ENABLED && tab === 'career-pilot' && <CareerPilotPanel />}
         {tab === 'prospect-lab' && <ProspectLabPanel />}
         {tab === 'operations' && <OperationsPanel />}
         {tab === 'campaigns' && <EmailCampaignsPanel />}

@@ -19,6 +19,7 @@ import TrialBanner from './TrialBanner';
 import { SiteBanner } from '../SiteNotice';
 import { useUpgrade } from '@/context/UpgradeContext';
 import { useAcq } from './AcqProvider';
+import { CAREER_AGENT_ENABLED } from '@/lib/careerFlag';
 import OrgSwitcher from '@/components/org/OrgSwitcher';
 import { ORG_CHANGED_EVENT, useOrg } from '@/context/OrgContext';
 
@@ -67,9 +68,9 @@ const STUDIO_NAV: NavGroup[] = [
     { href: '/client-acquisition/integrations', label: 'Integrations', icon: Zap },
     { href: SETTINGS_HOME, label: 'Settings', icon: Settings },
   ] },
-  { heading: 'Personal (just you)', items: [
+  ...(CAREER_AGENT_ENABLED ? [{ heading: 'Personal (just you)', items: [
     { href: '/client-acquisition/career', label: 'Career Agent', icon: Briefcase },
-  ] },
+  ] }] : []),
 ];
 
 const MENUS: Record<Workspace, NavGroup[]> = { prospecting: PROSPECTING_NAV, studio: STUDIO_NAV };
