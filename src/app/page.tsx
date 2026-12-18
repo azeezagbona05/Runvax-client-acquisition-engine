@@ -6,6 +6,7 @@ import { ChevronLeft, ChevronRight, Zap, Mail, Lock, Download, CheckSquare, Send
 
 import SearchForm from '@/components/SearchForm';
 import IntroScene from '@/components/cinematic/IntroScene';
+import LaunchScene from '@/components/cinematic/LaunchScene';
 import SearchScene from '@/components/cinematic/SearchScene';
 import BusinessGrid from '@/components/BusinessGrid';
 import BusinessTable from '@/components/BusinessTable';
@@ -658,6 +659,7 @@ export default function Home() {
 
       <SearchForm onSearch={handleSearch} loading={loading} landing={!hasSearched} businesses={businesses} />
       {!hasSearched && <IntroScene />}
+      {!hasSearched && <LaunchScene />}
       <SearchScene active={loading} count={businesses.length} names={businesses.map((b) => b.name)} hideNames={!session?.user} industry={lastSearchData?.industry ?? ''} location={lastSearchData?.location ?? ''} />
 
       {/* ── Mobile compact sticky bar (shows when scrolled past form) ── */}
@@ -713,30 +715,14 @@ export default function Home() {
                     <img src="/logo-icon.png" alt="" className="object-contain w-10 h-10" />
                   </div>
 
-                  {guestStats.noWebsite > 0 ? (
-                    <>
-                      <div className="inline-flex items-center gap-1.5 bg-orange-500/15 border border-orange-500/25 text-orange-400 text-xs font-bold px-3 py-1.5 rounded-full mb-4">
-                        🎯 {guestStats.noWebsite} businesses with no website found
-                      </div>
-                      <h2 className="text-xl font-black text-white mb-2">
-                        Your prospects are ready
-                      </h2>
-                      <p className="text-gray-400 text-sm mb-6 leading-relaxed">
-                        You found <strong className="text-white">{guestStats.total} businesses</strong> in {guestStats.location} —{' '}
-                        <strong className="text-orange-400">{guestStats.noWebsite} have no website</strong> and could be your next paying clients.
-                        Sign up free to access their details, phone numbers, and AI outreach messages.
-                      </p>
-                    </>
-                  ) : (
-                    <>
-                      <h2 className="text-xl font-black text-white mb-2">
-                        {guestStats.total} businesses found
-                      </h2>
-                      <p className="text-gray-400 text-sm mb-6 leading-relaxed">
-                        Sign up free to access contact details, save prospects, and generate AI outreach messages.
-                      </p>
-                    </>
-                  )}
+                  <h2 className="text-xl font-black text-white mb-2">
+                    Your prospects are ready
+                  </h2>
+                  <p className="text-gray-400 text-sm mb-6 leading-relaxed">
+                    You found <strong className="text-white">{guestStats.total} businesses</strong>
+                    {guestStats.location ? <> in {guestStats.location}</> : null} that could be your next customers.
+                    Sign up free to access their details, phone numbers, and AI outreach messages.
+                  </p>
 
                   <div className="space-y-3">
                     <button
