@@ -4,8 +4,8 @@ import { useEffect, useState } from 'react';
 import HeroNetwork from '@/components/home/HeroNetwork';
 import './scenes.css';
 
-// Launch moment for RUNVAX 3.0. Change the date with NEXT_PUBLIC_RUNVAX3_LAUNCH_AT (ISO 8601, e.g. 2027-01-01T00:00:00Z).
-const LAUNCH_AT = new Date(process.env.NEXT_PUBLIC_RUNVAX3_LAUNCH_AT || '2027-01-01T00:00:00Z').getTime();
+// Launch moment for RUNVAX 3.0. Change the date with NEXT_PUBLIC_RUNVAX3_LAUNCH_AT (ISO 8601, e.g. 2027-01-04T05:00:00+01:00).
+const LAUNCH_AT = new Date(process.env.NEXT_PUBLIC_RUNVAX3_LAUNCH_AT || '2027-01-04T05:00:00+01:00').getTime();
 const SEEN = 'rvx_launch3_seen';
 
 function parts(ms: number) {
