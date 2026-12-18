@@ -40,12 +40,10 @@ export const metadata: Metadata = {
     // Primary intent — finding clients
     'find web design clients', 'how to find web design clients', 'get web design leads',
     'find freelance web design clients', 'web design lead generation', 'web design client finder',
-    'web design client acquisition', 'find clients as a web designer',
-    // Businesses without websites
-    'find businesses without a website', 'businesses that need a website',
-    'local businesses no website', 'businesses without online presence',
-    'small businesses without websites', 'identify businesses lacking online presence',
-    // Lead generation
+    'web design client acquisition', 'find clients as a web designer',    // Local business discovery
+    'find local businesses to contact', 'local business lead finder',
+    'find customers in any city', 'local business leads by city',
+// Lead generation
     'lead generation for web designers', 'lead generation for digital agencies',
     'agency lead generation tool', 'local business lead generation',
     'b2b lead generation platform', 'freelancer client finder',
@@ -64,7 +62,7 @@ export const metadata: Metadata = {
     // Locations — International
     'business leads UK', 'business leads USA', 'business leads Canada',
     // Long-tail & questions
-    'how to find local businesses without a website', 'best lead generation tool for web designers',
+    'how to find customers in any city', 'best lead generation tool for web designers',
     'how to get web design clients fast', 'find clients for web development agency',
     'tools for finding web design prospects', 'where to find small business leads',
     // AI client acquisition — category & builder/developer audiences
@@ -132,8 +130,8 @@ const jsonLd = {
     },
     {
       '@type': 'HowTo',
-      name: 'How to Find Local Businesses That Need a Website',
-      description: 'Use Runvax to find businesses with no website in any city and generate AI cold outreach in seconds.',
+      name: 'How to Find Local Businesses to Approach',
+      description: 'Use Runvax to find local businesses in any city and generate AI cold outreach in seconds.',
       totalTime: 'PT2M',
       step: [
         {
@@ -146,8 +144,8 @@ const jsonLd = {
         {
           '@type': 'HowToStep',
           position: 2,
-          name: 'Identify businesses with no website',
-          text: 'Runvax flags every business that has no website. These are your highest-priority leads — businesses missing online presence most likely to need your services.',
+          name: 'Review the opportunity',
+          text: 'Runvax scores each business as an opportunity and shows its contact details, so you can see who is worth approaching first.',
           url: `${SITE_URL}/`,
         },
         {
@@ -168,7 +166,7 @@ const jsonLd = {
       url: SITE_URL,
       featureList: [
         'Search any business type in any city worldwide',
-        'Find local businesses with no website',
+        'Find local businesses that could be your next customers',
         'AI-generated cold emails personalized to each prospect',
         'AI-generated WhatsApp outreach messages',
         'AI-generated business proposals',
@@ -189,15 +187,15 @@ const jsonLd = {
           name: 'What is Runvax?',
           acceptedAnswer: {
             '@type': 'Answer',
-            text: 'Runvax is an AI-powered lead generation tool for web designers, freelancers, and digital agencies. It searches any business type in any city worldwide and surfaces businesses with no website, so you can find your next paying client in seconds.',
+            text: 'Runvax is an AI client-acquisition tool for freelancers, agencies and businesses. It searches any business type in any city worldwide and surfaces local businesses that could be your next customers, so you can find them in seconds.',
           },
         },
         {
           '@type': 'Question',
-          name: 'How do I find businesses that need a website?',
+          name: 'How do I find local businesses to approach?',
           acceptedAnswer: {
             '@type': 'Answer',
-            text: 'Runvax searches Google\'s real-time global business index for any industry and location, then automatically flags every listing that has no website. You can filter by industry — restaurants, salons, law firms, clinics, gyms, hotels, and 16 more categories — and by city or country.',
+            text: 'Runvax searches Google\'s real-time global business index for any industry and location, then returns every matching listing with its phone number, address and rating. You can filter by industry — restaurants, salons, law firms, clinics, gyms, hotels, and 16 more categories — and by city or country.',
           },
         },
         {
@@ -205,7 +203,7 @@ const jsonLd = {
           name: 'How do freelancers and agencies find web design clients?',
           acceptedAnswer: {
             '@type': 'Answer',
-            text: 'The fastest way is to search for local businesses in your target industry that have no website. Runvax does this automatically — search any city, select an industry, and get a list of businesses with phone numbers, addresses, ratings, and a no-website flag so you know exactly who to pitch.',
+            text: 'The fastest way is to search for local businesses in your target industry. Runvax does this automatically — search any city, select an industry, and get a list of businesses with phone numbers, addresses and ratings so you know exactly who to approach.',
           },
         },
         {
@@ -237,7 +235,7 @@ const jsonLd = {
           name: 'How do I find web design clients in Nigeria or Ghana?',
           acceptedAnswer: {
             '@type': 'Answer',
-            text: 'Select Nigeria or Ghana from the country selector, enter any city (Lagos, Abuja, Port Harcourt, Accra, Kumasi, etc.), choose an industry, and Runvax returns local businesses in that city with their contact details and website status. Businesses with no website are your highest-priority leads.',
+            text: 'Select Nigeria or Ghana from the country selector, enter any city (Lagos, Abuja, Port Harcourt, Accra, Kumasi, etc.), choose an industry, and Runvax returns local businesses in that city with their contact details and ratings, ready to approach.',
           },
         },
         {
@@ -245,7 +243,7 @@ const jsonLd = {
           name: 'What is the best lead generation tool for web designers?',
           acceptedAnswer: {
             '@type': 'Answer',
-            text: 'Runvax is purpose-built for web designers, freelancers, and agencies who want to find local businesses without a website. Unlike generic B2B databases, it searches in real time for any city worldwide, flags no-website businesses automatically, and generates personalized cold outreach in one click.',
+            text: 'Runvax is purpose-built for freelancers, agencies and businesses who want to find local customers to approach. Unlike generic B2B databases, it searches in real time for any city worldwide, scores each business as an opportunity, and generates personalized cold outreach in one click.',
           },
         },
         {
@@ -282,10 +280,10 @@ const jsonLd = {
         },
         {
           '@type': 'Question',
-          name: 'What is the best way to find local businesses without a website?',
+          name: 'What is the best way to find local businesses to approach?',
           acceptedAnswer: {
             '@type': 'Answer',
-            text: 'The most efficient method is to use a tool like Runvax that queries Google\'s business index and automatically filters for listings with no website URL. This surfaces hundreds of potential clients per search that you can contact directly with a personalized pitch.',
+            text: 'The most efficient method is to use a tool like Runvax that queries Google\'s business index and returns real local businesses with their contact details. This surfaces hundreds of potential clients per search that you can contact directly with a personalized pitch.',
           },
         },
         {

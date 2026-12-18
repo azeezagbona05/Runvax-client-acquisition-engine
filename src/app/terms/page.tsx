@@ -18,7 +18,7 @@ export default function TermsPage() {
 
         <section>
           <h2 className="text-white font-bold text-lg mb-3">2. Description of Service</h2>
-          <p>Runvax is a SaaS platform that helps web developers and digital agencies in Nigeria discover local businesses without websites, generate AI-powered outreach, proposals, and website prompts, and manage their sales pipeline.</p>
+          <p>Runvax is a SaaS platform that helps freelancers, agencies and businesses discover local businesses to approach, generate AI-powered outreach, proposals, and website prompts, and manage their sales pipeline.</p>
         </section>
 
         <section>

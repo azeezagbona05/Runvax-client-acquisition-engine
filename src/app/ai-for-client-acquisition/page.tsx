@@ -19,7 +19,7 @@ const stages = [
   {
     n: '1',
     title: 'Find',
-    body: 'AI surfaces businesses that match a real, visible need — no website, a slow or broken site, no online booking, no way to answer enquiries after hours.',
+    body: 'AI surfaces businesses that match a real, visible need — a slow or broken site, no online booking, no way to answer enquiries after hours.',
   },
   {
     n: '2',
@@ -38,7 +38,7 @@ const categories = [
     type: 'Enterprise AI SDR / enrichment',
     examples: 'Clay, Apollo, SyncGTM, ZoomInfo',
     fit: 'B2B SaaS and mid-market sales teams',
-    gap: 'You bring the account list and the ICP. No local SMB coverage, no "which businesses have no website" filter, $49–349/month.',
+    gap: 'You bring the account list and the ICP. No local SMB coverage, no opportunity-signal detection, $49–349/month.',
   },
   {
     type: 'General AI writers',
@@ -192,8 +192,7 @@ export default function AiForClientAcquisitionPage() {
             <p className="text-gray-300 mb-4">
               You pick a city and an industry. Runvax searches Google&apos;s live business
               index and returns real businesses with phone numbers, ratings, and website
-              status. It flags the ones with a gap you can sell against — no website, a weak
-              site, no booking, no after-hours cover for enquiries.
+              status. It flags the ones with a gap you can sell against — a weak site, no booking, no after-hours cover for enquiries.
             </p>
             <p className="text-gray-300 mb-4">
               Each prospect gets an opportunity score built from deterministic signals in the

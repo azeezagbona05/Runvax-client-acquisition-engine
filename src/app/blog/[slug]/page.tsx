@@ -152,7 +152,7 @@ export default function BlogPostPage({ params }: { params: { slug: string } }) {
               Find your next client — free
             </h3>
             <p className="text-gray-500 dark:text-gray-400 text-sm mb-4">
-              Runvax searches any city, any industry, and flags businesses with no website. Generate cold emails in one click. No credit card needed.
+              Runvax searches any city, any industry, and finds local businesses to approach. Generate cold emails in one click. No credit card needed.
             </p>
             <Link
               href="/"

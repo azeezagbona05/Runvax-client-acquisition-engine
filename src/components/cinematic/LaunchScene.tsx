@@ -75,7 +75,7 @@ export default function LaunchScene() {
           ))}
         </div>
       )}
-      <button type="button" onClick={close} className="launch-cta">{live ? 'Enter RUNVAX 3.0' : 'Continue to RUNVAX'}</button>
+      <button type="button" onClick={close} className="launch-cta">{live ? 'Enter RUNVAX 3.0' : 'Continue to RUNVAX 2.0'}</button>
     </div>
   );
 }

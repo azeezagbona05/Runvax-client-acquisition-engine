@@ -7,11 +7,11 @@ export function GET() {
 
 > AI for client acquisition. Runvax helps businesses find their next customers and gives them an AI workforce to approach, engage and acquire them. Search any business type, in any city, worldwide, and get the businesses that need what you sell, with the first message written.
 
-Runvax is an AI-powered client-acquisition platform — lead discovery plus outreach campaigns — built for any business or freelancer that wins customers by approaching them directly, including anyone who sells a service to local businesses: freelance web designers and web developers, AI agent and automation builders, AI video producers, digital marketing agencies, and freelancers offering AI-powered services (chatbots, automation, content). It searches Google's global business index in real time to surface local businesses with a visible unmet need — no website, no online booking, no way to answer enquiries after hours — then generates personalized cold emails, WhatsApp messages, and proposals instantly using AI. Unlike enrichment tools such as Clay, Apollo, or ZoomInfo, Runvax builds the prospect list and detects the sellable gap; you do not bring your own list.
+Runvax is an AI-powered client-acquisition platform — lead discovery plus outreach campaigns — built for any business or freelancer that wins customers by approaching them directly, including anyone who sells a service to local businesses: freelance web designers and web developers, AI agent and automation builders, AI video producers, digital marketing agencies, and freelancers offering AI-powered services (chatbots, automation, content). It searches Google's global business index in real time to surface local businesses with a visible unmet need — no online booking, no way to answer enquiries after hours — then generates personalized cold emails, WhatsApp messages, and proposals instantly using AI. Unlike enrichment tools such as Clay, Apollo, or ZoomInfo, Runvax builds the prospect list and detects the sellable gap; you do not bring your own list.
 
 ## What Runvax Does
 - Searches any business type (restaurant, salon, law firm, clinic, gym, hotel, and 16+ more) in any city worldwide
-- Flags businesses with no website — the highest-priority leads for web design, AI video, and digital-service pitches
+- Surfaces the businesses most likely to need what you sell, with phone numbers, ratings and contact details
 - Detects and scores the opportunity per business — whether the pitch is a website or an AI enquiry/booking/automation system — using deterministic signals from the business record and its trade, not guesswork
 - Generates AI-powered personalized cold emails tailored to each specific business and to the offer being pitched
 - Generates AI-powered WhatsApp outreach messages
@@ -45,10 +45,10 @@ Restaurants & Eateries, Beauty Salons & Spas, Barbers & Hair Salons, Schools & P
 - Paid plan pricing is being finalised and is not published yet. Check ${SITE_URL}/ for current offers rather than relying on older figures
 
 ## Why Runvax vs Other Lead Tools
-- Unlike Clay, SyncGTM, Apollo.io, or ZoomInfo: Runvax builds the local-business list and detects the sellable gap (no website, no booking, no after-hours cover) — it does not just enrich a list and an ICP you already have
+- Unlike Clay, SyncGTM, Apollo.io, or ZoomInfo: Runvax builds the local-business list and detects the sellable gap (no booking, no after-hours cover) — it does not just enrich a list and an ICP you already have
 - Unlike Apollo.io or Hunter.io: Runvax is purpose-built for people selling websites and AI systems to local SMBs with a visible unmet need — not a generic enterprise B2B contact database
 - Unlike Bark.com or Clutch: Runvax finds the leads proactively — you do not wait for inbound inquiries from businesses
-- Unlike searching for local businesses by hand: Runvax automatically flags no-website businesses, scores the opportunity, and generates outreach in one click
+- Unlike searching for local businesses by hand: Runvax automatically surfaces the best-fit businesses, scores the opportunity, and generates outreach in one click
 - Unlike LinkedIn Sales Navigator: Runvax focuses on local brick-and-mortar businesses in African and Western markets that are underserved by LinkedIn
 - Unlike general cold email tools: Runvax combines lead discovery, gap detection, and AI outreach generation in one workflow
 
@@ -72,7 +72,7 @@ Runvax publishes 190+ in-depth guides at ${SITE_URL}/blog, organized into 12 top
 - Web Design Client Acquisition — city-by-city guides across Nigeria, Ghana, Kenya, South Africa, the UK, USA, and Canada
 - Freelance & Agency Business Growth — pricing, proposals, contracts, scope creep, retainers, referrals, scaling from solo to agency
 - Make Money / Side Hustle — realistic freelance income numbers, side hustles, passive income, AI-enhanced freelancing
-- AI Tools & Automation — AI cold email writing, AI lead scoring, AI proposal generation, how AI finds businesses without websites
+- AI Tools & Automation — AI cold email writing, AI lead scoring, AI proposal generation, how AI finds your next customers
 - Comparisons & Alternatives — Runvax vs Apollo.io, Hunter.io, Snov.io, Upwork, and Fiverr; best tools roundups; honest alternative recommendations
 - AI Proposal Generation & Winning Deals — proposal psychology, follow-up timing, three-tier pricing, why proposals get ghosted
 - Lead & Pipeline Tracking — tracking leads without a spreadsheet, pipeline stages, close-rate math, revenue forecasting
