@@ -658,8 +658,8 @@ export default function Home() {
     <div className="min-h-dvh bg-gray-950 text-white">
 
       <SearchForm onSearch={handleSearch} loading={loading} landing={!hasSearched} businesses={businesses} />
-      {!hasSearched && <IntroScene />}
-      {!hasSearched && <LaunchScene />}
+      <IntroScene />
+      <LaunchScene />
       <SearchScene active={loading} count={businesses.length} names={businesses.map((b) => b.name)} hideNames={!session?.user} industry={lastSearchData?.industry ?? ''} location={lastSearchData?.location ?? ''} />
 
       {/* ── Mobile compact sticky bar (shows when scrolled past form) ── */}
