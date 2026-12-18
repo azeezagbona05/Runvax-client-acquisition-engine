@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import { ArrowRight, Bot, Briefcase, Code2, FileText, MessageCircle, Send, Target, UserPlus, Users } from 'lucide-react';
+import { ArrowRight, Bot, Briefcase, Code2, FileText, MessageCircle, Search, Send, Target, UserPlus, Users } from 'lucide-react';
 import { useAcq } from '@/components/acq/AcqProvider';
 import CountUp from '@/components/acq/CountUp';
 import { ACTIVITY_ICON } from '@/components/acq/RecentActivity';
@@ -27,10 +27,9 @@ function Delta({ pct }: { pct: number | null | undefined }) {
 }
 
 const MODULES = [
-  { href: DEFAULT_HOME, title: 'Prospecting & Campaigns', body: 'Find business leads, create AI campaigns, automate follow-ups and generate opportunities.', icon: Target, bg: '#faf5ff' },
-  { href: STUDIO_HOME, title: 'AI Agent Studio', body: 'Build, customise and deploy AI receptionists, visibility agents and more for your business.', icon: Bot, bg: '#f5f3ff' },
-  ...(CAREER_AGENT_ENABLED ? [{ href: CAREER_HOME, title: 'Career Agent', body: 'Personal to you, not shared with any organization. Looking for a job? Upload your CV and the agent finds jobs and employers that fit, and writes your applications.', icon: Briefcase, bg: '#fdf4ff' },
-] : []),
+  { href: DEFAULT_HOME, title: 'Acquire customers', body: 'Find prospects and decision-makers, build lead lists and run automated campaigns.', icon: Target, bg: '#faf5ff' },
+  { href: '/client-acquisition/inbox', title: 'Convert customers', body: 'Answer enquiries, qualify leads, book appointments, follow up and close opportunities.', icon: MessageCircle, bg: '#f5f3ff' },
+  { href: '/client-acquisition/agents', title: 'Increase visibility', body: 'Get found on Google and AI search with the Visibility Agent: site review, articles and publishing.', icon: Search, bg: '#fdf4ff' },
 ];
 const ACTIONS = [
   { href: DEFAULT_HOME, title: 'Find Leads', body: 'Generate business prospects', icon: Target },
