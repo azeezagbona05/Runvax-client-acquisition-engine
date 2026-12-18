@@ -19,6 +19,7 @@ import TrialBanner from './TrialBanner';
 import { SiteBanner } from '../SiteNotice';
 import { useUpgrade } from '@/context/UpgradeContext';
 import { useAcq } from './AcqProvider';
+import { CAREER_AGENT_ENABLED } from '@/lib/careerFlag';
 import OrgSwitcher from '@/components/org/OrgSwitcher';
 import { ORG_CHANGED_EVENT, useOrg } from '@/context/OrgContext';
 
@@ -28,20 +29,23 @@ type NavGroup = { heading?: string; items: ReadonlyArray<NavItem> };
 /** Prospecting: finding leads and winning clients, including the AI team that runs campaigns (not the agents built in the Studio). */
 const PROSPECTING_NAV: NavGroup[] = [
   { heading: 'Overview', items: [{ href: '/client-acquisition', label: 'Home', icon: Home, exact: true }] },
-  { heading: 'Acquire customers', items: [
+  { heading: '1 · Acquire customers', items: [
     { href: DEFAULT_HOME, label: 'Find Prospects', icon: MapPin },
-    { href: '/client-acquisition/crm', label: 'CRM', icon: Contact },
     { href: '/client-acquisition/leads', label: 'Lead Lists', icon: Users },
     { href: '/client-acquisition/campaigns', label: 'Campaigns', icon: Send },
     { href: '/client-acquisition/automation', label: 'Automation Builder', icon: Wand2 },
     { href: '/client-acquisition/campaign-agents', label: 'Campaign AI Agents', icon: Network },
     { href: '/client-acquisition/activity', label: 'Email Activity', icon: Mail },
-    { href: '/client-acquisition/results', label: 'Results & Revenue', icon: BarChart3 },
     { href: '/client-acquisition/templates', label: 'Templates', icon: FileText },
   ] },
-  { heading: 'Convert customers', items: [
+  { heading: '2 · Convert customers', items: [
     { href: '/client-acquisition/inbox', label: 'Inbox & Opportunities', icon: MessageCircle, badge: true },
+    { href: '/client-acquisition/crm', label: 'CRM', icon: Contact },
     { href: '/client-acquisition/appointments', label: 'Appointments', icon: CalendarCheck },
+    { href: '/client-acquisition/results', label: 'Results & Revenue', icon: BarChart3 },
+  ] },
+  { heading: '3 · Increase visibility', items: [
+    { href: '/client-acquisition/agents', label: 'Visibility Agent', icon: Search },
   ] },
   { heading: 'Organization', items: [
     { href: '/client-acquisition/integrations', label: 'Integrations', icon: Zap },
@@ -67,9 +71,9 @@ const STUDIO_NAV: NavGroup[] = [
     { href: '/client-acquisition/integrations', label: 'Integrations', icon: Zap },
     { href: SETTINGS_HOME, label: 'Settings', icon: Settings },
   ] },
-  { heading: 'Personal (just you)', items: [
+  ...(CAREER_AGENT_ENABLED ? [{ heading: 'Personal (just you)', items: [
     { href: '/client-acquisition/career', label: 'Career Agent', icon: Briefcase },
-  ] },
+  ] }] : []),
 ];
 
 const MENUS: Record<Workspace, NavGroup[]> = { prospecting: PROSPECTING_NAV, studio: STUDIO_NAV };
