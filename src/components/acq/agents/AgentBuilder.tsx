@@ -10,6 +10,7 @@ import { SKILLS } from '@/lib/agents/skills';
 import AgentForm, { formSections } from './AgentForm';
 import AgentPreview from './AgentPreview';
 import { MultiChips, SingleSelect } from './Chips';
+import { samplePrompts } from '@/lib/agents/samples';
 import { AGENT_TASKS, BUSINESS_TYPES, TASKS_FOR, describeJob, templateForTasks } from '@/lib/agents/options';
 
 const STEPS: Record<AgentKind | 'any', string[]> = {
@@ -205,7 +206,18 @@ export default function AgentBuilder({ start }: { start?: TemplateId } = {}) {
         <SingleSelect id="ab-biz" label={tpl ? '2. Your business' : 'Or tell RUNVAX about your business, and it picks the right agent'} options={BUSINESS_TYPES} value={biz} onChange={(v) => setBiz(v)} placeholder="Search, or type yours e.g. wedding photographer" />
         {!isVis && <MultiChips id="ab-tasks" label={tpl ? '3. What should it do? (tick all that apply)' : 'What should it do? (tick all that apply)'} options={taskOptions.map((x) => x.label)} value={AGENT_TASKS.filter((x) => tasks.includes(x.id)).map((x) => x.label)} onChange={setTaskLabels} custom={false} />}
         <div><label className="acq-label" htmlFor="ab-prompt">Anything else it should know? (optional)</label>
-          <textarea id="ab-prompt" className="acq-textarea" rows={2} maxLength={1200} value={extra} onChange={(e) => { setExtra(e.target.value); setBlocked(null); }} placeholder={t ? t.example : 'e.g. We are open Monday to Saturday and most patients ask about whitening and braces.'} />
+          <textarea id="ab-prompt" className="acq-textarea" rows={4} maxLength={1200} value={extra} onChange={(e) => { setExtra(e.target.value); setBlocked(null); }} placeholder={t ? t.example : 'e.g. We are open Monday to Saturday and most patients ask about whitening and braces.'} />
+          <div role="group" aria-label="Sample descriptions" style={{ display: 'grid', gap: 6, marginTop: 8 }}>
+            <span className="acq-faint" style={{ fontSize: 12.5, fontWeight: 600 }}>Not sure what to write? Click an example, then change it to fit your business:</span>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+              {samplePrompts(tpl, t?.example).map((s) => (
+                <button key={s} type="button" className="acq-btn" aria-pressed={extra === s} title={s} onClick={() => { setExtra(s); setBlocked(null); document.getElementById('ab-prompt')?.focus(); }}
+                  style={{ height: 'auto', padding: '6px 10px', textAlign: 'left', fontSize: 12.5, fontWeight: 500, lineHeight: 1.35, whiteSpace: 'normal', maxWidth: '100%', borderColor: extra === s ? '#6366f1' : undefined, background: extra === s ? '#eef2ff' : undefined }}>
+                  <Sparkles size={12} style={{ display: 'inline', marginRight: 5, verticalAlign: -1 }} />{s.length > 90 ? `${s.slice(0, 88).trimEnd()}…` : s}
+                </button>
+              ))}
+            </div>
+          </div>
           {prompt && <p className="acq-faint" style={{ fontSize: 12.5, marginTop: 6 }}><b>RUNVAX will build:</b> {prompt}</p>}
           <p className="acq-faint" style={{ fontSize: 12.5, marginTop: 6 }}>RUNVAX writes its name, role and instructions, objectives, behaviour, the knowledge it needs, its skills and its escalation rules. You review all of it.</p></div>
         <div><label className="acq-label" htmlFor="ab-url">{isVis ? 'Your website address (needed: the agent reviews this site)' : 'Your website (optional, RUNVAX reads its front page to understand you better)'}</label><input id="ab-url" className="acq-input" placeholder="yourcompany.com" value={url} onChange={(e) => setUrl(e.target.value)} /></div>
