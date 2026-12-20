@@ -19,9 +19,16 @@ import ContactEmail from './ContactEmail';
 import { isDecisionTitle } from '@/lib/decisionMaker';
 import { fromFinderPerson } from '@/lib/acqContact';
 import { useAcq } from './AcqProvider';
+import { createPortal } from 'react-dom';
+import { LayoutGrid, List, MessageCircle, Wrench } from 'lucide-react';
+import BusinessCard from '@/components/BusinessCard';
+import QuickFireModal from '@/components/QuickFireModal';
+import type { Business } from '@/types';
+import { useProspectTools } from './ProspectTools';
 import SignupPrompt from './SignupPrompt';
 
 const PENDING_KEY = 'rv_pending_find';
+const VIEW_KEY = 'acq-find-view';
 
 type Email = { state: 'loading' } | { state: 'done'; email: string | null; status?: EmailStatus; statusNote?: string };
 type Person = { name: string; title: string; email?: string; emailStatus?: string; source: string; sourcePage?: string; match?: 'confirmed' | 'likely'; evidence?: { url: string; snippet: string }; emailBasis?: 'published' | 'inferred' | 'guess'; emailSource?: string; linkedin?: string; status?: EmailStatus; statusNote?: string };
@@ -166,6 +173,16 @@ export default function ProspectFinder({ onAdded }: { onAdded: (msg: string) => 
       if (inds.length) setIndustries(inds.filter((x) => typeof x === 'string'));
     } catch { /* ignore */ }
   }, [guest]);
+
+  // List or cards, remembered in this browser.
+  const [view, setView] = useState<'list' | 'cards'>('list');
+  useEffect(() => { try { if (localStorage.getItem(VIEW_KEY) === 'cards') setView('cards'); } catch { /* storage blocked: keep the list */ } }, []);
+  const chooseView = (v: 'list' | 'cards') => { setView(v); try { localStorage.setItem(VIEW_KEY, v); } catch { /* ignore */ } };
+  const [quickFire, setQuickFire] = useState<Business[] | null>(null);
+  const tools = useProspectTools({
+    needAccount: (why) => needAccount(why),
+    onDetails: (full) => setResults((x) => x?.map((b) => (b.id === full.id ? { ...b, ...full, foundBy: b.foundBy } as FinderBusiness : b)) ?? x),
+  });
 
   /** Runs one Google Maps search and returns the businesses not already in the table. */
   const fetchFresh = async (body: Record<string, unknown>, room: number, foundBy: string): Promise<{ fresh: FinderBusiness[]; all: FinderBusiness[]; status: number; j: { error?: string; cached?: boolean; code?: string; guestHidden?: number } }> => {
@@ -479,6 +496,73 @@ export default function ProspectFinder({ onAdded }: { onAdded: (msg: string) => 
     } catch { setError('Could not add them.'); } finally { setAdding(false); }
   };
 
+  /** The finder's business in the shape the 1.0 card and tools use. */
+  const toBusiness = (b: FinderBusiness): Business => ({ ...b, category: b.category ?? 'Business', hasWebsite: !!b.website?.trim(), email: generalEmailOf(b) ?? undefined });
+
+  /** Everything known about reaching one business, with the buttons to find and verify it. Used by both views. */
+  const contactBlock = (b: FinderBusiness) => {
+    const e = emails[b.id];
+    const st = stateOf(b);
+    const action = CONTACT_ACTION[st];
+    const pp = people[b.id];
+    const busyRow = pp?.state === 'loading' || e?.state === 'loading' || verifying.has(b.id) || !!steps[b.id];
+    const tone: Record<ContactState, string> = { verified: 'acq-pill-green', unverified: 'acq-pill-amber', person_no_email: 'acq-pill-blue', business_only: 'acq-pill-gray', none: 'acq-pill-gray', untouched: 'acq-pill-gray' };
+    const list = pp?.state === 'done' ? pp.people : [];
+    const biz = emailOf(b);
+    return (
+      <div style={{ display: 'grid', gap: 6, justifyItems: 'start' }}>
+        {st !== 'untouched' && <span className={`acq-pill ${tone[st]}`}>{CONTACT_LABEL[st]}</span>}
+        {list.map((p) => {
+          const v = p.email ? verdicts[p.email.toLowerCase()] : undefined;
+          return (
+            <span key={`${p.name}-${p.title}`} style={{ fontSize: 12 }}>
+              <b>{p.name}</b>{p.title ? <span className="acq-sub"> · {p.title}</span> : null}
+              {p.sourcePage ? <a href={p.sourcePage} target="_blank" rel="noopener noreferrer" className="acq-faint" style={{ marginLeft: 6, textDecoration: 'underline' }} title="The page where we found this person">source</a> : null}
+              {p.linkedin ? <a href={p.linkedin} target="_blank" rel="noopener noreferrer" className="acq-faint" style={{ marginLeft: 6, textDecoration: 'underline' }}>LinkedIn</a> : null}
+              {p.match ? <span className={`acq-pill ${p.match === 'confirmed' ? 'acq-pill-green' : 'acq-pill-amber'}`} style={{ marginLeft: 6 }} title={p.evidence?.snippet ? `Why: ${p.evidence.snippet}` : p.match === 'confirmed' ? 'Their own profile names this business next to this title.' : 'This business is named near them, but not on their own headline.'}>{p.match === 'confirmed' ? 'Confirmed' : 'Likely'}</span> : null}
+              <br />
+              <ContactEmail
+                rec={fromFinderPerson(p, { company: b.name, domain: b.website ? b.website.replace(/^https?:\/\/(www\.)?/, '').replace(/\/.*$/, '') : undefined }, v)}
+                verifying={verifying.has(b.id)}
+                compact
+                detail={statusDetail(p, v)}
+                onVerify={() => { setVerifying((x) => new Set(x).add(b.id)); void verifyEmailsOf([p.email!]).finally(() => setVerifying((x) => { const n = new Set(x); n.delete(b.id); return n; })); }}
+              />
+            </span>
+          );
+        })}
+        {(() => {
+          const ch = channelsOf(b);
+          const general = biz ?? ch.find((c) => c.type === 'general_email')?.value;
+          const form = ch.find((c) => c.type === 'contact_form');
+          return (
+            <>
+              {general && (() => {
+                const own = general === biz && e?.state === 'done' ? e : null;
+                const st = effectiveStatus(own?.status, verdicts[general.toLowerCase()]);
+                const badge = st ? EMAIL_STATUS_BADGE[st] : null;
+                return <span style={{ fontSize: 12 }}><span className="acq-sub">General business email: </span><b>{general}</b>{badge && <span className={`acq-pill ${badge.tone}`} style={{ marginLeft: 6 }} title={own?.statusNote ? `${badge.hint} ${own.statusNote}` : badge.hint}>{badge.label}</span>}</span>;
+              })()}
+              {form?.value && <span style={{ fontSize: 12 }}><span className="acq-sub">Contact form: </span><a href={form.value} target="_blank" rel="noopener noreferrer" style={{ color: '#7e22ce', textDecoration: 'underline' }}>open</a></span>}
+            </>
+          );
+        })()}
+        {pp?.state === 'done' && st === 'none' && <span className="acq-faint" style={{ fontSize: 11.5 }}>No usable public contact found</span>}
+        {pp?.state === 'done' && pp.note && <span className="acq-faint" style={{ fontSize: 11.5 }}>{pp.note}</span>}
+        {busyRow
+          ? <span className="acq-sub" style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 12 }}><Loader2 size={13} className="animate-spin" /> {steps[b.id] ?? (verifying.has(b.id) ? 'Checking mailboxes…' : pp?.state === 'loading' ? 'Looking up the team…' : 'Reading the website…')}</span>
+          : action === 'find_dm'
+            ? <select className="acq-select" aria-label={`Find people at ${b.name}`} style={{ height: 30, width: 'auto', minWidth: 124, fontWeight: 600, fontSize: 12.5, color: '#7e22ce', backgroundColor: '#faf5ff', borderColor: '#e9d5ff' }} value="" onChange={(ev) => { const v = ev.target.value; ev.target.value = ''; if (v === 'biz') void findEmail(b); else if (Number(v)) askPeople(b, Number(v)); }}>
+                <option value="">Find contact ▾</option><option value="5">Find contact (up to 5 people)</option><option value="3">Up to 3 people</option><option value="10">Up to 10 people</option><option value="biz">Business email only</option>
+              </select>
+            : action && <button className={`acq-btn acq-btn-sm ${action === 'retry' ? '' : 'acq-btn-primary'}`} onClick={() => act(b, action)}>{ACTION_LABEL[action]}</button>}
+        {!busyRow && st === 'none' && e?.state !== 'done' && (
+          <button type="button" className="acq-btn acq-btn-sm" style={{ border: 0, background: 'transparent', color: '#64748b', padding: 0, height: 'auto' }} onClick={() => void findEmail(b)}>Business email only</button>
+        )}
+      </div>
+    );
+  };
+
   return (
     <Card title="Find prospects">
       {/* A new search, then any "keep finding" run, with a live count. Loading more keeps the table in view. */}
@@ -547,6 +631,11 @@ export default function ProspectFinder({ onAdded }: { onAdded: (msg: string) => 
                 <button className="acq-btn acq-btn-primary acq-btn-sm" disabled={!picked.size || findingDm} onClick={() => void findPeopleForSelected()}>{findingDm ? <Loader2 size={14} className="animate-spin" /> : null} Find contacts for {picked.size || 'selected'}</button>
                 <button className="acq-btn acq-btn-sm" disabled={!picked.size || verifyingAll} onClick={() => void verifySelected()}>{verifyingAll ? <Loader2 size={14} className="animate-spin" /> : null} Verify emails for {picked.size || 'selected'}</button>
                 <button className="acq-btn acq-btn-sm" onClick={exportCsv} title="Download the rows on screen as a CSV">Export CSV</button>
+                <button className="acq-btn acq-btn-sm" onClick={() => { if (!needAccount('Messaging businesses needs an account.')) setQuickFire(picked.size ? shown.filter((b) => picked.has(b.id)).map(toBusiness) : shown.map(toBusiness)); }} title="WhatsApp businesses with no website, one after another"><Zap size={14} /> Quick-fire WhatsApp</button>
+                <span role="group" aria-label="View" style={{ display: 'inline-flex', gap: 4 }}>
+                  <button type="button" className={`acq-btn acq-btn-sm${view === 'list' ? ' acq-btn-primary' : ''}`} aria-pressed={view === 'list'} onClick={() => chooseView('list')}><List size={14} /> List</button>
+                  <button type="button" className={`acq-btn acq-btn-sm${view === 'cards' ? ' acq-btn-primary' : ''}`} aria-pressed={view === 'cards'} onClick={() => chooseView('cards')}><LayoutGrid size={14} /> Cards</button>
+                </span>
                 <select className="acq-select" aria-label="Add to campaign" style={{ width: 'auto', minWidth: 200, height: 36, marginLeft: 'auto' }} value={target} onChange={(e) => setTarget(e.target.value)}>
                   <option value="">Choose a campaign…</option>{campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </select>
@@ -575,6 +664,27 @@ export default function ProspectFinder({ onAdded }: { onAdded: (msg: string) => 
                 <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={includeUnverified} onChange={(e) => setIncludeUnverified(e.target.checked)} style={{ accentColor: '#9333ea' }} /> Also add unverified and business-only emails</label>
               </p>
               {pager}
+              {view === 'cards' ? (
+                <>
+                  {shown.length === 0 && <p className="acq-sub" style={{ textAlign: 'center', padding: 20 }}>No prospects match this search and these filters. <button type="button" className="acq-btn acq-btn-sm" onClick={clearFilters}>Clear them</button></p>}
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                    {pageRows.map((b) => {
+                      const business = toBusiness(b);
+                      return (
+                        <div key={b.id} className="acq-biz-card" style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>
+                          <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 12.5 }}><input type="checkbox" aria-label={`Select ${b.name}`} checked={picked.has(b.id)} onChange={() => toggle(b.id)} style={{ accentColor: '#9333ea' }} /> Select</label>
+                          <BusinessCard business={business} onClick={() => void tools.open(business)} />
+                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                            <button type="button" className="acq-btn acq-btn-sm" aria-label={`Write a message to ${b.name}`} onClick={() => void tools.open(business, 'outreach')}><MessageCircle size={13} style={{ color: '#16a34a' }} /> Message</button>
+                            <button type="button" className="acq-btn acq-btn-sm" aria-label={`More tools for ${b.name}`} onClick={() => void tools.open(business)}><Wrench size={13} /> Tools</button>
+                          </div>
+                          {contactBlock(b)}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
+              ) : (
               <div style={{ overflowX: 'auto' }}>
                 <table className="acq-table acq-cards acq-prospects" style={{ minWidth: 900 }}>
                   <thead>{table.getHeaderGroups().map((hg) => (
@@ -599,74 +709,16 @@ export default function ProspectFinder({ onAdded }: { onAdded: (msg: string) => 
                                 <span className="acq-sub" style={{ fontSize: 12 }}>{b.category}</span>
                               </span>
                             </span>
+                            <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
+                              <button type="button" className="acq-btn acq-btn-sm" aria-label={`Write a message to ${b.name}`} onClick={() => void tools.open(toBusiness(b), 'outreach')}><MessageCircle size={13} style={{ color: '#16a34a' }} /> Message</button>
+                              <button type="button" className="acq-btn acq-btn-sm" aria-label={`More tools for ${b.name}`} onClick={() => void tools.open(toBusiness(b))}><Wrench size={13} /> Tools</button>
+                            </span>
                           </td>,
                         address: <td key="address" data-cell="addr" className="acq-muted" style={{ maxWidth: 260 }}>{b.address ? <span className="acq-addr" title={b.address}>{b.address}</span> : <span className="acq-faint">—</span>}</td>,
                         phone: <td key="phone" data-cell="phone" style={{ whiteSpace: 'nowrap' }}>{b.phone || <span className="acq-faint">No phone</span>}</td>,
                         website: <td key="website" data-cell="web" style={{ maxWidth: 200 }}>{href ? <a href={href} target="_blank" rel="noopener noreferrer" className="acq-quiet-link" title={host} style={{ display: 'block', maxWidth: 190, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{host}</a> : <span className="acq-faint">No website</span>}</td>,
                         rating: <td key="rating" data-cell="rating" style={{ whiteSpace: 'nowrap' }}>{typeof b.rating === 'number' ? <span style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}><Star size={12} style={{ color: '#f59e0b' }} /><b style={{ fontWeight: 600 }}>{b.rating}</b>{b.reviewCount ? <span className="acq-faint" style={{ fontSize: 12 }}>({b.reviewCount})</span> : null}</span> : <span className="acq-faint">—</span>}</td>,
-                        contact: <td key="contact" data-cell="email" style={{ minWidth: 220 }}>
-                            {(() => {
-                              const st = stateOf(b);
-                              const action = CONTACT_ACTION[st];
-                              const pp = people[b.id];
-                              const busyRow = pp?.state === 'loading' || e?.state === 'loading' || verifying.has(b.id) || !!steps[b.id];
-                              const tone: Record<ContactState, string> = { verified: 'acq-pill-green', unverified: 'acq-pill-amber', person_no_email: 'acq-pill-blue', business_only: 'acq-pill-gray', none: 'acq-pill-gray', untouched: 'acq-pill-gray' };
-                              const list = pp?.state === 'done' ? pp.people : [];
-                              const biz = emailOf(b);
-                              return (
-                                <div style={{ display: 'grid', gap: 6, justifyItems: 'start' }}>
-                                  {st !== 'untouched' && <span className={`acq-pill ${tone[st]}`}>{CONTACT_LABEL[st]}</span>}
-                                  {list.map((p) => {
-                                    const v = p.email ? verdicts[p.email.toLowerCase()] : undefined;
-                                    return (
-                                      <span key={`${p.name}-${p.title}`} style={{ fontSize: 12 }}>
-                                        <b>{p.name}</b>{p.title ? <span className="acq-sub"> · {p.title}</span> : null}
-                                        {p.sourcePage ? <a href={p.sourcePage} target="_blank" rel="noopener noreferrer" className="acq-faint" style={{ marginLeft: 6, textDecoration: 'underline' }} title="The page where we found this person">source</a> : null}
-                                        {p.linkedin ? <a href={p.linkedin} target="_blank" rel="noopener noreferrer" className="acq-faint" style={{ marginLeft: 6, textDecoration: 'underline' }}>LinkedIn</a> : null}
-                                        {p.match ? <span className={`acq-pill ${p.match === 'confirmed' ? 'acq-pill-green' : 'acq-pill-amber'}`} style={{ marginLeft: 6 }} title={p.evidence?.snippet ? `Why: ${p.evidence.snippet}` : p.match === 'confirmed' ? 'Their own profile names this business next to this title.' : 'This business is named near them, but not on their own headline.'}>{p.match === 'confirmed' ? 'Confirmed' : 'Likely'}</span> : null}
-                                        <br />
-                                        <ContactEmail
-                                          rec={fromFinderPerson(p, { company: b.name, domain: b.website ? b.website.replace(/^https?:\/\/(www\.)?/, '').replace(/\/.*$/, '') : undefined }, v)}
-                                          verifying={verifying.has(b.id)}
-                                          compact
-                                          detail={statusDetail(p, v)}
-                                          onVerify={() => { setVerifying((x) => new Set(x).add(b.id)); void verifyEmailsOf([p.email!]).finally(() => setVerifying((x) => { const n = new Set(x); n.delete(b.id); return n; })); }}
-                                        />
-                                      </span>
-                                    );
-                                  })}
-                                  {(() => {
-                                    const ch = channelsOf(b);
-                                    const general = biz ?? ch.find((c) => c.type === 'general_email')?.value;
-                                    const form = ch.find((c) => c.type === 'contact_form');
-                                    return (
-                                      <>
-                                        {general && (() => {
-                                          const own = general === biz && e?.state === 'done' ? e : null;
-                                          const st = effectiveStatus(own?.status, verdicts[general.toLowerCase()]);
-                                          const badge = st ? EMAIL_STATUS_BADGE[st] : null;
-                                          return <span style={{ fontSize: 12 }}><span className="acq-sub">General business email: </span><b>{general}</b>{badge && <span className={`acq-pill ${badge.tone}`} style={{ marginLeft: 6 }} title={own?.statusNote ? `${badge.hint} ${own.statusNote}` : badge.hint}>{badge.label}</span>}</span>;
-                                        })()}
-                                        {form?.value && <span style={{ fontSize: 12 }}><span className="acq-sub">Contact form: </span><a href={form.value} target="_blank" rel="noopener noreferrer" style={{ color: '#7e22ce', textDecoration: 'underline' }}>open</a></span>}
-                                      </>
-                                    );
-                                  })()}
-                                  {pp?.state === 'done' && st === 'none' && <span className="acq-faint" style={{ fontSize: 11.5 }}>No usable public contact found</span>}
-                                  {pp?.state === 'done' && pp.note && <span className="acq-faint" style={{ fontSize: 11.5 }}>{pp.note}</span>}
-                                  {busyRow
-                                    ? <span className="acq-sub" style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 12 }}><Loader2 size={13} className="animate-spin" /> {steps[b.id] ?? (verifying.has(b.id) ? 'Checking mailboxes…' : pp?.state === 'loading' ? 'Looking up the team…' : 'Reading the website…')}</span>
-                                    : action === 'find_dm'
-                                      ? <select className="acq-select" aria-label={`Find people at ${b.name}`} style={{ height: 30, width: 'auto', minWidth: 124, fontWeight: 600, fontSize: 12.5, color: '#7e22ce', backgroundColor: '#faf5ff', borderColor: '#e9d5ff' }} value="" onChange={(ev) => { const v = ev.target.value; ev.target.value = ''; if (v === 'biz') void findEmail(b); else if (Number(v)) askPeople(b, Number(v)); }}>
-                                          <option value="">Find contact ▾</option><option value="5">Find contact (up to 5 people)</option><option value="3">Up to 3 people</option><option value="10">Up to 10 people</option><option value="biz">Business email only</option>
-                                        </select>
-                                      : action && <button className={`acq-btn acq-btn-sm ${action === 'retry' ? '' : 'acq-btn-primary'}`} onClick={() => act(b, action)}>{ACTION_LABEL[action]}</button>}
-                                  {!busyRow && st === 'none' && e?.state !== 'done' && (
-                                    <button type="button" className="acq-btn acq-btn-sm" style={{ border: 0, background: 'transparent', color: '#64748b', padding: 0, height: 'auto' }} onClick={() => void findEmail(b)}>Business email only</button>
-                                  )}
-                                </div>
-                              );
-                            })()}
-                          </td>,
+                        contact: <td key="contact" data-cell="email" style={{ minWidth: 220 }}>{contactBlock(b)}</td>,
                         reviews: <td key="reviews" data-cell="reviews" style={{ whiteSpace: 'nowrap' }}>{b.reviewCount ? b.reviewCount.toLocaleString('en-US') : <span className="acq-faint">0</span>}</td>,
                       };
                       return <tr key={b.id}>{visibleIds.map((id) => cells[id])}</tr>;
@@ -674,11 +726,14 @@ export default function ProspectFinder({ onAdded }: { onAdded: (msg: string) => 
                   </tbody>
                 </table>
               </div>
+              )}
               {shown.length > 10 && pager}
             </>
           )}
         </div>
       )}
+      {tools.modals}
+      {quickFire && createPortal(<QuickFireModal businesses={quickFire} onClose={() => setQuickFire(null)} />, document.body)}
     </Card>
   );
 }
