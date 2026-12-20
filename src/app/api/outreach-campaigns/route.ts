@@ -17,10 +17,11 @@ async function handleGet(req: NextRequest) {
   const user = await requireCampaignUser(req);
   if (!user.ok) return user.response;
 
+  const scope = await user.scope();
   const [campaigns, leads, mailbox] = await Promise.all([
-    prisma.outreachCampaign.findMany({ where: (await user.scope()).where, orderBy: { createdAt: 'desc' }, take: 100 }),
+    prisma.outreachCampaign.findMany({ where: scope.where, orderBy: { createdAt: 'desc' }, take: 100 }),
     prisma.outreachLead.findMany({
-      where: { userId: user.userId },
+      where: scope.leadWhere,
       select: { campaignId: true, status: true, sentAt: true, lastSentAt: true, openedAt: true, clickedAt: true, repliedAt: true, outcome: true, unsubscribedAt: true, followUpsSent: true },
     }),
     loadMailbox(user.userId),

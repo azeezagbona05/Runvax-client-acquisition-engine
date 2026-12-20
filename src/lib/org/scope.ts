@@ -24,6 +24,8 @@ export interface OwnerScope {
    * contacts nobody owns plus their own (contacts assigned exclusively to someone else stay hidden). Owner, admin and manager see all.
    */
   leadWhere: Record<string, unknown>;
+  /** Whether rows that can only be attributed to the account (no organization column, no parent record) belong in this view: yes, except in a business organization. */
+  includesAccountRows: boolean;
 }
 
 const seesEveryContact = (role: string | null) => role === 'owner' || role === 'admin' || role === 'manager';
@@ -36,12 +38,12 @@ export const orgScopedReads = () => process.env.ORG_SCOPED_READS === '1';
 export function buildScope(userId: string, org: { orgId: string; orgKind: string; role?: string } | null, scoped = orgScopedReads()): OwnerScope {
   const orgId = org?.orgId ?? null;
   const create = { userId, orgId };
-  if (!scoped || !org) return { orgId, where: { userId }, create, role: null, leadWhere: { userId } };
+  if (!scoped || !org) return { orgId, where: { userId }, create, role: null, leadWhere: { userId }, includesAccountRows: true };
   const legacy = org.orgKind === 'personal' ? [{ orgId: null, userId }] : [];
   const where = { OR: [{ orgId: org.orgId }, ...legacy] };
   const role = org.role ?? null;
   const leadWhere = seesEveryContact(role) ? where : { AND: [where, { OR: [{ assignment: { is: null } }, { assignment: { is: { assigneeId: userId } } }] }] };
-  return { orgId, where, create, role, leadWhere };
+  return { orgId, where, create, role, leadWhere, includesAccountRows: org.orgKind === 'personal' };
 }
 
 export async function ownerScope(req: NextRequest | null, userId: string): Promise<OwnerScope> {

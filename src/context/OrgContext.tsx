@@ -14,6 +14,8 @@ interface OrgState {
   orgs: OrgSummary[];
   active: OrgSummary | null;
   switching: boolean;
+  /** Goes up on every switch. Keying a subtree on it discards what it loaded for the previous organization. */
+  version: number;
   error: string;
   switchTo: (orgId: string) => Promise<boolean>;
   create: (name: string) => Promise<{ ok: true } | { ok: false; error: string }>;
@@ -36,6 +38,7 @@ export function OrgProvider({ children }: { children: ReactNode }) {
   const [available, setAvailable] = useState(false);
   const [switching, setSwitching] = useState(false);
   const [error, setError] = useState('');
+  const [version, setVersion] = useState(0);
 
   const load = useCallback(async () => {
     try {
@@ -50,7 +53,8 @@ export function OrgProvider({ children }: { children: ReactNode }) {
   useEffect(() => { if (status === 'authenticated') void load(); else if (status === 'unauthenticated') { setReady(true); setAvailable(false); } }, [status, load]);
 
   const afterChange = useCallback(() => {
-    // Everything organization-scoped refetches: server components via refresh(), client panels via the event.
+    // Everything organization-scoped refetches: server components via refresh(), pages by remounting on `version`, the rest via the event.
+    setVersion((n) => n + 1);
     window.dispatchEvent(new Event(ORG_CHANGED_EVENT));
     router.refresh();
   }, [router]);
@@ -77,7 +81,7 @@ export function OrgProvider({ children }: { children: ReactNode }) {
     } catch { return { ok: false as const, error: 'Could not create the organization.' }; }
   }, [load, switchTo]);
 
-  const value = useMemo<OrgState>(() => ({ ready, available, orgs, active: orgs.find((o) => o.id === activeId) ?? null, switching, error, switchTo, create }), [ready, available, orgs, activeId, switching, error, switchTo, create]);
+  const value = useMemo<OrgState>(() => ({ ready, available, orgs, active: orgs.find((o) => o.id === activeId) ?? null, switching, version, error, switchTo, create }), [ready, available, orgs, activeId, switching, version, error, switchTo, create]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

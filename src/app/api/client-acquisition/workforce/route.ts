@@ -12,7 +12,7 @@ async function handleGet(req: NextRequest) {
   if (!user.ok) return user.response;
   const scope = await user.scope();
   const rows = await prisma.campaignLog.findMany({
-    where: { OR: [{ campaign: scope.where }, { campaignId: null, userId: user.userId }], createdAt: { gte: new Date(Date.now() - 30 * 86_400_000) } },
+    where: { OR: [{ campaign: scope.where }, ...(scope.includesAccountRows ? [{ campaignId: null, userId: user.userId }] : [])], createdAt: { gte: new Date(Date.now() - 30 * 86_400_000) } },
     orderBy: { createdAt: 'desc' }, take: 500,
     select: { id: true, agent: true, action: true, detail: true, createdAt: true, campaignId: true },
   });

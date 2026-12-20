@@ -2,7 +2,7 @@
 
 import CelebrationHost from './CelebrationHost';
 import { celebrate, markSwitched, takeSwitchCelebration } from '@/lib/celebrate';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { signOut, useSession } from 'next-auth/react';
@@ -22,7 +22,7 @@ import { useUpgrade } from '@/context/UpgradeContext';
 import { useAcq } from './AcqProvider';
 import { CAREER_AGENT_ENABLED } from '@/lib/careerFlag';
 import OrgSwitcher from '@/components/org/OrgSwitcher';
-import { ORG_CHANGED_EVENT } from '@/context/OrgContext';
+import { ORG_CHANGED_EVENT, useOrg } from '@/context/OrgContext';
 
 const SECTION_ICON: Record<string, typeof Home> = { studio: Wand2, find: MapPin, lists: Users, crm: Contact, inbox: MessageCircle, visibility: Search, integrations: Zap, settings: Settings };
 
@@ -196,6 +196,7 @@ export default function AcqShell({ children, crm = false }: { children: ReactNod
   const { pricingVisible } = useSiteStatus();
   const pathname = usePathname();
   const { data, gate, guest, reload } = useAcq();
+  const { version: orgVersion } = useOrg();
   const { triggerUpgrade } = useUpgrade();
   const [railPref, setRail] = useState(false);
   // The collapsed (icons only) sidebar is a desktop choice. On a phone the menu is a drawer and must always show labels.
@@ -351,7 +352,7 @@ export default function AcqShell({ children, crm = false }: { children: ReactNod
         <header className="acq-topbar">
           <Link href={LANDING_HOME} className="acq-only-mobile" aria-label="RUNVAX home" style={{ display: 'inline-flex' }}><Logo compact /></Link>
           <OrgSwitcher variant="header" />
-          <GlobalSearch />
+          <GlobalSearch key={orgVersion} />
           <div className="acq-spacer" style={{ flex: 1 }} />
           <span className={`acq-status acq-only-desktop${running ? '' : ' idle'}`}><span className="acq-dot" />{running ? 'Campaigns Running' : 'Nothing Running'}</span>
           <Link href="/client-acquisition/inbox" className="acq-icon-btn" aria-label={inbox > 0 ? `${inbox} replies waiting` : 'Inbox'} style={{ position: 'relative', width: 40, height: 40 }}>
@@ -364,7 +365,7 @@ export default function AcqShell({ children, crm = false }: { children: ReactNod
         <main className="acq-content">
           <SiteBanner light />
           <TrialBanner />
-          {gate && !(gate !== 'signin' && (isCrm || pathname === DEFAULT_HOME || pathname === SETTINGS_HOME)) ? <GateCard gate={gate} /> : <><SectionTabs all={all} />{children}</>}
+          {gate && !(gate !== 'signin' && (isCrm || pathname === DEFAULT_HOME || pathname === SETTINGS_HOME)) ? <GateCard gate={gate} /> : <><SectionTabs all={all} /><Fragment key={orgVersion}>{children}</Fragment></>}
         </main>
       </div>
       <CelebrationHost />
