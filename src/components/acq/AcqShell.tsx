@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { signOut, useSession } from 'next-auth/react';
 import {
+  Activity, BarChart3, Bot, Building2, Calendar, CheckSquare, CircleDot, FileText, Filter, LayoutDashboard, LayoutTemplate, Mail, MessagesSquare, PanelsTopLeft, PlusCircle, SlidersHorizontal, UserPlus,
   Bell, ChevronDown, ChevronsLeft, ChevronsRight, Contact, Crown, Home, LifeBuoy, LogOut, MapPin, Menu, MessageCircle, Search, Send, Settings, Users, Wand2, Zap,
 } from 'lucide-react';
 import { DEFAULT_HOME, LANDING_HOME, SETTINGS_HOME } from '@/lib/home';
@@ -24,6 +25,15 @@ import OrgSwitcher from '@/components/org/OrgSwitcher';
 import { ORG_CHANGED_EVENT } from '@/context/OrgContext';
 
 const SECTION_ICON: Record<string, typeof Home> = { studio: Wand2, find: MapPin, lists: Users, crm: Contact, inbox: MessageCircle, visibility: Search, integrations: Zap, settings: Settings };
+
+/** One icon per submenu page, by address. A page not listed here gets a plain dot. */
+const AC = '/client-acquisition';
+const PAGE_ICON: Record<string, typeof Home> = {
+  [`${AC}/automation`]: PlusCircle, [`${AC}/campaigns`]: Send, [`${AC}/campaign-studio`]: PanelsTopLeft, [`${AC}/templates`]: LayoutTemplate,
+  [`${AC}/activity`]: Activity, [`${AC}/results`]: BarChart3, [`${AC}/campaign-agents`]: Bot, [`${AC}/crm`]: Contact, [`${AC}/appointments`]: Calendar,
+  '/crm': LayoutDashboard, '/crm/leads': UserPlus, '/crm/contacts': Users, '/crm/companies': Building2, '/crm/conversations': MessagesSquare,
+  '/crm/appointments': Calendar, '/crm/tasks': CheckSquare, '/crm/pipeline': Filter, '/crm/email': Mail, '/crm/reports': FileText, '/crm/settings': SlidersHorizontal,
+};
 
 interface SearchResults {
   campaigns: Array<{ id: string; name: string; status: string }>;
@@ -288,17 +298,20 @@ export default function AcqShell({ children, crm = false }: { children: ReactNod
                   </Link>
                 );
                 if (!item.menu || rail) return link;
+                // Clicking the name opens or closes its pages. Nothing is navigated to until a page is chosen.
                 return (
                   <div key={item.id}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-                      <div style={{ flex: 1, minWidth: 0, display: 'grid' }}>{link}</div>
-                      <button type="button" className="acq-icon-btn" aria-expanded={open} aria-label={`${open ? 'Hide' : 'Show'} ${item.label} pages`} onClick={() => setMenuPref((m) => ({ ...m, [item.id]: !open }))}>
-                        <ChevronDown size={16} style={{ transform: open ? 'rotate(180deg)' : undefined }} />
-                      </button>
-                    </div>
+                    <button type="button" className={`acq-nav-item${on ? ' active' : ''}`} aria-expanded={open} onClick={() => setMenuPref((m) => ({ ...m, [item.id]: !open }))} style={{ width: '100%', border: 0, textAlign: 'left' }}>
+                      <Icon size={19} />
+                      <span>{item.label}</span>
+                      <ChevronDown size={16} style={{ marginLeft: 'auto', transform: open ? 'rotate(180deg)' : undefined }} />
+                    </button>
                     {open && (
                       <div className="acq-subnav">
-                        {item.tabs.map((t) => <Link key={t.href} href={t.href} className="acq-subnav-item" aria-current={at?.tab?.href === t.href && on ? 'page' : undefined}>{t.label}</Link>)}
+                        {item.tabs.map((t) => {
+                          const PageIcon = PAGE_ICON[t.href] ?? CircleDot;
+                          return <Link key={t.href} href={t.href} className="acq-subnav-item" aria-current={at?.tab?.href === t.href && on ? 'page' : undefined}><PageIcon size={16} aria-hidden="true" />{t.label}</Link>;
+                        })}
                       </div>
                     )}
                   </div>
