@@ -674,3 +674,6 @@
 /* Career Agent tabs: wrap on wide screens, scroll sideways on phones (eleven wrapped tabs make a tall block). */
 .career-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
 @media (max-width: 760px) { .career-tabs { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 6px; -webkit-overflow-scrolling: touch; scrollbar-width: thin; } .career-tabs .acq-btn { flex: 0 0 auto; } }
+
+/* The 1.0 business card inside the finder: keep its own link colour. */
+.acq-root .acq-biz-card a.text-purple-400 { color: #9333ea; }
