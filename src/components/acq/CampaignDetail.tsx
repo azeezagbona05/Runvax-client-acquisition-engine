@@ -10,6 +10,7 @@ import {
   AlertTriangle, ArrowLeft, Check, Eye, FileText, Link2, Loader2, Mail, MessageCircle, Pause, Pencil, Play, Plus, Send, ShieldCheck, Sparkles, Trash2, Undo2, Wand2, X,
 } from 'lucide-react';
 import CampaignWhatsApp from './CampaignWhatsApp';
+import CampaignLandingPages from '@/components/studio/CampaignLandingPages';
 import { useRouter } from 'next/navigation';
 import { useHandleAIResponse } from '@/context/UpgradeContext';
 import type { LeadStage } from '@/lib/outreachCampaign';
@@ -339,6 +340,8 @@ export default function CampaignDetail({ id, openEdit }: { id: string; openEdit?
         <button className="acq-btn" onClick={() => void saveAsTemplate()}><FileText size={15} /> Save as template</button>
         <button className="acq-btn" style={{ marginLeft: 'auto', color: '#64748b', border: 0, background: 'transparent' }} onClick={() => void del()}><Trash2 size={15} /> Delete</button>
       </div>
+
+      <CampaignLandingPages campaignId={id} campaignName={campaign.name} />
 
       <CampaignWhatsApp campaignId={id} running={running} onSent={refresh} />
 

@@ -9,9 +9,9 @@ const AC = '/client-acquisition';
 
 export function sections(crm: boolean, opts: { career?: boolean } = {}): Section[] {
   return [
-    { id: 'studio', group: 'Acquire customers', label: 'Campaign Studio', href: `${AC}/campaign-studio`, tabs: [
-      { label: 'Create', href: `${AC}/campaign-studio` }, { label: 'Campaigns', href: `${AC}/campaigns` }, { label: 'Templates', href: `${AC}/templates` },
-      { label: 'Automation', href: `${AC}/automation` }, { label: 'Email activity', href: `${AC}/activity` }, { label: 'Results & revenue', href: `${AC}/results` },
+    { id: 'studio', group: 'Acquire customers', label: 'Campaign Studio', href: `${AC}/campaigns`, menu: true, tabs: [
+      { label: 'Create campaign', href: `${AC}/automation` }, { label: 'Campaigns', href: `${AC}/campaigns` }, { label: 'Landing pages', href: `${AC}/campaign-studio` },
+      { label: 'Templates', href: `${AC}/templates` }, { label: 'Email activity', href: `${AC}/activity` }, { label: 'Results & revenue', href: `${AC}/results` },
       { label: 'Campaign AI agents', href: `${AC}/campaign-agents`, quiet: true },
     ] },
     { id: 'find', group: 'Acquire customers', label: 'Find Prospects', href: `${AC}/find`, tabs: [] },

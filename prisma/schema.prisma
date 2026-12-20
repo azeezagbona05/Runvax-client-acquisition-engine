@@ -2136,6 +2136,7 @@ model Organization {
   campaignSubmissions CampaignSubmission[]
   campaignTracking    CampaignTracking[]
   campaignEvents      CampaignEvent[]
+  campaignForms       CampaignForm[]
   crmConversations CrmConversation[]
   crmSchedSettings CrmSchedulingSettings?
   crmLocations CrmLocation[]
@@ -2683,6 +2684,8 @@ model CampaignStudio {
   adContent          Json?
   source             String       @default("rules") @db.VarChar(8)
   outreachCampaignId String?
+  // Where the campaign sends people: own_site | hosted. NULL = not chosen (migration 44).
+  destination        String?      @db.VarChar(10)
   // User-reported advertising spend for this campaign (migration 38). RUNVAX has no access to ad accounts, so this is only ever what a person typed.
   adSpend            Decimal?     @db.Decimal(12, 2)
   adSpendCurrency    String?      @db.VarChar(3)
@@ -2693,6 +2696,7 @@ model CampaignStudio {
   submissions        CampaignSubmission[]
   tracking           CampaignTracking[]
   events             CampaignEvent[]
+  forms              CampaignForm[]
 
   @@index([orgId, status, updatedAt])
 }
@@ -2721,6 +2725,7 @@ model CampaignPage {
   updatedAt        DateTime       @updatedAt
   submissions      CampaignSubmission[]
   events           CampaignEvent[]
+  form             CampaignForm?
 
   @@index([orgId, status])
 }
@@ -2832,15 +2837,18 @@ model CampaignSubmission {
   org            Organization   @relation(fields: [orgId], references: [id], onDelete: Cascade)
   studioId       String
   studio         CampaignStudio @relation(fields: [studioId], references: [id], onDelete: Cascade)
-  pageId         String
-  page           CampaignPage   @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  formId         String?
+  form           CampaignForm?  @relation(fields: [formId], references: [id], onDelete: Cascade)
+  pageId         String?
+  page           CampaignPage?  @relation(fields: [pageId], references: [id], onDelete: Cascade)
   submissionId   String         @db.VarChar(64)
   contactId      String         @db.VarChar(40)
   leadId         String         @db.VarChar(40)
   createdContact Boolean        @default(false)
   createdLead    Boolean        @default(false)
   campaignName   String         @db.VarChar(160)
-  landingPath    String         @db.VarChar(80)
+  landingPath    String?        @db.VarChar(80)
+  pageUrl        String?        @db.VarChar(500)
   referrerHost   String?        @db.VarChar(191)
   utmSource      String?        @db.VarChar(100)
   utmMedium      String?        @db.VarChar(100)
@@ -2852,6 +2860,7 @@ model CampaignSubmission {
   createdAt      DateTime       @default(now())
 
   @@unique([pageId, submissionId])
+  @@unique([formId, submissionId])
   @@index([orgId, studioId, createdAt])
   @@index([pageId, createdAt])
 }
@@ -2882,6 +2891,37 @@ model CampaignTracking {
   @@index([studioId])
 }
 
+// ─── Campaign forms (migration 44) ──────────────────────────────────────────────────────────────────────────────────
+// A form that collects enquiries for a campaign. kind "embed" is installed on the business's own website and found by `publicKey`; it may be used on any
+// site. Edits go to `config`, "publish" copies it to `publishedConfig`; `status`: draft | published | disabled. kind "hosted" is only the identity of a
+// landing page's form (`pageId`): its fields and publish state live with the page.
+model CampaignForm {
+  id              String               @id @default(cuid())
+  orgId           String
+  org             Organization         @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  studioId        String
+  studio          CampaignStudio       @relation(fields: [studioId], references: [id], onDelete: Cascade)
+  pageId          String?              @unique
+  page            CampaignPage?        @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  publicKey       String               @unique @db.VarChar(40)
+  name            String               @db.VarChar(120)
+  kind            String               @db.VarChar(8)
+  status          String               @default("draft") @db.VarChar(10)
+  config          Json
+  publishedConfig Json?
+  destinationUrl  String?              @db.VarChar(1000)
+  lastSeenHost    String?              @db.VarChar(191)
+  lastSeenAt      DateTime?
+  publishedAt     DateTime?
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+  submissions     CampaignSubmission[]
+  events          CampaignEvent[]
+
+  @@index([orgId, studioId])
+  @@index([studioId])
+}
+
 // First-party events on published landing pages. No cookie, IP address or user agent is stored: `visitor` is a hash that changes every day and per page.
 // (pageId, eventId) is unique so a repeat of the same event is ignored.
 model CampaignEvent {
@@ -2890,10 +2930,13 @@ model CampaignEvent {
   org          Organization   @relation(fields: [orgId], references: [id], onDelete: Cascade)
   studioId     String
   studio       CampaignStudio @relation(fields: [studioId], references: [id], onDelete: Cascade)
-  pageId       String
-  page         CampaignPage   @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  formId         String?
+  form           CampaignForm?  @relation(fields: [formId], references: [id], onDelete: Cascade)
+  pageId       String?
+  page         CampaignPage?  @relation(fields: [pageId], references: [id], onDelete: Cascade)
   eventId      String         @db.VarChar(80)
   kind         String         @db.VarChar(24)
+  pageUrl      String?        @db.VarChar(500)
   visitor      String         @db.VarChar(32)
   referrerHost String?        @db.VarChar(191)
   utmSource    String?        @db.VarChar(100)
@@ -2904,6 +2947,7 @@ model CampaignEvent {
   createdAt    DateTime       @default(now())
 
   @@unique([pageId, eventId])
+  @@unique([formId, eventId])
   @@index([orgId, studioId, kind, createdAt])
   @@index([pageId, createdAt])
 }

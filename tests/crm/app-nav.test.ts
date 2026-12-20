@@ -30,6 +30,16 @@ describe('one menu, three outcomes', () => {
   });
 });
 
+describe('the Campaign Studio submenu', () => {
+  it('creates campaigns in the automation builder and keeps landing pages separate', () => {
+    const studio = on.find((s) => s.id === 'studio')!;
+    expect(studio.menu).toBe(true);
+    expect(studio.tabs.slice(0, 3).map((t) => [t.label, t.href])).toEqual([['Create campaign', '/client-acquisition/automation'], ['Campaigns', '/client-acquisition/campaigns'], ['Landing pages', '/client-acquisition/campaign-studio']]);
+    expect(locate(on, '/client-acquisition/campaign-studio/x/landing')?.tab?.label).toBe('Landing pages');
+    expect(locate(on, '/client-acquisition/campaigns/x')?.tab?.label).toBe('Campaigns');
+  });
+});
+
 describe('the CRM submenu', () => {
   it('lists the sections that have a working screen, in order', () => {
     expect(on.find((s) => s.id === 'crm')!.tabs.map((t) => t.label)).toEqual(['Overview', 'Leads', 'Contacts', 'Companies', 'Conversations', 'Appointments & Calendar', 'Tasks & Follow-ups', 'Sales Pipeline', 'Email Activity', 'Reports & Analytics', 'CRM Settings']);

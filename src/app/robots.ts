@@ -34,6 +34,7 @@ export default function robots(): MetadataRoute.Robots {
         disallow: DISALLOWED,
       },
     ],
-    sitemap: `${SITE_URL}/sitemap.xml`,
+    // Campaign landing pages that asked to be indexed have their own sitemap, built when it is read.
+    sitemap: [`${SITE_URL}/sitemap.xml`, `${SITE_URL}/c/sitemap.xml`],
   };
 }

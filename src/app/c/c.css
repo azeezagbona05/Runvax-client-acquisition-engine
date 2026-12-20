@@ -32,7 +32,7 @@
 .cp-contact{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .cp-contact a{color:var(--brand);font-weight:600}
 .cp-foot{text-align:center;color:#6b7280;font-size:13px;padding:22px 20px 34px;border-top:1px solid var(--line)}
-.cp-foot a{color:inherit}
+.cp-logo{max-height:56px;max-width:220px;object-fit:contain;margin:0 auto 10px;display:block}
 .cp a:focus-visible,.cp-btn:focus-visible{outline:3px solid color-mix(in srgb,var(--brand) 45%,transparent);outline-offset:2px}
 .cp[data-layout="split"] .cp-hero{grid-template-columns:1fr;text-align:left}
 .cp[data-layout="split"] .cp-actions{justify-content:flex-start}

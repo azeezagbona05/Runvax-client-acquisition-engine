@@ -57,13 +57,13 @@ describe('campaign studio routes', () => {
   it('a viewer can read the list and one campaign', async () => {
     uid = 'st_viewer';
     const l = await (await list.GET(req(ORG))).json();
-    expect(l.campaigns.map((c: { id: string }) => c.id)).toContain(id);
+    expect(l.pages.map((c: { id: string }) => c.id)).toContain(id);
     const g = await one.GET(req(ORG), ctx(id)); const j = await g.json();
     expect(g.status).toBe(200); expect(j.campaign.strategy.cta).toBe('Book an appointment'); expect(j.missing).toContain('Business name');
   });
   it('another organization sees nothing: list empty, read/edit/regenerate/archive are 404 even with the right id', async () => {
     uid = 'st_other';
-    expect((await (await list.GET(req(OTHER))).json()).campaigns).toEqual([]);
+    expect((await (await list.GET(req(OTHER))).json()).pages).toEqual([]);
     expect((await one.GET(req(OTHER), ctx(id))).status).toBe(404);
     expect((await one.PATCH(req(OTHER, 'PATCH', { name: 'hijack' }), ctx(id))).status).toBe(404);
     expect((await one.POST(req(OTHER, 'POST', { prompt: PROMPT }), ctx(id))).status).toBe(404);
@@ -73,7 +73,7 @@ describe('campaign studio routes', () => {
     uid = 'st_other';
     const r = await list.GET(req(ORG));
     const j = await r.json();
-    expect(j.campaigns ?? []).toEqual([]); // falls back to their own org, never ORG
+    expect(j.pages ?? []).toEqual([]); // falls back to their own org, never ORG
   });
   it('an agent edits; markup is stripped, unknown status ignored, a viewer cannot edit', async () => {
     uid = 'st_agent';
@@ -92,7 +92,7 @@ describe('campaign studio routes', () => {
   it('only a manager can archive; archived campaigns leave the list but the row stays', async () => {
     uid = 'st_agent'; expect((await one.DELETE(req(ORG, 'DELETE'), ctx(id))).status).toBe(403);
     uid = 'st_manager'; expect((await one.DELETE(req(ORG, 'DELETE'), ctx(id))).status).toBe(200);
-    expect((await (await list.GET(req(ORG))).json()).campaigns).toEqual([]);
+    expect((await (await list.GET(req(ORG))).json()).pages).toEqual([]);
     expect((await prisma.campaignStudio.findUniqueOrThrow({ where: { id } })).status).toBe('archived');
   });
   it('is dark (404) when the flag is off', async () => {

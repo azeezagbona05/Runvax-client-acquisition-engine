@@ -72,6 +72,7 @@
 .acq-main { transition: padding-left .2s ease; }
 .acq-nav-item { display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 14px; border-radius: 10px; font-size: 14px; font-weight: 500; color: #334155; white-space: nowrap; }
 .acq-nav-item svg { flex: none; }
+button.acq-nav-item { background: transparent; font-family: inherit; }
 .acq-nav-item:hover { background: #f4f7fb; }
 .acq-nav-item.active { background: var(--blue-soft); color: var(--blue); font-weight: 600; }
 .acq-badge { margin-left: auto; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; background: var(--red); color: #fff; font-size: 11.5px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
@@ -492,6 +493,7 @@
   .acq-input, .acq-select, .acq-textarea { font-size: 16px; min-height: 46px; border-radius: 12px; }
   .acq-btn:active, .acq-tab:active, .acq-nav-item:active { transform: scale(.97); }
   .acq-nav-item { min-height: 46px; }
+  .acq-root a.acq-subnav-item { min-height: 44px; }
   .acq-tab { padding: 9px 16px; font-size: 13.5px; }
   /* Modals become bottom sheets. */
   .acq-modal-scrim { align-items: flex-end; padding: 0; }
@@ -641,7 +643,7 @@
 .acq-home-action span > span { display: block; font-size: 12.5px; color: #64748b; margin-top: 1px; }
 
 /* The middle of the menu is a little tighter so every group fits on a laptop screen. The bottom block keeps its normal size. */
-.acq-nav-compact .acq-nav-item { height: 38px; }
+.acq-nav-compact .acq-nav-item { height: 38px; font-size: 13.5px; }
 
 /* Home effects: gentle, short, and off for people who prefer reduced motion. */
 .acq-home-module::before { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .25s; background: radial-gradient(240px circle at var(--mx, 50%) var(--my, 50%), rgba(147, 51, 234, .13), transparent 70%); }
@@ -676,8 +678,9 @@
 @media (max-width: 760px) { .career-tabs { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 6px; -webkit-overflow-scrolling: touch; scrollbar-width: thin; } .career-tabs .acq-btn { flex: 0 0 auto; } }
 
 /* Tabs inside an area of the product (SectionTabs) */
-.acq-subnav { display: flex; flex-direction: column; gap: 1px; margin: 2px 0 4px 23px; padding-left: 12px; border-left: 1px solid var(--line); }
-.acq-root a.acq-subnav-item { padding: 4px 10px; border-radius: 8px; font-size: 13px; font-weight: 500; color: #475569; }
+.acq-subnav { display: flex; flex-direction: column; gap: 4px; margin: 6px 0 10px 23px; padding-left: 12px; border-left: 1px solid var(--line); }
+.acq-subnav-item svg { flex: none; }
+.acq-root a.acq-subnav-item { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 5px 10px; border-radius: 9px; font-size: 13px; line-height: 1.35; font-weight: 500; color: #475569; }
 .acq-root a.acq-subnav-item:hover { background: var(--brand-faint); }
 .acq-root a.acq-subnav-item[aria-current='page'] { background: var(--brand-soft); color: var(--brand-ink); font-weight: 600; }
 /* The sidebar submenu does this job on a wide screen. */
