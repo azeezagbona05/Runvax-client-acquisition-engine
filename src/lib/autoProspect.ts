@@ -1,3 +1,4 @@
+import { crmFromProspects } from '@/lib/crm/core/feeds';
 import { searchPlaces } from '@/lib/google-places';
 import { prisma } from '@/lib/prisma';
 
@@ -87,5 +88,6 @@ export async function runAutoProspectSearch({
     select: { id: true },
   });
 
+  await crmFromProspects(null, userId, newOnes);
   return { found: newOnes.length, prospectIds: created.map((p) => p.id) };
 }

@@ -1,0 +1,83 @@
+'use client';
+import Link from 'next/link';
+import { useState } from 'react';
+import { useParams } from 'next/navigation';
+import { api, useApi, useMembers, when } from '@/components/crm/api';
+import { Err, Pill, Title, sourceLabel, statusLabel, statusTone } from '@/components/crm/parts';
+import { Card, Skeleton } from '@/components/acq/ui';
+import { ApptRows, type Appt } from '@/components/crm/History';
+import { AddTask, TaskRows, type Task } from '@/components/crm/TaskList';
+
+interface Detail {
+  conversation: { id: string; status: string; channel: string; agentName: string | null; assigneeId: string | null; takeoverBy: string | null; handoffAt: string | null; summary: string | null; summaryAt: string | null; lastMessageAt: string };
+  messages: { r: 'v' | 'a' | 's'; t: string; at: number; by?: string }[]; visitor: Record<string, string | undefined>; summaryStale: boolean;
+  notes: { id: string; body: string; authorId: string; createdAt: string }[]; appointments: Appt[]; tasks: Task[];
+  contact: { id: string; name: string | null; email: string | null; phone: string | null; status: string } | null;
+  lead: { id: string; status: string; qualification: string; priority: string; service: string | null; source: string; nextAction: string | null } | null;
+}
+
+export default function ConversationPage() {
+  const { id } = useParams<{ id: string }>();
+  const { data, error, reload } = useApi<Detail>(`/api/crm-core/conversations/${id}`);
+  const { members, name } = useMembers();
+  const [text, setText] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [note, setNote] = useState(''); const [staffNote, setStaffNote] = useState('');
+  const act = async (body: Record<string, unknown>) => { setBusy(true); const r = await api(`/api/crm-core/conversations/${id}`, { method: 'PATCH', body }); setBusy(false); if (!r.ok) setErr(r.error); else { setErr(''); reload(); } };
+  const summarise = async () => { setBusy(true); const r = await api<{ source: string }>(`/api/crm-core/conversations/${id}`, { method: 'PATCH', body: { action: 'summarise' } }); setBusy(false); if (r.ok) { setNote(r.j.source === 'ai' ? '' : 'Written from the conversation data (AI summaries are not available right now).'); setErr(''); reload(); } else setErr(r.error); };
+  const send = async () => { setBusy(true); const r = await api<{ delivered: string }>(`/api/crm-core/conversations/${id}/reply`, { method: 'POST', body: { text } }); setBusy(false); if (r.ok) { setText(''); setErr(''); setNote(r.j.delivered === 'queued' ? 'Saved. The visitor sees it the next time their chat window checks (every few seconds while it is open).' : 'Sent on Telegram.'); reload(); } else setErr(r.error); };
+  const addNote = async () => { const r = await api(`/api/crm-core/conversations/${id}`, { method: 'PATCH', body: { action: 'note', text: staffNote } }); if (r.ok) { setStaffNote(''); setErr(''); reload(); } else setErr(r.error); };
+  if (!data) return error ? <Err msg={error} /> : <Skeleton h={200} />;
+  const c = data.conversation, v = data.visitor, open = c.status === 'open';
+  return (
+    <>
+      <Title title={data.contact?.name || v.name || v.email || v.phone || 'Anonymous visitor'} sub={`${c.agentName ?? 'Receptionist'} · ${c.channel === 'telegram' ? 'Telegram' : 'Website chat'} · last message ${when(c.lastMessageAt)}`} right={<Link className="acq-btn" href="/crm/conversations">← Conversations</Link>} />
+      <Err msg={err} />{note && <div className="crm-ok">{note}</div>}
+      <div style={{ display: 'grid', gap: 16, gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', alignItems: 'start' }}>
+        <Card title="Conversation" right={<span style={{ display: 'inline-flex', gap: 6 }}>{c.status === 'resolved' ? <Pill tone="acq-pill-gray">Resolved</Pill> : c.takeoverBy ? <Pill tone="acq-pill-blue">With {name(c.takeoverBy)}</Pill> : c.handoffAt ? <Pill tone="acq-pill-red">Needs a person</Pill> : <Pill tone="acq-pill-green">AI handling</Pill>}</span>}>
+          <div style={{ display: 'grid', gap: 8, maxHeight: 460, overflowY: 'auto', marginBottom: 12 }}>
+            {data.messages.map((m, i) => (
+              <div key={i} style={{ justifySelf: m.r === 'v' ? 'start' : 'end', maxWidth: '85%', padding: '8px 12px', borderRadius: 12, background: m.r === 'v' ? '#f1f5f9' : m.r === 's' ? '#dbeafe' : 'var(--brand-faint)', whiteSpace: 'pre-wrap' }}>
+                <div className="acq-faint" style={{ fontSize: 11.5 }}>{m.r === 'v' ? 'Customer' : m.r === 's' ? `Staff${m.by ? ` · ${name(m.by)}` : ''}` : 'AI Receptionist'} · {m.at ? when(new Date(m.at).toISOString()) : ''}</div>{m.t}
+              </div>))}
+          </div>
+          {open && (
+            <div className="crm-form" style={{ maxWidth: 'none' }}>
+              {!c.takeoverBy && <p className="acq-faint" style={{ fontSize: 12.5 }}>Sending a reply takes the conversation over: the AI stops answering until you hand it back.</p>}
+              <textarea className="acq-input" aria-label="Reply to the customer" rows={2} placeholder="Write a reply…" value={text} onChange={(e) => setText(e.target.value)} style={{ height: 'auto', padding: 8 }} maxLength={1000} />
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button className="acq-btn acq-btn-primary" disabled={busy || !text.trim()} onClick={send}>Send reply</button>
+                {!c.takeoverBy ? <button className="acq-btn" disabled={busy} onClick={() => void act({ action: 'takeover' })}>Take over</button> : <button className="acq-btn" disabled={busy} onClick={() => void act({ action: 'release' })}>Hand back to AI</button>}
+                <button className="acq-btn" disabled={busy} onClick={() => void act({ action: 'resolve' })}>Mark resolved</button>
+              </div>
+            </div>)}
+          {!open && <button className="acq-btn" disabled={busy} onClick={() => void act({ action: 'reopen' })}>Reopen conversation</button>}
+        </Card>
+        <div style={{ display: 'grid', gap: 16 }}>
+          <Card title="Team notes">
+            {data.notes.length > 0 && <ul className="crm-list" style={{ marginBottom: 8 }}>{data.notes.map((n) => <li key={n.id} style={{ padding: '6px 0' }}><div className="acq-faint" style={{ fontSize: 12 }}>{name(n.authorId)} · {when(n.createdAt)}</div><div style={{ whiteSpace: 'pre-wrap' }}>{n.body}</div></li>)}</ul>}
+            <textarea className="acq-input" aria-label="Team note" rows={2} placeholder="Only your team sees this" value={staffNote} onChange={(e) => setStaffNote(e.target.value)} style={{ width: '100%', height: 'auto', padding: 8 }} maxLength={2000} />
+            <button type="button" className="acq-btn acq-btn-sm" disabled={!staffNote.trim()} onClick={() => void addNote()} style={{ marginTop: 6 }}>Add note</button>
+          </Card>
+          <Card title="Summary" right={<button className="acq-btn" disabled={busy} onClick={summarise}>{c.summary ? 'Refresh' : 'Summarise'}</button>}>
+            {c.summary ? <><p>{c.summary}</p><p className="acq-faint" style={{ fontSize: 12 }}>{data.summaryStale ? 'The conversation has moved on since this summary. ' : ''}Written {when(c.summaryAt)}</p></> : <p className="acq-sub">No summary yet.</p>}
+          </Card>
+          <Card title="Customer">
+            {data.contact ? <p><Link href={`/crm/contacts/${data.contact.id}`} style={{ fontWeight: 600, textDecoration: 'underline' }}>{data.contact.name || data.contact.email || data.contact.phone}</Link><br /><span className="acq-faint">{[data.contact.email, data.contact.phone].filter(Boolean).join(' · ')}</span></p> : <p className="acq-sub">Not linked to a contact yet. It is linked as soon as the visitor shares an email or phone number.</p>}
+            <h4 style={{ margin: '10px 0 4px', fontSize: 12.5 }} className="acq-faint">What the receptionist picked up</h4>
+            {Object.entries({ Name: v.name, Email: v.email, Phone: v.phone, Company: v.company, 'Looking for': v.need, 'Order number': v.order }).filter(([, x]) => x).map(([k, x]) => <div key={k} style={{ fontSize: 13.5 }}><span className="acq-faint">{k}:</span> {x}</div>)}
+            {!Object.values(v).some(Boolean) && <p className="acq-sub">Nothing yet.</p>}
+          </Card>
+          {data.lead && <Card title="Enquiry"><div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}><Pill tone={statusTone(data.lead.status)}>{statusLabel(data.lead.status)}</Pill><Pill>{data.lead.qualification === 'unknown' ? 'Not qualified yet' : `${data.lead.qualification} lead`}</Pill><Pill>{sourceLabel(data.lead.source)}</Pill></div>{data.lead.service && <p style={{ marginTop: 8 }}>Interested in: <b>{data.lead.service}</b></p>}</Card>}
+          {data.contact && <Card title="Appointments and tasks">
+            {data.appointments.length > 0 ? <ApptRows rows={data.appointments} /> : <p className="acq-sub">No appointments yet.</p>}
+            {data.tasks.length > 0 && <TaskRows tasks={data.tasks} name={name} onChange={reload} onError={setErr} />}
+            <AddTask source="conversation" contactId={data.contact.id} members={members} name={name} done={reload} />
+          </Card>}
+          <Card title="Handling">
+            <label className="crm-form" style={{ maxWidth: 'none' }}><span className="acq-faint" style={{ fontSize: 12.5 }}>Assigned to</span>
+              <select className="acq-input" value={c.assigneeId ?? ''} onChange={(e) => void act({ action: 'assign', assigneeId: e.target.value || null })}><option value="">Unassigned</option>{members.map((m) => <option key={m.userId} value={m.userId}>{name(m.userId)}</option>)}</select></label>
+          </Card>
+        </div>
+      </div>
+    </>
+  );
+}

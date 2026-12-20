@@ -4,12 +4,12 @@ import { SITE_URL } from '@/lib/seo';
 export const metadata: Metadata = {
   title: 'Runvax vs Apollo.io — Local Business Leads Without Enterprise Pricing',
   description:
-    'Apollo.io is built for enterprise B2B sales. Runvax is built for web designers who want to find local SMBs with no website in Lagos, Accra, Nairobi, or anywhere worldwide.',
+    'Apollo.io is built for enterprise B2B sales. Runvax is built for freelancers and agencies who want to find local SMBs in Lagos, Accra, Nairobi, or anywhere worldwide.',
   alternates: { canonical: `${SITE_URL}/vs-apollo` },
   openGraph: {
     title: `Runvax vs Apollo.io — Right Tool for Web Designers`,
     description:
-      'Apollo.io is enterprise B2B. Runvax finds local SMBs with no website and writes personalized outreach automatically. Free plan available.',
+      'Apollo.io is enterprise B2B. Runvax finds local SMBs and writes personalized outreach automatically. Free plan available.',
     url: `${SITE_URL}/vs-apollo`,
   },
 };
@@ -26,9 +26,9 @@ const comparisons = [
     runvax: 'Real-time Google business data — always current, every city worldwide',
   },
   {
-    feature: 'No-website filter',
+    feature: 'Opportunity signals',
     apollo: 'Not available — built for companies that already have a web presence',
-    runvax: 'Core feature — instantly shows which businesses have no website',
+    runvax: 'Core feature — flags visible gaps (weak site, no booking, no after-hours cover) and scores the opportunity',
   },
   {
     feature: 'WhatsApp outreach',

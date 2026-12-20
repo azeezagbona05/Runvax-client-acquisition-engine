@@ -1,0 +1,66 @@
+{
+  "voice": "ash",
+  "instructions": "Speak in a warm, confident Nigerian English accent, like a polished Lagos presenter. Natural Nigerian rhythm and intonation, clear and unhurried so every word is easy to follow. Friendly, hopeful and energetic, never robotic. Say 'RUNVAX' as 'Run-vax'.",
+  "scenes": [
+    {
+      "id": "intro",
+      "text": "Looking for a job is a full time job. Searching every day. Tailoring your C.V. Writing a new cover letter for every vacancy. Then waiting, and chasing replies. What if an A.I. agent did the heavy lifting for you, every single day? Today I will show you the RUNVAX Career Agent. I will take my real C.V., and deploy my agent in less than five minutes. Watch the clock."
+    },
+    {
+      "id": "studio",
+      "text": "I open RUNVAX, switch to A.I. Agent Studio, and choose Career Agent."
+    },
+    {
+      "id": "upload",
+      "text": "Step one. I upload my C.V. A PDF or Word file is enough. The A.I. reads it in seconds, and only the text is kept, never the file."
+    },
+    {
+      "id": "confirm",
+      "text": "Here is everything it found. My summary, my roles, my skills. And look at this. Anything the A.I. cannot find in my C.V. is left out, so it never invents experience for me. I check it, and confirm that it is accurate."
+    },
+    {
+      "id": "prefs",
+      "text": "Now the A.I. fills in my job search for me. The job titles to look for, my level, where I want to work, and whether remote, hybrid, or on site. I can change anything, and every field can go back to what my C.V. said."
+    },
+    {
+      "id": "sources",
+      "text": "Next, where to look. The agent reads public job feeds and company career pages. I choose how often. Every day. And I decide how good a match must be, before a job reaches me. I will accept sixty percent and above."
+    },
+    {
+      "id": "perm",
+      "text": "Now the part I love. I stay in control. I choose, prepare applications. The agent writes my tailored C.V. and cover letter for every job, and nothing goes out until I approve it."
+    },
+    {
+      "id": "deploy",
+      "text": "One last look at my setup, and I deploy. That is it. My Career Agent is live. Look at the clock. Under two minutes, from a C.V. file, to a working job search agent."
+    },
+    {
+      "id": "search",
+      "text": "Now it goes to work. I press, search now. The agent reads real vacancies, removes the repeats, and scores every job against my C.V. And from today, it does this by itself, every single day, even while I sleep."
+    },
+    {
+      "id": "matches",
+      "text": "Here are my matches, best first. Each one shows a match score, and the reasons. My skills, my job title, my location. No more scrolling through hundreds of ads that were never meant for me."
+    },
+    {
+      "id": "prepare",
+      "text": "I pick a job, and press, prepare application. In seconds, the A.I. writes a C.V. tailored to this exact vacancy, and a cover letter that speaks to the role, using only facts from my own C.V. If the job asks for something I do not have, it tells me, and it will not pretend."
+    },
+    {
+      "id": "approve",
+      "text": "I read it, change anything I like, and approve. Then I open the posting and send it, with the full package ready. I mark it as applied, so everything stays tracked."
+    },
+    {
+      "id": "reply",
+      "text": "When an employer replies, I paste the email here. RUNVAX reads it, recognises an interview invitation, and logs the date and the link, so I never miss it."
+    },
+    {
+      "id": "interview",
+      "text": "And for every interview, the interview coach prepares me. Likely questions, and talking points taken from my own experience. Real preparation, for every single interview."
+    },
+    {
+      "id": "outro",
+      "text": "Search every day. A tailored C.V. and cover letter for every job. Every reply tracked. Every interview prepared. More applications, better applications, and more chances at the interviews you want, in a fraction of the time. Create your Career Agent today, at runvax dot com."
+    }
+  ]
+}

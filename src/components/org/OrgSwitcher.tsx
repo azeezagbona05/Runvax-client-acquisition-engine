@@ -57,7 +57,7 @@ function CreateOrgModal({ onClose }: { onClose: () => void }) {
  * The organization selector: who you are acting as, your role there, a way to switch and a way to create another.
  * `rail` is the collapsed sidebar (avatar only); `compact` is the phone top bar (avatar + chevron).
  */
-export default function OrgSwitcher({ variant = 'sidebar', rail = false, onNavigate }: { variant?: 'sidebar' | 'compact'; rail?: boolean; onNavigate?: () => void }) {
+export default function OrgSwitcher({ variant = 'sidebar', rail = false, onNavigate }: { variant?: 'sidebar' | 'compact' | 'header'; rail?: boolean; onNavigate?: () => void }) {
   const { available, active, orgs, switchTo, switching, error } = useOrg();
   const [open, setOpen] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -70,13 +70,16 @@ export default function OrgSwitcher({ variant = 'sidebar', rail = false, onNavig
   }, []);
   if (!available || !active) return null;
 
-  const compact = variant === 'compact';
+  const header = variant === 'header';
+  const compact = variant === 'compact' || header;
   const choose = async (id: string) => { if (await switchTo(id)) { setOpen(false); onNavigate?.(); } };
   return (
     <div ref={ref} style={{ position: 'relative', padding: compact ? 0 : rail ? '0 10px 6px' : '0 12px 6px' }} data-org-switcher>
       <button type="button" onClick={() => setOpen((v) => !v)} aria-haspopup="listbox" aria-expanded={open} aria-label={`Organization: ${active.name}, ${ROLE_LABEL[active.role]}. Switch organization`} title={rail ? `${active.name} · ${ROLE_LABEL[active.role]}` : undefined}
         style={compact
-          ? { display: 'inline-flex', alignItems: 'center', gap: 6, border: 0, background: 'transparent', padding: 2 }
+          ? (header
+            ? { display: 'inline-flex', alignItems: 'center', gap: 8, border: '1px solid var(--line)', borderRadius: 12, background: '#fff', padding: '4px 10px 4px 6px', maxWidth: 260 }
+            : { display: 'inline-flex', alignItems: 'center', gap: 6, border: 0, background: 'transparent', padding: 2 })
           : { width: '100%', display: 'flex', alignItems: 'center', justifyContent: rail ? 'center' : 'flex-start', gap: 10, padding: rail ? '8px 0' : '8px 10px', border: '1px solid var(--line)', borderRadius: 12, background: '#fff', textAlign: 'left' }}>
         <OrgAvatar org={active} size={compact ? 30 : 32} />
         {!rail && !compact && <>
@@ -87,6 +90,12 @@ export default function OrgSwitcher({ variant = 'sidebar', rail = false, onNavig
           </span>
           <ChevronDown size={16} style={{ color: '#64748b', flex: 'none', transform: open ? 'rotate(180deg)' : undefined }} />
         </>}
+        {header && (
+          <span className="acq-only-desktop" style={{ minWidth: 0, lineHeight: 1.15, textAlign: 'left' }}>
+            <span style={{ display: 'block', fontSize: 13.5, fontWeight: 700, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{active.name}</span>
+            <span className="acq-sub" style={{ display: 'block', fontSize: 11.5 }}>{ROLE_LABEL[active.role]}</span>
+          </span>
+        )}
         {compact && <ChevronDown size={14} style={{ color: '#64748b' }} />}
       </button>
       {open && (

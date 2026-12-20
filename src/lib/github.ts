@@ -37,15 +37,14 @@ async function ghFetch(config: GithubConfig, path: string, init?: RequestInit) {
 }
 
 /**
- * Creates a new branch off `base` (default "main"), adds one file to it, and
+ * Creates a new branch off `base` (default "main"), adds the files to it, and
  * opens a PR back into `base`. Returns the PR URL.
  */
 export async function openContentDraftPR(config: GithubConfig, {
-  branch, filePath, fileContent, prTitle, prBody, base = 'main',
+  branch, files, prTitle, prBody, base = 'main',
 }: {
   branch: string;
-  filePath: string;
-  fileContent: string;
+  files: { path: string; content: string }[];
   prTitle: string;
   prBody: string;
   base?: string;
@@ -58,14 +57,17 @@ export async function openContentDraftPR(config: GithubConfig, {
     body: JSON.stringify({ ref: `refs/heads/${branch}`, sha: baseSha }),
   });
 
-  await ghFetch(config, `/contents/${filePath}`, {
-    method: 'PUT',
-    body: JSON.stringify({
-      message: prTitle,
-      content: Buffer.from(fileContent, 'utf8').toString('base64'),
-      branch,
-    }),
-  });
+  // One at a time: each file is its own commit on the branch.
+  for (const file of files) {
+    await ghFetch(config, `/contents/${file.path}`, {
+      method: 'PUT',
+      body: JSON.stringify({
+        message: `${prTitle}: ${file.path}`,
+        content: Buffer.from(file.content, 'utf8').toString('base64'),
+        branch,
+      }),
+    });
+  }
 
   const pr = await ghFetch(config, '/pulls', {
     method: 'POST',

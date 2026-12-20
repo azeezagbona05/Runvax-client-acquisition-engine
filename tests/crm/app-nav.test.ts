@@ -1,0 +1,37 @@
+import { describe, it, expect } from 'vitest';
+import { existsSync } from 'node:fs';
+import { locate, sections } from '@/lib/appNav';
+
+const on = sections(true), off = sections(false);
+const at = (p: string, all = on) => locate(all, p)?.section.id;
+
+describe('one menu, three outcomes', () => {
+  it('has exactly the agreed main items', () => {
+    expect(on.map((s) => s.label)).toEqual(['Campaign Studio', 'Find Prospects', 'Lead Lists', 'CRM', 'Inbox', 'Visibility Agent', 'Integrations', 'Settings']);
+    expect(Array.from(new Set(on.map((s) => s.group)))).toEqual(['Acquire customers', 'Convert customers', 'Increase visibility', 'Workspace']);
+  });
+  it('every screen that left the menu is still reachable, and every address points at a real page', () => {
+    const hrefs = on.flatMap((s) => [s.href, ...s.tabs.flatMap((t) => [t.href, ...(t.children ?? []).map((c) => c.href)])]);
+    for (const p of ['campaigns', 'automation', 'templates', 'activity', 'results', 'campaign-agents', 'crm', 'appointments', 'agents', 'agents/new', 'studio', 'studio/knowledge', 'studio/deployments', 'studio/conversations', 'studio/analytics', 'studio/templates']) expect(hrefs).toContain(`/client-acquisition/${p}`);
+    for (const h of hrefs) expect(existsSync(`src/app${h}/page.tsx`), h).toBe(true);
+  });
+  it('knows which area a page belongs to', () => {
+    expect(at('/crm')).toBe('crm'); expect(at('/crm/contacts/abc')).toBe('crm'); expect(at('/crm/tasks')).toBe('crm');
+    expect(locate(on, '/crm/calendar')?.tab?.label).toBe('Appointments & Calendar'); expect(locate(on, '/crm/config/fields')?.tab?.label).toBe('CRM Settings');
+    expect(locate(on, '/client-acquisition/crm')?.tab?.label).toBe('Contacts'); expect(at('/crm/conversations')).toBe('crm');
+    expect(at('/client-acquisition/campaigns/1')).toBe('studio'); expect(at('/client-acquisition/agents/new')).toBe('visibility'); expect(at('/client-acquisition/studio/knowledge')).toBe('visibility');
+    expect(locate(on, '/client-acquisition/agents/new')?.tab?.label).toBe('Build an agent');
+    expect(at('/client-acquisition')).toBeUndefined();
+  });
+  it('with the CRM switched off, CRM and Appointments keep opening the earlier screens', () => {
+    expect(off.find((s) => s.id === 'crm')!.href).toBe('/client-acquisition/crm');
+    expect(off.find((s) => s.id === 'crm')!.tabs.map((t) => t.href)).toContain('/client-acquisition/appointments');
+    expect(off.flatMap((s) => s.tabs).some((t) => t.href.startsWith('/crm'))).toBe(false);
+  });
+});
+
+describe('the CRM submenu', () => {
+  it('lists the sections that have a working screen, in order', () => {
+    expect(on.find((s) => s.id === 'crm')!.tabs.map((t) => t.label)).toEqual(['Overview', 'Leads', 'Contacts', 'Companies', 'Conversations', 'Appointments & Calendar', 'Tasks & Follow-ups', 'Sales Pipeline', 'Email Activity', 'Reports & Analytics', 'CRM Settings']);
+  });
+});

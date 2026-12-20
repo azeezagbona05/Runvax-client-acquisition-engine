@@ -33,6 +33,8 @@ export async function addWebsite(userId: string, url: string) {
 }
 export async function refreshWebsite(userId: string, id: string) {
   const src = await prisma.knowledgeSource.findFirst({ where: { id, userId, kind: 'website' } }); if (!src) throw new Error('Knowledge source not found.');
+  // Websites added through discovery keep their knowledge page by page; this older whole-site refresh would replace all of it. They are read again with a rescan.
+  if ((src.meta as { discovery?: boolean } | null)?.discovery) throw new Error('This website is read automatically. Use "Read again" to check it now.');
   const url = (src.meta as { url?: string } | null)?.url ?? ''; const { pages, note } = await crawlSite(url);
   return { ...(await save(userId, 'website', src.name, { url, pages: pages.length, note: note ?? null, readAt: new Date().toISOString() }, webPieces(pages), id)), note };
 }

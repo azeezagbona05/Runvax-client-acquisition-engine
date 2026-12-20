@@ -7,6 +7,8 @@ import { createTransporter, verificationEmailHtml, newUserRegisteredEmailHtml } 
 import { welcomeEmail } from '@/lib/lifecycleEmails';
 import { rateLimit, getIp } from '@/lib/rateLimiter';
 import { getSiteSettings, SIGNUPS_CLOSED_MESSAGE } from '@/lib/siteSettings';
+import { attributeSignup } from '@/lib/growth/attribution';
+import { ATTRIBUTION_COOKIE, readSourceCookie } from '@/lib/growth/sources';
 
 export const dynamic = 'force-dynamic';
 
@@ -60,6 +62,10 @@ export async function POST(req: NextRequest) {
   const user = await prisma.user.create({
     data: { name, email, password: hashed, plan: 'free', registrationIp, termsAcceptedAt: new Date() },
   });
+
+  // Record where this signup came from (Growth Command Centre). Never blocks registration.
+  const source = readSourceCookie(req.cookies.get(ATTRIBUTION_COOKIE)?.value);
+  if (source) await attributeSignup(user.id, source).catch((err) => console.error('[register] attribution failed', err instanceof Error ? err.message.split('\n').pop() : err));
 
   // Create verification token (24hr expiry)
   const token = crypto.randomBytes(32).toString('hex');

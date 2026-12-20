@@ -4,6 +4,8 @@ import { requireCampaignUser, type CampaignUser } from '@/lib/campaignAuth';
 import { configIssues, isKind, sanitizeConfig } from '@/lib/agents/kinds';
 import { presentAgent } from '@/lib/agents/present';
 import { newSecret, openSecrets, sealSecrets } from '@/lib/agents/store';
+import { goLiveCheck } from '@/lib/knowledge/discovery/golive';
+import type { AssistantConfig } from '@/lib/agents/kinds';
 
 export const dynamic = 'force-dynamic';
 type Ctx = { params: Promise<{ id: string }> };
@@ -25,7 +27,7 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
   const u = await requireCampaignUser(req); if (!u.ok) return u.response;
   const { id } = await ctx.params; const a = await own(id, u);
   if (!a || !isKind(a.kind)) return NextResponse.json({ error: 'Agent not found.' }, { status: 404 });
-  const b = await req.json().catch(() => ({})) as { name?: unknown; status?: unknown; config?: unknown; secrets?: { wpPassword?: unknown; telegramToken?: unknown; rotateWebhookSecret?: unknown } };
+  const b = await req.json().catch(() => ({})) as { name?: unknown; status?: unknown; config?: unknown; secrets?: { wpPassword?: unknown; telegramToken?: unknown; rotateWebhookSecret?: unknown }; acknowledge?: unknown };
   const data: Record<string, unknown> = {};
   if (typeof b.name === 'string' && b.name.trim()) data.name = b.name.trim().slice(0, 120);
   const cfg = b.config !== undefined ? sanitizeConfig(a.kind, b.config) : sanitizeConfig(a.kind, a.config);
@@ -38,7 +40,15 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
     data.secret = sealSecrets(s);
   }
   if (b.status === 'active' || b.status === 'paused' || b.status === 'draft') {
-    if (b.status === 'active') { const issues = configIssues(a.kind, cfg); if (issues.length) return NextResponse.json({ error: issues[0], issues }, { status: 400 }); data.nextRunAt = new Date(); }
+    if (b.status === 'active') {
+      const issues = configIssues(a.kind, cfg); if (issues.length) return NextResponse.json({ error: issues[0], issues }, { status: 400 });
+      // A receptionist learning from a website that is still being read, or could not be read, only goes live if the owner says so, with the limits shown.
+      if (a.kind === 'assistant') {
+        const ac = cfg as AssistantConfig; const gl = await goLiveCheck(await u.scope(), ac.knowledgeIds, { hasNotes: ac.knowledge.trim().length > 80 }).catch(() => null);
+        if (gl?.blockers.length && b.acknowledge !== true) return NextResponse.json({ error: gl.blockers[0], needsAcknowledge: true, blockers: gl.blockers, limitations: gl.limitations }, { status: 409 });
+      }
+      data.nextRunAt = new Date();
+    }
     data.status = b.status;
   }
   const saved = await prisma.customAgent.update({ where: { id: a.id }, data });

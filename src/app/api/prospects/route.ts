@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { crmFromProspects } from '@/lib/crm/core/feeds';
 import { getToken } from 'next-auth/jwt';
 import { prisma } from '@/lib/prisma';
 import { getPlanConfig } from '@/lib/plans';
@@ -137,5 +138,6 @@ export async function POST(req: NextRequest) {
     throw e;
   }
 
+  await crmFromProspects(scope.orgId, userId, [business]);
   return NextResponse.json(toSavedProspect(prospect), { status: 201 });
 }

@@ -39,7 +39,7 @@ const comparisons = [
   {
     feature: 'Gap detection',
     clay: 'Not built in — you define the signals and scoring yourself',
-    runvax: 'Built in — flags no website, weak site, no booking, no after-hours cover, and scores the opportunity',
+    runvax: 'Built in — flags a weak site, no booking, no after-hours cover, and scores the opportunity',
   },
   {
     feature: 'Outreach',
@@ -79,7 +79,7 @@ const faqs = [
   },
   {
     q: 'What can Runvax do that Clay cannot?',
-    a: 'Runvax builds the prospect list from real-time local business data, flags which businesses have no website or no booking flow, scores the opportunity, and writes a per-business cold email, WhatsApp message, and proposal. Clay assumes you already have the list and the ICP.',
+    a: 'Runvax builds the prospect list from real-time local business data, flags which businesses have a visible gap such as no booking flow, scores the opportunity, and writes a per-business cold email, WhatsApp message, and proposal. Clay assumes you already have the list and the ICP.',
   },
   {
     q: 'Which is cheaper?',
@@ -212,7 +212,7 @@ export default function VsClayPage() {
               But if you are a freelancer or a small agency selling to restaurants, clinics,
               law firms, and salons in your city, you do not have a list. Those businesses are
               not in B2B databases and most are not on LinkedIn. They are listed locally, with
-              a phone number, a rating, and — often — no website.
+              a phone number, a rating, and an opportunity score.
             </p>
             <p className="text-gray-300">
               Runvax searches that data in real time, flags the businesses with a gap you can

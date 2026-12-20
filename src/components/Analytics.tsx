@@ -1,12 +1,17 @@
+'use client';
+
 import Script from 'next/script';
+import { usePathname } from 'next/navigation';
 
 /**
  * GA4 — no-ops until NEXT_PUBLIC_GA_MEASUREMENT_ID is set (Vercel env var).
  * Add a real "G-XXXXXXX" measurement ID from analytics.google.com to activate.
+ * Not loaded on /c/: those are customers' campaign pages, and their visitors are not RUNVAX's to measure.
  */
 export default function Analytics() {
   const gaId = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
-  if (!gaId) return null;
+  const pathname = usePathname();
+  if (!gaId || pathname?.startsWith('/c/')) return null;
 
   return (
     <>

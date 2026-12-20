@@ -1,0 +1,33 @@
+import crypto from 'node:crypto';
+import { prisma } from '@/lib/prisma';
+import { getAppUrl } from '@/lib/url';
+import { logInteraction } from '../core/service';
+
+function secret(): string {
+  const s = process.env.NEXTAUTH_SECRET || process.env.CRON_SECRET;
+  if (!s) throw new Error('NEXTAUTH_SECRET is required to sign unsubscribe links');
+  return s;
+}
+/** Signed per contact AND organization, so a link can only unsubscribe the one person from the one business that sent it. */
+export const unsubToken = (orgId: string, contactId: string) => crypto.createHmac('sha256', secret()).update(`crm-unsub:${orgId}:${contactId}`).digest('hex').slice(0, 40);
+export function verifyUnsub(orgId: string, contactId: string, token: string): boolean {
+  try { const a = Buffer.from(unsubToken(orgId, contactId)), b = Buffer.from(token); return a.length === b.length && crypto.timingSafeEqual(a, b); } catch { return false; }
+}
+export const unsubUrl = (orgId: string, contactId: string) => `${getAppUrl()}/api/unsubscribe/crm?o=${encodeURIComponent(orgId)}&c=${encodeURIComponent(contactId)}&t=${unsubToken(orgId, contactId)}`;
+
+/** Opt a contact out of (or back into) automated email. Opting out ends every open run for them and skips every message not yet sent, immediately. */
+export async function setEmailOptOut(orgId: string, contactId: string, optedOut: boolean, actorId: string | null, via: 'link' | 'staff'): Promise<boolean> {
+  const c = await prisma.crmContact.findFirst({ where: { id: contactId, orgId }, select: { id: true, emailOptOutAt: true } });
+  if (!c) return false;
+  if (optedOut) {
+    if (!c.emailOptOutAt) await prisma.crmContact.update({ where: { id: c.id }, data: { emailOptOutAt: new Date() } });
+    const now = new Date();
+    await prisma.crmAutomationRun.updateMany({ where: { orgId, contactId, status: { in: ['active', 'paused'] } }, data: { status: 'stopped', stopReason: 'opted_out', endedAt: now, nextAt: null } });
+    await prisma.crmAutomationSend.updateMany({ where: { orgId, contactId, status: { in: ['pending_approval', 'scheduled'] } }, data: { status: 'skipped', skipReason: 'opted_out' } });
+    if (!c.emailOptOutAt) await logInteraction(prisma, { orgId, contactId, kind: 'optout', summary: via === 'link' ? 'Unsubscribed from automated email using the link in an email.' : 'Marked as unsubscribed from automated email by your team.', actorId });
+  } else if (c.emailOptOutAt) {
+    await prisma.crmContact.update({ where: { id: c.id }, data: { emailOptOutAt: null } });
+    await logInteraction(prisma, { orgId, contactId, kind: 'optout', summary: 'Automated email was switched back on by your team (the customer asked to be contacted again).', actorId });
+  }
+  return true;
+}

@@ -4,6 +4,8 @@ import { requireCampaignUser } from '@/lib/campaignAuth';
 import { rateLimit } from '@/lib/rateLimiter';
 import { addPdf, addQa, addTable, addText, addWebsite } from '@/lib/knowledge/ingest';
 import { LIMITS } from '@/lib/knowledge/text';
+import { discoveryEnabled } from '@/lib/knowledge/discovery/enabled';
+import { createWebsiteSource, KnowledgeAccessError } from '@/lib/knowledge/discovery/manage';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -13,10 +15,11 @@ const present = (s: { id: string; kind: string; name: string; status: string; er
 /** GET: the user's knowledge sources. */
 export async function GET(req: NextRequest) {
   const u = await requireCampaignUser(req); if (!u.ok) return u.response;
-  const rows = await prisma.knowledgeSource.findMany({ where: { userId: u.userId }, orderBy: { createdAt: 'desc' }, take: 50 });
-  const counts = await prisma.knowledgeChunk.groupBy({ by: ['sourceId'], where: { userId: u.userId }, _count: true });
+  const scope = await u.scope();
+  const rows = await prisma.knowledgeSource.findMany({ where: scope.where, orderBy: { createdAt: 'desc' }, take: 50 });
+  const counts = await prisma.knowledgeChunk.groupBy({ by: ['sourceId'], where: scope.where, _count: true });
   const n = new Map(counts.map((c) => [c.sourceId, c._count]));
-  return NextResponse.json({ sources: rows.map((s) => present(s, n.get(s.id) ?? 0)), limits: { sources: LIMITS.sourcesPerUser, pdfMb: 4, pages: LIMITS.pages } });
+  return NextResponse.json({ sources: rows.map((s) => present(s, n.get(s.id) ?? 0)), discovery: discoveryEnabled(), limits: { sources: LIMITS.sourcesPerUser, pdfMb: 4, pages: LIMITS.pages } });
 }
 
 /**
@@ -40,6 +43,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Unknown kind of knowledge.' }, { status: 400 });
     }
     const b = await req.json().catch(() => ({})) as { kind?: unknown; url?: unknown; name?: unknown; text?: unknown; csv?: unknown };
+    if (b.kind === 'website' && discoveryEnabled()) {
+      // Automatic discovery: the source is created and its first read is queued; the page polls /knowledge/[id]/site for progress.
+      const r = await createWebsiteSource(await u.scope(), typeof b.url === 'string' ? b.url : '');
+      return NextResponse.json({ source: present(r.source, 0), discovery: true, existing: !r.created }, { status: r.created ? 201 : 200 });
+    }
     if (b.kind === 'website') { const r = await addWebsite(u.userId, typeof b.url === 'string' ? b.url : ''); return NextResponse.json({ source: present(r.source, r.chunks), note: r.note }, { status: 201 }); }
     if (b.kind === 'text') { const r = await addText(u.userId, String(b.name ?? ''), String(b.text ?? '')); return NextResponse.json({ source: present(r.source, r.chunks) }, { status: 201 }); }
     if (b.kind === 'table' || b.kind === 'qa') {
@@ -49,6 +57,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Unknown kind of knowledge.' }, { status: 400 });
   } catch (e) {
     // Errors from the ingest code are written as plain sentences for the user.
+    if (e instanceof KnowledgeAccessError) return NextResponse.json({ error: e.message }, { status: e.status });
     return NextResponse.json({ error: e instanceof Error && e.message ? e.message.slice(0, 300) : 'Could not add that. Try again.' }, { status: 400 });
   }
 }

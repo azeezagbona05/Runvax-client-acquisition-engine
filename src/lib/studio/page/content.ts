@@ -1,0 +1,104 @@
+import { cleanLine } from '../sanitize';
+import type { StudioAdContent, StudioBrief, StudioStrategy } from '../types';
+
+export const LAYOUTS = ['classic', 'split', 'minimal'] as const;
+export type Layout = (typeof LAYOUTS)[number];
+export const LAYOUT_LABEL: Record<Layout, string> = { classic: 'Classic: centred hero, form below', split: 'Split: text on the left, form on the right', minimal: 'Minimal: short and focused' };
+export const FORM_FIELDS = ['name', 'email', 'phone', 'message'] as const;
+export type FormFieldKey = (typeof FORM_FIELDS)[number];
+export const SECTIONS = ['hero', 'service', 'benefits', 'trust', 'form', 'contact'] as const;
+export type SectionKey = (typeof SECTIONS)[number];
+
+export interface PageContent {
+  business: string;
+  headline: string;
+  subheadline: string;
+  ctaText: string;
+  brandColor: string;
+  heroImage: { url: string; alt: string } | null;
+  service: { title: string; text: string };
+  benefits: Array<{ title: string; text: string }>;
+  /** Only what the business supplied. Nothing is ever written for them. */
+  testimonials: Array<{ quote: string; author: string }>;
+  form: { fields: Array<{ key: FormFieldKey; label: string; required: boolean }>; buttonText: string; successMessage: string; consentText: string };
+  contact: { phone: string; whatsapp: string; email: string; address: string };
+  privacyNote: string;
+  show: Record<SectionKey, boolean>;
+}
+
+export const DEFAULT_BRAND = '#7c3aed';
+const FIELD_LABEL: Record<FormFieldKey, string> = { name: 'Your name', email: 'Email', phone: 'Phone', message: 'Message' };
+
+/** A public image URL: https only, no credentials, no embedded script. Anything else is dropped. */
+export function cleanUrl(v: unknown): string {
+  if (typeof v !== 'string') return '';
+  const t = v.trim();
+  if (t.length > 1000 || /[\s<>"']/.test(t)) return '';
+  try { const u = new URL(t); return u.protocol === 'https:' && !u.username && !u.password ? u.toString() : ''; } catch { return ''; }
+}
+export const cleanColor = (v: unknown): string => (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v.trim()) ? v.trim().toLowerCase() : DEFAULT_BRAND);
+const cleanPhone = (v: unknown) => { const s = cleanLine(v, 30); return /^[+\d][\d\s().-]{4,}$/.test(s) ? s : ''; };
+const cleanEmail = (v: unknown) => { const s = cleanLine(v, 190); return /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(s) ? s : ''; };
+
+export const phoneHref = (p: string) => `tel:${p.replace(/[^\d+]/g, '')}`;
+export const whatsappHref = (p: string, text = '') => { const d = p.replace(/\D/g, ''); return d.length >= 7 ? `https://wa.me/${d}${text ? `?text=${encodeURIComponent(text)}` : ''}` : ''; };
+
+export function defaultForm(): PageContent['form'] {
+  return {
+    fields: [{ key: 'name', label: FIELD_LABEL.name, required: true }, { key: 'email', label: FIELD_LABEL.email, required: true }, { key: 'phone', label: FIELD_LABEL.phone, required: false }, { key: 'message', label: FIELD_LABEL.message, required: false }],
+    buttonText: 'Send enquiry', successMessage: 'Thank you. We have your details and will be in touch.', consentText: 'I agree to be contacted about my enquiry.',
+  };
+}
+
+export function sanitizePageContent(raw: unknown): PageContent {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const o = (k: string) => (r[k] && typeof r[k] === 'object' ? r[k] : {}) as Record<string, unknown>;
+  const arr = (v: unknown, n: number) => (Array.isArray(v) ? v.slice(0, n) : []);
+  const hero = o('heroImage'); const heroUrl = cleanUrl(hero.url);
+  const form = o('form'); const d = defaultForm();
+  const seen = new Set<string>();
+  const fields = arr(form.fields, 4).map((f) => (f && typeof f === 'object' ? f : {}) as Record<string, unknown>)
+    .filter((f) => (FORM_FIELDS as readonly string[]).includes(f.key as string) && !seen.has(f.key as string) && !!seen.add(f.key as string))
+    .map((f) => ({ key: f.key as FormFieldKey, label: cleanLine(f.label, 60) || FIELD_LABEL[f.key as FormFieldKey], required: f.required === true }));
+  // A form someone can submit needs a way to reply: at least one of email or phone is always collected, and required if it is the only one.
+  const list = fields.length ? fields : d.fields;
+  if (!list.some((f) => f.key === 'email' || f.key === 'phone')) list.push({ key: 'email', label: FIELD_LABEL.email, required: true });
+  const contact = o('contact'); const service = o('service'); const show = o('show');
+  const sh = (k: SectionKey, def: boolean) => (typeof show[k] === 'boolean' ? (show[k] as boolean) : def);
+  return {
+    business: cleanLine(r.business, 160), headline: cleanLine(r.headline, 120), subheadline: cleanLine(r.subheadline, 400), ctaText: cleanLine(r.ctaText, 40) || 'Get in touch',
+    brandColor: cleanColor(r.brandColor), heroImage: heroUrl ? { url: heroUrl, alt: cleanLine(hero.alt, 160) } : null,
+    service: { title: cleanLine(service.title, 120), text: cleanLine(service.text, 1200) },
+    benefits: arr(r.benefits, 6).map((b) => (b && typeof b === 'object' ? b : {}) as Record<string, unknown>).map((b) => ({ title: cleanLine(b.title, 80), text: cleanLine(b.text, 240) })).filter((b) => b.title),
+    testimonials: arr(r.testimonials, 4).map((t) => (t && typeof t === 'object' ? t : {}) as Record<string, unknown>).map((t) => ({ quote: cleanLine(t.quote, 400), author: cleanLine(t.author, 80) })).filter((t) => t.quote && t.author),
+    form: { fields: list, buttonText: cleanLine(form.buttonText, 40) || d.buttonText, successMessage: cleanLine(form.successMessage, 200) || d.successMessage, consentText: cleanLine(form.consentText, 200) || d.consentText },
+    contact: { phone: cleanPhone(contact.phone), whatsapp: cleanPhone(contact.whatsapp), email: cleanEmail(contact.email), address: cleanLine(contact.address, 240) },
+    privacyNote: cleanLine(r.privacyNote, 400),
+    show: { hero: true, service: sh('service', true), benefits: sh('benefits', true), trust: sh('trust', true), form: sh('form', true), contact: sh('contact', true) },
+  };
+}
+
+/** Which sections will actually render: switched on AND having something to show. A section with nothing in it is omitted rather than padded. */
+export function visibleSections(c: PageContent): Record<SectionKey, boolean> {
+  const hasContact = !!(c.contact.phone || c.contact.whatsapp || c.contact.email || c.contact.address);
+  return {
+    hero: true, service: c.show.service && !!(c.service.title || c.service.text), benefits: c.show.benefits && c.benefits.length > 0,
+    trust: c.show.trust && c.testimonials.length > 0, form: c.show.form, contact: c.show.contact && hasContact,
+  };
+}
+
+/** The first draft of a page, built only from what the campaign already holds. No benefits, testimonials, prices or images are made up: those start empty. */
+export function pageFromCampaign(brief: StudioBrief, strategy: StudioStrategy, ad: StudioAdContent): PageContent {
+  const offer = brief.offer;
+  const headline = ad.headlines[0] || (offer ? `${offer}${brief.location ? ` in ${brief.location}` : ''}` : strategy.name);
+  return sanitizePageContent({
+    business: brief.business, headline, subheadline: strategy.valueProposition || ad.primaryText[0] || '', ctaText: strategy.cta || ad.ctas[0] || 'Get in touch',
+    service: { title: offer, text: brief.audience ? `For ${brief.audience}.` : '' }, benefits: [], testimonials: [], form: defaultForm(),
+    privacyNote: `Your details are sent to ${brief.business || 'the business'} so they can reply to your enquiry.`,
+  });
+}
+
+// ── slugs ──
+export const RESERVED_SLUGS = new Set(['admin', 'api', 'new', 'preview', 'c', 'app', 'www', 'login', 'signin', 'dashboard', 'static', 'assets', 'null', 'undefined']);
+export const slugify = (s: string): string => s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 56).replace(/-+$/g, '');
+export const validSlug = (s: unknown): s is string => typeof s === 'string' && /^[a-z0-9](?:[a-z0-9-]{1,62}[a-z0-9])$/.test(s) && !RESERVED_SLUGS.has(s) && !s.includes('--');

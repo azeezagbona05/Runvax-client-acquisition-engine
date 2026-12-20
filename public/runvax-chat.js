@@ -23,7 +23,17 @@
     if (cfg.privacyUrl) { var pa = document.createElement('a'); pa.href = cfg.privacyUrl; pa.target = '_blank'; pa.rel = 'noopener'; pa.textContent = 'Privacy'; pa.style.cssText = 'color:' + color; note.appendChild(pa); }
     form.appendChild(inp); form.appendChild(send); box.appendChild(head); box.appendChild(log); box.appendChild(form); box.appendChild(note); root.appendChild(box); root.appendChild(btn); document.body.appendChild(root);
     function bubble(text, mine) { var b = el('div', 'max-width:85%;padding:9px 12px;border-radius:14px;white-space:pre-wrap;word-break:break-word;' + (mine ? 'align-self:flex-end;background:' + color + ';color:#fff' : 'align-self:flex-start;background:#fff;border:1px solid #e2e8f0'), text); log.appendChild(b); log.scrollTop = log.scrollHeight; return b; }
-    var opened = false, code = '';
+    var opened = false, code = '', talked = false, seen = Date.now();
+    try { seen = Number(localStorage.getItem('rvx_seen_' + key)) || seen; } catch (e) {}
+    // When a team member takes the conversation over, their replies arrive here. Checked every 6s, only while the chat is open and the visitor has written.
+    setInterval(function () {
+      if (!talked || box.style.display === 'none' || document.hidden) return;
+      fetch(api + '?sid=' + encodeURIComponent(sid) + '&since=' + seen, { credentials: 'omit', cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+        if (!d || !d.staff) return;
+        d.staff.forEach(function (m) { if (m.at > seen) { seen = m.at; bubble('Team: ' + m.t, false); } });
+        try { localStorage.setItem('rvx_seen_' + key, String(seen)); } catch (e) {}
+      }).catch(function () {});
+    }, 6000);
     // Staff-only agents: the access code is asked first, kept for this browser tab only, and sent with each message.
     try { code = sessionStorage.getItem('rvx_code_' + key) || ''; } catch (e) {}
     function askCode() { inp.type = 'password'; inp.placeholder = 'Staff access code'; bubble('This assistant is for staff. Please type your access code.', false); }
@@ -31,7 +41,7 @@
     form.onsubmit = function (e) {
       e.preventDefault(); var t = inp.value.trim(); if (!t) return; inp.value = '';
       if (cfg.needsCode && !code) { code = t; try { sessionStorage.setItem('rvx_code_' + key, code); } catch (x) {} inp.type = 'text'; inp.placeholder = 'Type your message'; bubble('••••', true); bubble(cfg.greeting, false); return; }
-      bubble(t, true); var wait = bubble('…', false); send.disabled = true;
+      bubble(t, true); talked = true; var wait = bubble('…', false); send.disabled = true;
       fetch(api, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sid: sid, message: t, code: code || undefined }), credentials: 'omit' })
         .then(function (r) { return r.json(); }).then(function (d) { wait.textContent = d.reply || 'Sorry, something went wrong.'; if (d.needsCode) { code = ''; try { sessionStorage.removeItem('rvx_code_' + key); } catch (x) {} askCode(); } })
         .catch(function () { wait.textContent = 'Sorry, I could not reach the team right now. Please try again.'; })

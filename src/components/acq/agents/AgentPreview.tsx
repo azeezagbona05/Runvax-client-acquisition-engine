@@ -57,7 +57,7 @@ function ChatTry({ cfg }: { cfg: AssistantConfig }) {
     const history = turns; setTurns([...turns, { r: 'v', t }]);
     const { ok, j } = await post(cfg, 'assistant', { message: t, history }); setBusy(false);
     if (!ok) { setErr(j.error || 'Could not get a reply.'); return; }
-    setTurns((p) => [...p, { r: 'a', t: j.reply }]); setNote(j.notice ?? ''); if (j.handoff) setHandoff(true); setSrc(j.source === 'ai' ? 'Answered by AI' : 'Answered by the built-in replies (no AI available)');
+    setTurns((p) => [...p, { r: 'a', t: j.reply }]); setNote(j.notice ?? ''); if (j.handoff) setHandoff(true); setSrc(`${j.source === 'ai' ? 'Answered by AI' : 'Answered by the built-in replies (no AI available)'}${j.usedKnowledge ? `. Used ${j.usedKnowledge} piece${j.usedKnowledge === 1 ? '' : 's'} of your knowledge${Array.isArray(j.knowledgeSources) && j.knowledgeSources.length ? ` (${j.knowledgeSources.map((x: { name: string }) => x.name).join(', ')})` : ''}` : '. Nothing from your knowledge matched this question'}${j.unsettled ? `. ${j.unsettled} detail${j.unsettled === 1 ? ' is' : 's are'} unsettled, so it will not quote ${j.unsettled === 1 ? 'it' : 'them'}` : ''}.`);
     setGot((p) => ({ ...p, ...Object.fromEntries(Object.entries(j.visitor ?? {}).filter(([, x]) => x)) }));
   }
   const captured = Object.entries(got).filter(([, x]) => x);

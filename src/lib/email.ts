@@ -198,7 +198,7 @@ export function welcomeEmailHtml(name: string, appUrl: string, appName: string):
       </tr>
     </table>
     ${ctaButton('Start finding clients', appUrl)}
-    ${securityNotice('💡 <strong style="color:#475569;">Pro tip:</strong> Businesses with no website and 4+ stars are your best leads — they already have paying customers but zero online presence.')}
+    ${securityNotice('💡 <strong style="color:#475569;">Pro tip:</strong> Businesses with 4+ stars are your best leads — they already have paying customers and a reputation to build on.')}
   `;
   return emailShell(appName, body, `Here's how to land your first paying client with ${appName} this week.`);
 }

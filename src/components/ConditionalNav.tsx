@@ -49,8 +49,8 @@ function AppShell({ children }: { children: React.ReactNode }) {
 export default function ConditionalNav({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
 
-  // Admin routes, public demo sites and Client Acquisition have their own standalone layout
-  if (pathname.startsWith('/admin') || pathname.startsWith('/demo') || pathname.startsWith('/chat') || pathname.startsWith('/client-acquisition')) return <>{children}</>;
+  // Admin routes, public demo sites, campaign landing pages (/c/, a business's own page: no RUNVAX chrome), Client Acquisition and the Growth Command Centre have their own standalone layout
+  if (pathname.startsWith('/admin') || pathname.startsWith('/demo') || pathname.startsWith('/chat') || pathname.startsWith('/c/') || pathname.startsWith('/client-acquisition') || pathname === '/crm' || pathname.startsWith('/crm/') || pathname === '/growth' || pathname.startsWith('/growth/')) return <>{children}</>;
 
   return (
     <SidebarProvider>

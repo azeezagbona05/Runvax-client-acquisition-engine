@@ -48,7 +48,7 @@ export function SiteBanner({ light = false }: { light?: boolean }) {
   );
 }
 
-const APP_PATHS = ['/client-acquisition', '/command-centre', '/dashboard', '/pipeline', '/settings', '/email-campaigns', '/market-brief'];
+const APP_PATHS = ['/client-acquisition', '/crm', '/command-centre', '/dashboard', '/pipeline', '/settings', '/email-campaigns', '/market-brief'];
 
 /**
  * Maintenance mode: the app areas show a "back soon" page to everyone except a signed-in admin. Marketing pages, sign-in

@@ -1,0 +1,85 @@
+import { prisma } from '@/lib/prisma';
+import { recordEnquiry, logInteraction, CrmError } from '@/lib/crm/core/service';
+import { cleanText, normEmail, normPhone } from '@/lib/crm/core/normalize';
+import { sanitizeBrief } from '../sanitize';
+import { LEAD_CAPTURE_READY } from './store';
+import { sanitizePageContent } from './content';
+import { notifyNewCampaignLead } from '../notify';
+import { recordEvent } from '../tracking/record';
+
+export const MAX_BODY = 8_000;
+export const HOURLY_PAGE_CAP = 300;
+const ID_RE = /^[A-Za-z0-9_-]{16,64}$/;
+
+export interface Attribution { referrerHost: string | null; utmSource: string | null; utmMedium: string | null; utmCampaign: string | null; utmContent: string | null; utmTerm: string | null }
+const utm = (v: unknown) => { const s = typeof v === 'string' ? v.replace(/[^\w .:@+%|/\-]/g, '').trim().slice(0, 100) : ''; return s || null; };
+export function hostOfReferrer(v: unknown): string | null {
+  if (typeof v !== 'string' || !v || v.length > 2000) return null;
+  try { const u = new URL(v); return /^https?:$/.test(u.protocol) ? u.hostname.replace(/^www\./, '').slice(0, 191) : null; } catch { return null; }
+}
+export function cleanAttribution(raw: unknown): Attribution {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  return { referrerHost: hostOfReferrer(r.referrer), utmSource: utm(r.utm_source), utmMedium: utm(r.utm_medium), utmCampaign: utm(r.utm_campaign), utmContent: utm(r.utm_content), utmTerm: utm(r.utm_term) };
+}
+
+export type CaptureResult = { status: number; body: { ok: boolean; message?: string; error?: string; fields?: string[] } };
+const fail = (status: number, error: string, fields?: string[]): CaptureResult => ({ status, body: { ok: false, error, fields } });
+
+/**
+ * Accepts one landing-page enquiry. The organization and campaign come from the PUBLISHED page found by its address, never from anything the visitor sends.
+ * Validates against that page's own form settings, records the person in the unified CRM (recordEnquiry: one contact per person, an open enquiry is reused
+ * rather than duplicated), stores attribution and consent, and lets the CRM's existing automations and notifications take it from there.
+ */
+/** `visitor` is set only when the visitor's browser has not asked not to be tracked; without it no analytics event is written (the enquiry itself is still recorded). */
+export async function captureLead(slug: string, raw: unknown, visitor: string | null = null, now = new Date()): Promise<CaptureResult> {
+  if (!LEAD_CAPTURE_READY) return fail(404, 'Not found');
+  const b = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  // A bot filled the hidden field. Say thanks and store nothing, so it learns nothing.
+  if (typeof b.website === 'string' && b.website.trim()) return { status: 200, body: { ok: true, message: 'Thank you.' } };
+
+  const page = await prisma.campaignPage.findUnique({ where: { slug }, include: { org: { select: { status: true } }, studio: { select: { id: true, name: true, brief: true, status: true } } } });
+  if (!page || page.org.status !== 'active' || page.status !== 'published' || !page.publishedContent || page.studio.status === 'archived') return fail(404, 'This page is not available.');
+  const content = sanitizePageContent(page.publishedContent);
+  if (!content.show.form) return fail(404, 'This page is not available.');
+
+  // Only the fields this form actually offers are read; anything else the sender adds is ignored.
+  const offered = new Map(content.form.fields.map((f) => [f.key, f]));
+  const val = (k: 'name' | 'email' | 'phone' | 'message') => (offered.has(k) ? b[k] : undefined);
+  const name = cleanText(val('name'), 200); const emailRaw = cleanText(val('email'), 190); const phoneRaw = cleanText(val('phone'), 40); const message = cleanText(val('message'), 1000);
+  const email = normEmail(emailRaw); const phone = normPhone(phoneRaw);
+  const bad: string[] = [];
+  if (emailRaw && !email) bad.push('email');
+  if (phoneRaw && !phone) bad.push('phone');
+  for (const f of content.form.fields) {
+    const have = f.key === 'name' ? name : f.key === 'email' ? email : f.key === 'phone' ? phone : message;
+    if (f.required && !have && !bad.includes(f.key)) bad.push(f.key);
+  }
+  if (!bad.length && !email && !phone) bad.push(offered.has('email') ? 'email' : 'phone');
+  if (bad.length) return fail(400, 'Please check the highlighted details.', bad);
+  if (b.consent !== true) return fail(400, 'Please tick the box to agree to be contacted.', ['consent']);
+
+  const submissionId = typeof b.submissionId === 'string' && ID_RE.test(b.submissionId) ? b.submissionId : null;
+  const thanks: CaptureResult = { status: 200, body: { ok: true, message: content.form.successMessage } };
+  if (submissionId && (await prisma.campaignSubmission.findUnique({ where: { pageId_submissionId: { pageId: page.id, submissionId } }, select: { id: true } }))) return thanks;
+  if ((await prisma.campaignSubmission.count({ where: { pageId: page.id, createdAt: { gt: new Date(now.getTime() - 3_600_000) } } })) >= HOURLY_PAGE_CAP) return fail(429, 'This page is getting a lot of enquiries right now. Please try again shortly.');
+
+  const sid = submissionId ?? `s${now.getTime().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
+  const brief = sanitizeBrief(page.studio.brief); const attr = cleanAttribution(b.attribution);
+  let r;
+  try {
+    r = await recordEnquiry(page.orgId, { name, email, phone, source: 'campaign', sourceRef: `${page.studioId}:${sid}`, service: brief.offer || page.studio.name, summary: message ?? `Enquiry from the "${page.studio.name}" landing page`, message });
+  } catch (e) { if (e instanceof CrmError) return fail(400, 'We could not save your details. Please check them and try again.'); throw e; }
+
+  const lines = [`Campaign: ${page.studio.name}`, `Page: /c/${slug}`, `Referrer: ${attr.referrerHost ?? 'none (direct or hidden)'}`, ...(['utmSource', 'utmMedium', 'utmCampaign', 'utmContent', 'utmTerm'] as const).map((k) => `${k.replace('utm', 'utm_').toLowerCase()}: ${attr[k] ?? '-'}`), `Submitted: ${now.toISOString()}`, `Consent given: "${content.form.consentText}"`];
+  await logInteraction(prisma, { orgId: page.orgId, contactId: r.contactId, leadId: r.leadId, kind: 'system', summary: `Submitted the "${page.studio.name}" landing page`.slice(0, 600), body: lines.join('\n'), refType: 'campaign', refId: page.studioId, at: now });
+  try {
+    await prisma.campaignSubmission.create({ data: { orgId: page.orgId, studioId: page.studioId, pageId: page.id, submissionId: sid, contactId: r.contactId, leadId: r.leadId, createdContact: r.createdContact, createdLead: r.createdLead, campaignName: page.studio.name.slice(0, 160), landingPath: `/c/${slug}`, ...attr, consentText: content.form.consentText, consentAt: now } });
+  } catch (e) { if ((e as { code?: string }).code !== 'P2002') throw e; return thanks; } // the same submission landed twice at once
+  if (visitor) {
+    // A request is only ever a request: "appointment_confirmed" is never written from a public form.
+    const kinds = [['form_submitted', `sub:${sid}`], ...(brief.objective === 'appointments' ? [['appointment_requested', `apt:${sid}`]] : [])] as const;
+    for (const [kind, eventId] of kinds) await recordEvent(page, kind as 'form_submitted' | 'appointment_requested', eventId, visitor, attr, now).catch(() => null);
+  }
+  if (r.createdLead) void notifyNewCampaignLead({ orgId: page.orgId, campaign: page.studio.name, name, email, phone, message }).catch(() => null);
+  return thanks;
+}

@@ -335,7 +335,7 @@ export async function gcalFinish(code: string, state: string): Promise<Result & 
   return { ok: true, message: 'Connected', userId: st.userId };
 }
 
-async function gcalToken(userId: string, orgId?: string): Promise<{ token: string; tz: string } | Result> {
+export async function gcalToken(userId: string, orgId?: string): Promise<{ token: string; tz: string } | Result> {
   const c = orgId ? await getOrgIntegration(orgId, 'gcal') : await getConnection(userId, 'gcal');
   if (!c?.secrets.refreshToken) return fail('Google Calendar is not connected.');
   const res = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ refresh_token: c.secrets.refreshToken, client_id: process.env.GOOGLE_CLIENT_ID ?? '', client_secret: process.env.GOOGLE_CLIENT_SECRET ?? '', grant_type: 'refresh_token' }) });

@@ -1,0 +1,107 @@
+'use client';
+import Link from 'next/link';
+import { useEffect, useState } from 'react';
+import { api, useApi, useMembers, day, SOURCE_LABEL } from '@/components/crm/api';
+import { Err, Pill, Title, sourceLabel } from '@/components/crm/parts';
+import { Card, EmptyState, Skeleton } from '@/components/acq/ui';
+import { money } from '@/components/crm/money';
+
+interface Stage { id: string; name: string; kind: string }
+interface Pipe { id: string; name: string; currency: string; stages: Stage[] }
+interface Opp { id: string; title: string; value: number | null; stageId: string; status: string; assigneeId: string | null; expectedCloseAt: string | null; source: string; companyName: string | null; contact: { id: string; name: string | null; email: string | null; phone: string | null } }
+interface Data { pipelines: Pipe[]; pipelineId: string; opportunities: Opp[]; summary: { open: { count: number; value: number }; won: { count: number; value: number }; lost: { count: number; value: number }; winRate: number | null; byStage: Record<string, { count: number; value: number }> } }
+const who = (c: Opp['contact']) => c.name || c.email || c.phone || 'Unnamed';
+
+export default function PipelinePage() {
+  const [pipelineId, setPipeline] = useState(''), [view, setView] = useState<'board' | 'list'>('board'), [q, setQ] = useState(''), [assignee, setAssignee] = useState(''), [source, setSource] = useState(''), [status, setStatus] = useState('');
+  const [adding, setAdding] = useState(false), [forContact, setForContact] = useState(''), [err, setErr] = useState(''), [over, setOver] = useState('');
+  const { members, name } = useMembers();
+  const { data, error, reload } = useApi<Data>(`/api/crm-core/opportunities?pipelineId=${pipelineId}&q=${encodeURIComponent(q)}&assignee=${assignee}&source=${source}&status=${view === 'list' ? status : ''}`);
+  useEffect(() => { const c = new URLSearchParams(window.location.search).get('contact'); if (c) { setForContact(c); setAdding(true); } }, []);
+  const pipe = data?.pipelines.find((p) => p.id === data.pipelineId);
+  const move = async (id: string, stageId: string) => { const r = await api(`/api/crm-core/opportunities/${id}`, { method: 'PATCH', body: { stageId } }); if (r.ok) { setErr(''); reload(); } else setErr(r.error); };
+  const cur = pipe?.currency ?? 'USD';
+  const stageSelect = (o: Opp) => <select className="acq-input" aria-label={`Stage of ${o.title}`} value={o.stageId} onChange={(e) => void move(o.id, e.target.value)} style={{ height: 32, padding: '0 8px', fontSize: 12.5 }}>{pipe!.stages.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>;
+  return (
+    <>
+      <Title title="Sales pipeline" sub="What you might sell, to whom, and how far along it is." right={<button className="acq-btn acq-btn-primary" onClick={() => setAdding((v) => !v)}>New opportunity</button>} />
+      {adding && pipe && <NewOpportunity key={forContact} pipe={pipe} contactId={forContact} done={() => { setAdding(false); setForContact(''); reload(); }} />}
+      <Err msg={error || err} />
+      {data && <div className="crm-grid" style={{ marginBottom: 14 }}>
+        <div className="crm-stat"><b>{money(data.summary.open.value, cur)}</b><span>{data.summary.open.count} open</span></div>
+        <div className="crm-stat"><b>{money(data.summary.won.value, cur)}</b><span>{data.summary.won.count} won</span></div>
+        <div className="crm-stat"><b>{data.summary.lost.count}</b><span>Lost</span></div>
+        <div className="crm-stat"><b>{data.summary.winRate === null ? 'No data' : `${data.summary.winRate}%`}</b><span>Won, of those closed</span></div>
+      </div>}
+      <Card>
+        <div className="crm-bar">
+          {data && data.pipelines.length > 1 && <select className="acq-input" aria-label="Pipeline" value={data.pipelineId} onChange={(e) => setPipeline(e.target.value)} style={{ width: 'auto' }}>{data.pipelines.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>}
+          <div className="crm-seg" role="group" aria-label="View">{(['board', 'list'] as const).map((v) => <button key={v} type="button" className={`acq-btn acq-btn-sm${view === v ? ' acq-btn-primary' : ''}`} aria-pressed={view === v} onClick={() => setView(v)}>{v === 'board' ? 'Board' : 'List'}</button>)}</div>
+          <input className="acq-input" aria-label="Search opportunities" placeholder="Search opportunity or customer" value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: 1, minWidth: 180 }} />
+          <select className="acq-input" aria-label="Salesperson" value={assignee} onChange={(e) => setAssignee(e.target.value)} style={{ width: 'auto' }}><option value="">Everyone</option><option value="me">Mine</option><option value="none">Unassigned</option>{members.map((m) => <option key={m.userId} value={m.userId}>{name(m.userId)}</option>)}</select>
+          <select className="acq-input" aria-label="Source" value={source} onChange={(e) => setSource(e.target.value)} style={{ width: 'auto' }}><option value="">Any source</option>{Object.entries(SOURCE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+          {view === 'list' && <select className="acq-input" aria-label="Result" value={status} onChange={(e) => setStatus(e.target.value)} style={{ width: 'auto' }}><option value="">Any result</option><option value="open">Open</option><option value="won">Won</option><option value="lost">Lost</option></select>}
+        </div>
+        {!data || !pipe ? (!error && <Skeleton h={160} />) : view === 'board' ? (
+          <div style={{ display: 'grid', gridAutoFlow: 'column', gridAutoColumns: 'minmax(220px, 1fr)', gap: 10, overflowX: 'auto', paddingBottom: 6 }}>
+            {pipe.stages.map((s) => {
+              const rows = data.opportunities.filter((o) => o.stageId === s.id), t = data.summary.byStage[s.id];
+              return (
+                <section key={s.id} aria-label={s.name} onDragOver={(e) => { e.preventDefault(); setOver(s.id); }} onDragLeave={() => setOver('')} onDrop={(e) => { e.preventDefault(); setOver(''); const id = e.dataTransfer.getData('text/plain'); if (id) void move(id, s.id); }}
+                  style={{ border: '1px solid var(--line)', borderRadius: 10, padding: 8, minHeight: 160, background: over === s.id ? 'var(--brand-faint)' : undefined }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}><b>{s.name}</b><span className="acq-faint">{t?.count ?? 0}</span></div>
+                  <div className="acq-faint" style={{ fontSize: 12 }}>{money(t?.value ?? 0, cur)}</div>
+                  {rows.map((o) => (
+                    <article key={o.id} draggable onDragStart={(e) => e.dataTransfer.setData('text/plain', o.id)} className="acq-card" style={{ padding: 8, marginTop: 8, cursor: 'grab' }}>
+                      <Link href={`/crm/pipeline/${o.id}`} style={{ fontWeight: 600, fontSize: 13.5, overflowWrap: 'anywhere' }}>{o.title}</Link>
+                      <div className="acq-sub" style={{ fontSize: 12.5 }}>{who(o.contact)}{o.companyName ? ` · ${o.companyName}` : ''}</div>
+                      <div style={{ fontSize: 12.5, margin: '2px 0 6px' }}>{money(o.value, cur)}{o.expectedCloseAt ? ` · ${day(o.expectedCloseAt)}` : ''}</div>
+                      {stageSelect(o)}
+                    </article>))}
+                </section>);
+            })}
+          </div>
+        ) : data.opportunities.length === 0 ? <EmptyState title="No opportunities" body="Add one when a customer is considering buying something." /> : (
+          <div style={{ overflowX: 'auto' }}><table className="crm-table" style={{ minWidth: 760 }}><thead><tr><th>Opportunity</th><th>Customer</th><th>Value</th><th>Stage</th><th>Salesperson</th><th>Expected close</th><th>Source</th></tr></thead>
+            <tbody>{data.opportunities.map((o) => (
+              <tr key={o.id}><td><Link href={`/crm/pipeline/${o.id}`} style={{ fontWeight: 600 }}>{o.title}</Link></td><td><Link href={`/crm/contacts/${o.contact.id}`}>{who(o.contact)}</Link>{o.companyName && <div className="acq-faint" style={{ fontSize: 12.5 }}>{o.companyName}</div>}</td><td>{money(o.value, cur)}</td>
+                <td>{stageSelect(o)}{o.status !== 'open' && <> <Pill tone={o.status === 'won' ? 'acq-pill-green' : 'acq-pill-gray'}>{o.status === 'won' ? 'Won' : 'Lost'}</Pill></>}</td><td>{name(o.assigneeId)}</td><td>{o.expectedCloseAt ? day(o.expectedCloseAt) : '—'}</td><td>{sourceLabel(o.source)}</td></tr>))}</tbody></table></div>
+        )}
+      </Card>
+    </>
+  );
+}
+
+type Person = { id: string; name: string | null; email: string | null; phone: string | null };
+function NewOpportunity({ pipe, contactId, done }: { pipe: Pipe; contactId: string; done: () => void }) {
+  const [q, setQ] = useState(''), [picked, setPicked] = useState<{ id: string; label: string } | null>(null), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
+  const [f, setF] = useState({ title: '', value: '', expectedCloseAt: '', stageId: '' });
+  // Opened from a customer's record: they are already chosen.
+  const preset = useApi<{ contact: Person }>(contactId ? `/api/crm-core/contacts/${contactId}` : null);
+  useEffect(() => { const c = preset.data?.contact; if (c) setPicked({ id: c.id, label: c.name || c.email || c.phone || 'Customer' }); }, [preset.data]);
+  const found = useApi<{ contacts: Person[] }>(q.trim().length > 1 && !picked ? `/api/crm-core/contacts?q=${encodeURIComponent(q)}&limit=5` : null);
+  const save = async () => {
+    setBusy(true);
+    const r = await api('/api/crm-core/opportunities', { method: 'POST', body: { contactId: picked!.id, pipelineId: pipe.id, title: f.title, value: f.value, stageId: f.stageId || undefined, expectedCloseAt: f.expectedCloseAt ? `${f.expectedCloseAt}T12:00:00Z` : null } });
+    setBusy(false);
+    if (r.ok) done(); else setErr(r.error);
+  };
+  return (
+    <Card title={`New opportunity in ${pipe.name}`}>
+      <Err msg={err} />
+      {!picked ? <>
+        <input className="acq-input" aria-label="Find customer" placeholder="Which customer? Type a name, email or phone" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: '100%', maxWidth: 420 }} />
+        {q.trim().length > 1 && found.data && <ul className="crm-list">{found.data.contacts.length === 0 ? <li className="acq-sub" style={{ paddingTop: 8 }}>No customer matches. Add them under Contacts first.</li> : found.data.contacts.map((c) => { const label = c.name || c.email || c.phone || 'Unnamed'; return <li key={c.id} className="crm-row"><div className="grow">{label}</div><button type="button" className="acq-btn acq-btn-sm" onClick={() => setPicked({ id: c.id, label })}>Choose</button></li>; })}</ul>}
+      </> : (
+        <form className="crm-form" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+          <p style={{ fontSize: 14 }}>For <b>{picked.label}</b> <button type="button" className="acq-btn acq-btn-sm" onClick={() => setPicked(null)}>Change</button></p>
+          <label>What are they considering?<input className="acq-input" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></label>
+          <label>Value ({pipe.currency})<input className="acq-input" inputMode="decimal" value={f.value} onChange={(e) => setF({ ...f, value: e.target.value })} /></label>
+          <label>Expected close<input className="acq-input" type="date" value={f.expectedCloseAt} onChange={(e) => setF({ ...f, expectedCloseAt: e.target.value })} /></label>
+          <label>Stage<select className="acq-input" value={f.stageId || pipe.stages.find((s) => s.kind === 'open')?.id || ''} onChange={(e) => setF({ ...f, stageId: e.target.value })}>{pipe.stages.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+          <div><button type="submit" className="acq-btn acq-btn-primary" disabled={busy || !f.title.trim()}>Add opportunity</button></div>
+        </form>
+      )}
+    </Card>
+  );
+}

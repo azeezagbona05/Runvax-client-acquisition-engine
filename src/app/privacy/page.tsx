@@ -99,7 +99,7 @@ export default function PrivacyPage() {
 
         <section>
           <h2 className="text-white font-bold text-lg mb-3">9. Cookies</h2>
-          <p>We use a single session cookie (NextAuth) to keep you signed in. We do not use tracking or advertising cookies.</p>
+          <p>We use a session cookie (NextAuth) to keep you signed in. We also set one first-party cookie, kept for 90 days, that records how you first and last reached our site (for example a search engine or a linked page, and the page you landed on). If you create an account, that source is saved with it so we can see which of our pages and channels bring people to RUNVAX. We count visits to our public pages without storing your IP address. We do not use advertising cookies or share this information with advertisers. Browsers that send Do Not Track or Global Privacy Control are not recorded.</p>
         </section>
 
         <section>

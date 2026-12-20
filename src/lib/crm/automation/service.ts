@@ -1,0 +1,206 @@
+import { Prisma } from '@prisma/client';
+import { prisma } from '@/lib/prisma';
+import { atLeast } from '@/lib/org/roles';
+import { type Actor, CrmError, canSeeAll, logInteraction } from '../core/service';
+import { cleanText } from '../core/normalize';
+import { KINDS, TRIGGERS, STOP_RULES, PRESET_STOP, LIMITS, isTrigger, type Kind } from './constants';
+import { unknownVars } from './compose';
+import { enrol, deliverSend } from './engine';
+import { setEmailOptOut } from './optout';
+
+const mgr = (a: Actor) => { if (!atLeast(a.role, 'manager')) throw new CrmError(403, 'Only managers and above can change automations.'); };
+const agentUp = (a: Actor) => { if (!atLeast(a.role, 'agent')) throw new CrmError(403, 'Your role cannot do that.'); };
+const int = (v: unknown, lo: number, hi: number, what: string, d?: number) => { if ((v === undefined || v === null || v === '') && d !== undefined) return d; const n = Number(v); if (!Number.isInteger(n) || n < lo || n > hi) throw new CrmError(400, `${what} must be a whole number from ${lo} to ${hi}.`); return n; };
+
+/** Contacts this person may see (agents see their own and unassigned ones, like everywhere else in the CRM). */
+async function visibleContactIds(a: Actor): Promise<string[] | null> {
+  if (canSeeAll(a)) return null;
+  return (await prisma.crmContact.findMany({ where: { orgId: a.orgId, deletedAt: null, OR: [{ assigneeId: null }, { assigneeId: a.userId }] }, select: { id: true }, take: 20000 })).map((c) => c.id);
+}
+
+export interface StepInput { delayMinutes?: unknown; mode?: unknown; subject?: unknown; body?: unknown; instructions?: unknown }
+function parseSteps(raw: unknown) {
+  if (!Array.isArray(raw) || raw.length < 1) throw new CrmError(400, 'Add at least one message.');
+  if (raw.length > LIMITS.maxSteps) throw new CrmError(400, `At most ${LIMITS.maxSteps} messages.`);
+  return raw.map((r, i) => {
+    const x = r as StepInput; const mode = x.mode === 'ai' ? 'ai' : 'template';
+    const subject = cleanText(x.subject, LIMITS.subject) ?? '', body = typeof x.body === 'string' ? x.body.replace(/\r\n/g, '\n').trim().slice(0, LIMITS.body) : '';
+    const instructions = cleanText(x.instructions, 600);
+    if (mode === 'template' && (!subject || !body)) throw new CrmError(400, `Message ${i + 1} needs a subject and a body.`);
+    if (mode === 'ai' && !instructions) throw new CrmError(400, `Message ${i + 1} needs instructions saying what it should achieve.`);
+    const bad = unknownVars(`${subject}\n${body}`); if (bad.length) throw new CrmError(400, `Message ${i + 1} uses {{${bad[0]}}}, which does not exist. Use firstName, name, business, service, staffName or appointmentTime.`);
+    return { position: i, delayMinutes: int(x.delayMinutes, 0, LIMITS.maxDelayDays * 1440, `The wait before message ${i + 1}`, 0), mode, subject: subject || '(drafted by AI)', body, instructions };
+  });
+}
+
+export async function saveAutomation(a: Actor, id: string | null, p: Record<string, unknown>) {
+  mgr(a);
+  const existing = id ? await prisma.crmAutomation.findFirst({ where: { id, orgId: a.orgId } }) : null;
+  if (id && !existing) throw new CrmError(404, 'Automation not found');
+  const kind = (existing?.kind ?? p.kind) as Kind;
+  if (!(KINDS as readonly string[]).includes(kind)) throw new CrmError(400, 'Unknown kind.');
+  const name = cleanText(p.name, 120) ?? existing?.name; if (!name) throw new CrmError(400, 'Give it a name.');
+  const trigger = (p.trigger ?? existing?.trigger) as string;
+  if (!isTrigger(trigger) || !TRIGGERS[trigger].kinds.includes(kind)) throw new CrmError(400, 'That trigger is not available here.');
+  const requireApproval = typeof p.requireApproval === 'boolean' ? p.requireApproval : existing?.requireApproval ?? true;
+  if (requireApproval === false && existing?.requireApproval !== false && !atLeast(a.role, 'admin')) throw new CrmError(403, 'Only an owner or admin can let an automation send without approval.');
+  const stopRaw = Array.isArray(p.stopOn) ? p.stopOn.map(String) : (existing?.stopOn as string[] | undefined) ?? [...PRESET_STOP[kind]];
+  const stopOn = stopRaw.filter((s) => (STOP_RULES as readonly string[]).includes(s));
+  const cond = (p.conditions && typeof p.conditions === 'object' ? p.conditions : (existing?.conditions ?? {})) as { sources?: unknown; serviceIds?: unknown };
+  const conditions = { ...(Array.isArray(cond.sources) && cond.sources.length ? { sources: cond.sources.map(String).slice(0, 12) } : {}), ...(Array.isArray(cond.serviceIds) && cond.serviceIds.length ? { serviceIds: cond.serviceIds.map(String).slice(0, 30) } : {}) };
+  if (conditions.serviceIds) { const n = await prisma.crmService.count({ where: { orgId: a.orgId, id: { in: conditions.serviceIds } } }); if (n !== conditions.serviceIds.length) throw new CrmError(400, 'Unknown service in the conditions.'); }
+  const windowStart = int(p.windowStart, 0, 23, 'Send window start', existing?.windowStart ?? 9), windowEnd = int(p.windowEnd, 1, 24, 'Send window end', existing?.windowEnd ?? 17);
+  if (windowEnd <= windowStart) throw new CrmError(400, 'The send window must end after it starts.');
+  const data = {
+    name, trigger, requireApproval, stopOn, conditions: conditions as object, windowStart, windowEnd,
+    weekdaysOnly: typeof p.weekdaysOnly === 'boolean' ? p.weekdaysOnly : existing?.weekdaysOnly ?? true,
+    inactiveDays: trigger === 'lead_inactive' ? int(p.inactiveDays, 1, 90, 'Days of silence', existing?.inactiveDays ?? 3) : null,
+  };
+  const steps = p.steps !== undefined ? parseSteps(p.steps) : null;
+  if (!existing && !steps) throw new CrmError(400, 'Add at least one message.');
+  return prisma.$transaction(async (tx) => {
+    const row = existing ? await tx.crmAutomation.update({ where: { id: existing.id }, data }) : await tx.crmAutomation.create({ data: { ...data, orgId: a.orgId, kind, status: 'draft', createdById: a.userId } });
+    if (steps) { await tx.crmAutomationStep.deleteMany({ where: { automationId: row.id } }); await tx.crmAutomationStep.createMany({ data: steps.map((s) => ({ ...s, orgId: a.orgId, automationId: row.id })) }); }
+    return tx.crmAutomation.findUniqueOrThrow({ where: { id: row.id }, include: { steps: { orderBy: { position: 'asc' } } } });
+  });
+}
+
+export async function setAutomationStatus(a: Actor, id: string, action: 'activate' | 'pause' | 'archive') {
+  mgr(a);
+  const au = await prisma.crmAutomation.findFirst({ where: { id, orgId: a.orgId }, include: { steps: true } });
+  if (!au) throw new CrmError(404, 'Automation not found');
+  if (action === 'activate') {
+    if (!au.steps.length) throw new CrmError(400, 'Add at least one message first.');
+    const mb = await prisma.orgIntegration.findUnique({ where: { orgId_provider: { orgId: a.orgId, provider: 'mailbox' } }, select: { status: true } });
+    if (mb?.status !== 'connected') throw new CrmError(409, "Connect the organization's shared mailbox first: an owner or admin can do this in Integrations. Automations never send from anywhere else.");
+    await prisma.crmAutomation.update({ where: { id }, data: { status: 'active', activatedAt: au.activatedAt ?? new Date() } });
+  } else if (action === 'pause') {
+    await prisma.crmAutomation.update({ where: { id }, data: { status: 'paused' } });
+  } else {
+    await prisma.crmAutomation.update({ where: { id }, data: { status: 'archived' } });
+    const now = new Date();
+    await prisma.crmAutomationRun.updateMany({ where: { automationId: id, status: { in: ['active', 'paused'] } }, data: { status: 'stopped', stopReason: 'automation_archived', endedAt: now, nextAt: null } });
+    await prisma.crmAutomationSend.updateMany({ where: { orgId: a.orgId, status: { in: ['pending_approval', 'scheduled'] }, run: { automationId: id } }, data: { status: 'skipped', skipReason: 'automation_archived' } });
+  }
+  return prisma.crmAutomation.findUniqueOrThrow({ where: { id }, include: { steps: { orderBy: { position: 'asc' } } } });
+}
+
+export async function deleteAutomation(a: Actor, id: string) {
+  mgr(a);
+  const au = await prisma.crmAutomation.findFirst({ where: { id, orgId: a.orgId }, select: { id: true } });
+  if (!au) throw new CrmError(404, 'Automation not found');
+  if (await prisma.crmAutomationRun.count({ where: { automationId: id } })) throw new CrmError(409, 'It has already run for customers, so it is kept for the record. Archive it instead.');
+  await prisma.crmAutomation.delete({ where: { id } });
+}
+
+export async function listAutomations(orgId: string, kind?: string) {
+  const rows = await prisma.crmAutomation.findMany({ where: { orgId, ...(kind ? { kind } : {}), status: { not: 'archived' } }, orderBy: { createdAt: 'desc' }, include: { steps: { orderBy: { position: 'asc' } } } });
+  const ids = rows.map((r) => r.id);
+  const [active, sent] = ids.length ? await Promise.all([
+    prisma.crmAutomationRun.groupBy({ by: ['automationId'], where: { automationId: { in: ids }, status: { in: ['active', 'paused'] } }, _count: true }),
+    prisma.crmAutomationSend.findMany({ where: { orgId, status: 'sent', sentAt: { gt: new Date(Date.now() - 30 * 86_400_000) }, run: { automationId: { in: ids } } }, select: { run: { select: { automationId: true } } } }),
+  ]) : [[], []];
+  const act = new Map(active.map((g) => [g.automationId, g._count])); const snt = new Map<string, number>();
+  for (const s of sent) snt.set(s.run.automationId, (snt.get(s.run.automationId) ?? 0) + 1);
+  return rows.map((r) => ({ ...r, activeRuns: act.get(r.id) ?? 0, sentLast30d: snt.get(r.id) ?? 0 }));
+}
+
+export async function getAutomation(orgId: string, id: string) {
+  const r = await prisma.crmAutomation.findFirst({ where: { id, orgId }, include: { steps: { orderBy: { position: 'asc' } } } });
+  if (!r) throw new CrmError(404, 'Automation not found');
+  return r;
+}
+
+const nameMap = async (orgId: string, ids: string[]) => new Map((await prisma.crmContact.findMany({ where: { orgId, id: { in: Array.from(new Set(ids)) } }, select: { id: true, name: true, email: true } })).map((c) => [c.id, c]));
+
+export async function listRuns(a: Actor, f: { automationId?: string; status?: string; contactId?: string; kind?: string; limit?: number }) {
+  const vis = await visibleContactIds(a);
+  const where: Prisma.CrmAutomationRunWhereInput = { orgId: a.orgId, ...(f.automationId ? { automationId: f.automationId } : {}), ...(f.status === 'open' ? { status: { in: ['active', 'paused'] } } : f.status ? { status: f.status } : {}), ...(f.contactId ? { contactId: f.contactId } : {}), ...(f.kind ? { automation: { kind: f.kind } } : {}), ...(vis ? { contactId: f.contactId ? (vis.includes(f.contactId) ? f.contactId : '-') : { in: vis } } : {}) };
+  const rows = await prisma.crmAutomationRun.findMany({ where, orderBy: { enrolledAt: 'desc' }, take: Math.min(200, f.limit ?? 100), include: { automation: { select: { name: true, kind: true } }, sends: { orderBy: { stepPosition: 'asc' }, select: { id: true, stepPosition: true, status: true, subject: true, sentAt: true, skipReason: true, aiDrafted: true } } } });
+  const names = await nameMap(a.orgId, rows.map((r) => r.contactId));
+  return rows.map((r) => ({ ...r, contact: names.get(r.contactId) ?? null }));
+}
+
+export async function listApprovals(a: Actor, kind?: string) {
+  const vis = await visibleContactIds(a);
+  const rows = await prisma.crmAutomationSend.findMany({ where: { orgId: a.orgId, status: 'pending_approval', ...(kind ? { run: { automation: { kind } } } : {}), ...(vis ? { contactId: { in: vis } } : {}) }, orderBy: { createdAt: 'asc' }, take: 100, include: { run: { select: { automation: { select: { name: true, kind: true } } } } } });
+  const names = await nameMap(a.orgId, rows.map((r) => r.contactId));
+  return rows.map((r) => ({ id: r.id, runId: r.runId, contactId: r.contactId, contact: names.get(r.contactId) ?? null, automation: r.run.automation.name, kind: r.run.automation.kind, toEmail: r.toEmail, subject: r.subject, body: r.body, aiDrafted: r.aiDrafted, stepPosition: r.stepPosition, createdAt: r.createdAt }));
+}
+
+async function loadRun(a: Actor, id: string) {
+  const run = await prisma.crmAutomationRun.findFirst({ where: { id, orgId: a.orgId } });
+  if (!run) throw new CrmError(404, 'Not found');
+  const vis = await visibleContactIds(a); if (vis && !vis.includes(run.contactId)) throw new CrmError(404, 'Not found');
+  return run;
+}
+
+export async function runAction(a: Actor, id: string, action: 'pause' | 'resume' | 'cancel' | 'replied') {
+  agentUp(a);
+  const run = await loadRun(a, id);
+  if (!['active', 'paused'].includes(run.status)) throw new CrmError(409, 'This one has already ended.');
+  const end = async (reason: string) => { const now = new Date(); await prisma.crmAutomationRun.update({ where: { id }, data: { status: 'stopped', stopReason: reason, endedAt: now, nextAt: null } }); await prisma.crmAutomationSend.updateMany({ where: { runId: id, status: { in: ['pending_approval', 'scheduled'] } }, data: { status: 'skipped', skipReason: reason } }); };
+  if (action === 'pause') await prisma.crmAutomationRun.update({ where: { id }, data: { status: 'paused' } });
+  else if (action === 'resume') await prisma.crmAutomationRun.update({ where: { id }, data: { status: 'active', ...(run.nextAt && run.nextAt < new Date() ? { nextAt: new Date() } : {}) } });
+  else if (action === 'cancel') await end('cancelled_by_staff');
+  else if (action === 'replied') { await logInteraction(prisma, { orgId: a.orgId, contactId: run.contactId, leadId: run.leadId, kind: 'reply', summary: 'Marked as replied by your team. Automated follow-ups stopped.', actorId: a.userId }); await end('replied'); }
+  return prisma.crmAutomationRun.findUniqueOrThrow({ where: { id } });
+}
+
+export async function enrolManually(a: Actor, automationId: string, contactId: string) {
+  agentUp(a);
+  const au = await prisma.crmAutomation.findFirst({ where: { id: automationId, orgId: a.orgId }, include: { steps: { orderBy: { position: 'asc' } } } });
+  if (!au) throw new CrmError(404, 'Automation not found');
+  if (au.status !== 'active') throw new CrmError(409, 'Switch the automation on first.');
+  const vis = await visibleContactIds(a); if (vis && !vis.includes(contactId)) throw new CrmError(404, 'Contact not found');
+  const c = await prisma.crmContact.findFirst({ where: { id: contactId, orgId: a.orgId, deletedAt: null }, select: { email: true, emailOptOutAt: true } });
+  if (!c) throw new CrmError(404, 'Contact not found');
+  if (!c.email) throw new CrmError(409, 'This contact has no email address.');
+  if (c.emailOptOutAt) throw new CrmError(409, 'This contact unsubscribed from automated email.');
+  const lead = await prisma.crmLead.findFirst({ where: { orgId: a.orgId, contactId, deletedAt: null, status: { in: ['new', 'contacted', 'qualified'] } }, orderBy: { createdAt: 'desc' }, select: { id: true } });
+  const run = await enrol(au, { contactId, leadId: lead?.id ?? null }, { refKey: `manual:${Date.now().toString(36)}`, enrolledById: a.userId });
+  if (!run) throw new CrmError(409, 'They are already in this automation.');
+  await logInteraction(prisma, { orgId: a.orgId, contactId, leadId: lead?.id, kind: 'automation', summary: `Added to the automation "${au.name}" by hand.`, actorId: a.userId, refType: 'automation', refId: au.id });
+  return run;
+}
+
+/** A person looks at a drafted message and approves it (optionally edited) or rejects it. Approving sends it at once if the send window is open. */
+export async function decideSend(a: Actor, sendId: string, d: { action: 'approve' | 'reject'; subject?: unknown; body?: unknown }) {
+  agentUp(a);
+  const s = await prisma.crmAutomationSend.findFirst({ where: { id: sendId, orgId: a.orgId } });
+  if (!s) throw new CrmError(404, 'Not found');
+  const vis = await visibleContactIds(a); if (vis && !vis.includes(s.contactId)) throw new CrmError(404, 'Not found');
+  if (s.status !== 'pending_approval') throw new CrmError(409, 'That message is no longer waiting for approval.');
+  const run = await prisma.crmAutomationRun.findUniqueOrThrow({ where: { id: s.runId } });
+  if (d.action === 'reject') {
+    await prisma.crmAutomationSend.updateMany({ where: { id: s.id, status: 'pending_approval' }, data: { status: 'skipped', skipReason: 'rejected', approvedById: a.userId, approvedAt: new Date() } });
+    const au = await prisma.crmAutomation.findUnique({ where: { id: run.automationId }, include: { steps: true } });
+    if (au && (run.status === 'active' || run.status === 'paused') && au.steps.length) { const next = [...au.steps].sort((x, y) => x.position - y.position).find((x) => x.position > run.currentStep); if (next) await prisma.crmAutomationRun.update({ where: { id: run.id }, data: { currentStep: next.position, nextAt: new Date(Date.now() + next.delayMinutes * 60_000) } }); else await prisma.crmAutomationRun.update({ where: { id: run.id }, data: { status: 'completed', endedAt: new Date(), nextAt: null } }); }
+    return { status: 'skipped' as const };
+  }
+  const subject = d.subject !== undefined ? cleanText(d.subject, LIMITS.subject) : s.subject, body = d.body !== undefined ? String(d.body).replace(/\r\n/g, '\n').trim().slice(0, LIMITS.body) : s.body;
+  if (!subject || !body) throw new CrmError(400, 'A message needs a subject and a body.');
+  if (/\{\{/.test(subject + body)) throw new CrmError(400, 'Replace the {{placeholders}} before approving.');
+  const upd = await prisma.crmAutomationSend.updateMany({ where: { id: s.id, status: 'pending_approval' }, data: { status: 'scheduled', subject, body, approvedById: a.userId, approvedAt: new Date() } });
+  if (!upd.count) throw new CrmError(409, 'That message is no longer waiting for approval.');
+  const r = await deliverSend(s.id).catch(() => 'held' as const);
+  return { status: r === 'sent' ? ('sent' as const) : ('scheduled' as const) };
+}
+
+export async function setContactOptOut(a: Actor, contactId: string, optedOut: boolean) {
+  agentUp(a);
+  if (!optedOut && !atLeast(a.role, 'manager')) throw new CrmError(403, 'Only managers and above can switch automated email back on for someone who unsubscribed.');
+  const vis = await visibleContactIds(a); if (vis && !vis.includes(contactId)) throw new CrmError(404, 'Contact not found');
+  if (!(await setEmailOptOut(a.orgId, contactId, optedOut, a.userId, 'staff'))) throw new CrmError(404, 'Contact not found');
+}
+
+export async function automationSummary(orgId: string) {
+  const [active, pending, sent30, runs] = await Promise.all([
+    prisma.crmAutomation.count({ where: { orgId, status: 'active' } }),
+    prisma.crmAutomationSend.count({ where: { orgId, status: 'pending_approval' } }),
+    prisma.crmAutomationSend.count({ where: { orgId, status: 'sent', sentAt: { gt: new Date(Date.now() - 30 * 86_400_000) } } }),
+    prisma.crmAutomationRun.count({ where: { orgId, status: { in: ['active', 'paused'] } } }),
+  ]);
+  const mb = await prisma.orgIntegration.findUnique({ where: { orgId_provider: { orgId, provider: 'mailbox' } }, select: { status: true } });
+  return { activeAutomations: active, pendingApprovals: pending, sentLast30d: sent30, openRuns: runs, mailboxConnected: mb?.status === 'connected' };
+}

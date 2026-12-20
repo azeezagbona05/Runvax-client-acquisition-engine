@@ -1,5 +1,6 @@
 import { emitWebhook } from '@/lib/integrations/providers';
 import { emitOrgWebhook } from '@/lib/org/integrations';
+import { crmFromReply } from '@/lib/crm/core/feeds';
 import { prisma } from '@/lib/prisma';
 import { renderPlay } from '@/lib/replyPlaybook';
 import { classifyReplyRules, suggestReplyRules, freshText, STOPS_SEQUENCE, isPositive, type ReplyClass } from '@/lib/replyIntel';
@@ -48,7 +49,7 @@ export async function ingestReply(i: IngestInput, deps: IngestDeps = {}): Promis
   const now = deps.now?.() ?? new Date();
   const lead = await prisma.outreachLead.findFirst({
     where: { id: i.leadId, userId: i.userId },
-    select: { id: true, campaignId: true, email: true, name: true, business: true, repliedAt: true, stage: true, campaign: { select: { name: true, automation: true, orgId: true } } },
+    select: { id: true, campaignId: true, email: true, name: true, business: true, sentAt: true, repliedAt: true, stage: true, campaign: { select: { name: true, automation: true, orgId: true } } },
   });
   if (!lead) return { ok: false, error: 'That contact was not found.' };
   const text = i.text.replace(/\0/g, '').trim().slice(0, 20000);
@@ -86,6 +87,8 @@ export async function ingestReply(i: IngestInput, deps: IngestDeps = {}): Promis
     },
     select: { id: true },
   });
+
+  await crmFromReply({ userId: i.userId, orgId: lead.campaign.orgId, campaignName: lead.campaign.name, lead }, { id: reply.id, replyClass: cls.replyClass, text, receivedAt: i.receivedAt ?? now });
 
   const stops = STOPS_SEQUENCE(cls.replyClass);
   const data: Record<string, unknown> = { replyClass: cls.replyClass };

@@ -1291,6 +1291,9 @@ export default function AdminPage() {
         </nav>
 
         <div className="p-3 border-t border-white/[0.06] space-y-0.5 flex-shrink-0">
+          <a href="/growth" className="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-semibold text-purple-300 hover:text-white hover:bg-white/5 transition-colors">
+            <TrendingUp className="w-[18px] h-[18px]" /> Growth Command Centre
+          </a>
           <a href="/" className="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-semibold text-gray-400 hover:text-white hover:bg-white/5 transition-colors">
             <ExternalLink className="w-[18px] h-[18px]" /> Back to app
           </a>

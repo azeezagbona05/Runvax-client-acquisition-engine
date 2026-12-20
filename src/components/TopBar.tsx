@@ -58,7 +58,8 @@ export default function TopBar() {
     return () => document.removeEventListener('mousedown', onClick);
   }, [showNotif]);
 
-  // Logged-out: show Sign in / Sign up
+  // Logged-out: show Sign in / Sign up (the home page has its own public header)
+  if (!session?.user && pathname === '/home-new') return null;
   if (!session?.user) {
     return (
       <header className="hidden lg:flex sticky top-0 z-30 h-16 -mb-16 items-center justify-end gap-3 px-8 pointer-events-none">

@@ -10,7 +10,7 @@ import { BizLogo, Card, EmptyState, Pill, Skeleton } from './ui';
 import { useAcq } from './AcqProvider';
 
 interface Reply {
-  id: string; campaignId: string; campaignName: string; leadId: string; email: string; name: string | null; business: string | null;
+  id: string; contactId: string | null; campaignId: string; campaignName: string; leadId: string; email: string; name: string | null; business: string | null;
   subject: string | null; text: string; receivedAt: string; source: string; replyClass: string; confidence: number; classifiedBy: string;
   suggestion: string | null; suggestionBy: string | null; respondedAt: string | null; stage: StageId; demoAt: string | null; dealValue: number | null;
 }
@@ -80,6 +80,7 @@ function Detail({ r, onChanged }: { r: Reply; onChanged: () => Promise<void> }) 
     <div style={{ padding: '4px 0 14px 46px', display: 'grid', gap: 14 }}>
       <div style={{ background: '#f8fafc', border: '1px solid var(--line)', borderRadius: 12, padding: '10px 14px', fontSize: 13.5, whiteSpace: 'pre-wrap' }}>{r.text.slice(0, 1500)}</div>
       <Stepper stage={r.stage} />
+      {r.contactId && <Link href={`/crm/contacts/${r.contactId}`} style={{ fontSize: 13, fontWeight: 600, textDecoration: 'underline' }}>Open this person in the CRM</Link>}
       {!NO_ANSWER.includes(r.replyClass) && (
         <div>
           <label className="acq-sub" style={{ fontSize: 12, fontWeight: 600, display: 'block', marginBottom: 6 }} htmlFor={`sug-${r.id}`}>

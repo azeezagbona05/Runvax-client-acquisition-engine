@@ -10,6 +10,10 @@ const nextConfig = {
   },
   i18n: undefined,
   reactStrictMode: true,
+  experimental: {
+    // Nova reads the keyword plan and existing posts from disk at run time.
+    outputFileTracingIncludes: { '/api/cron/generate-post': ['./content/blog/**'], '/api/growth/overview': ['./content/blog/**'] },
+  },
 };
 
 export default withSentryConfig(nextConfig, {

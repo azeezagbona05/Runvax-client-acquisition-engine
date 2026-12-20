@@ -17,15 +17,15 @@ export const metadata: Metadata = {
 const faqs: { q: string; a: string }[] = [
   {
     q: 'What is Runvax?',
-    a: 'Runvax is an AI-powered lead generation tool for web designers, freelancers, and digital agencies. It searches any business type in any city worldwide and surfaces businesses with no website, so you can find your next paying client in seconds.',
+    a: 'Runvax is an AI client-acquisition tool for freelancers, agencies and businesses. It searches any business type in any city worldwide and surfaces local businesses that could be your next customers, so you can find them in seconds.',
   },
   {
-    q: 'How do I find businesses that need a website?',
-    a: "Runvax searches Google's real-time global business index for any industry and location, then automatically flags every listing that has no website. You can filter by industry — restaurants, salons, law firms, clinics, gyms, hotels, and 16 more categories — and by city or country.",
+    q: 'How do I find local businesses to approach?',
+    a: "Runvax searches Google's real-time global business index for any industry and location, then returns every matching listing with its phone number, address and rating. You can filter by industry — restaurants, salons, law firms, clinics, gyms, hotels, and 16 more categories — and by city or country.",
   },
   {
     q: 'How do freelancers and agencies find web design clients?',
-    a: 'The fastest way is to search for local businesses in your target industry that have no website. Runvax does this automatically — search any city, select an industry, and get a list of businesses with phone numbers, addresses, ratings, and a no-website flag so you know exactly who to pitch.',
+    a: 'The fastest way is to search for local businesses in your target industry. Runvax does this automatically — search any city, select an industry, and get a list of businesses with phone numbers, addresses and ratings so you know exactly who to approach.',
   },
   {
     q: 'Can Runvax generate cold outreach emails and WhatsApp messages?',
@@ -41,11 +41,11 @@ const faqs: { q: string; a: string }[] = [
   },
   {
     q: 'How do I find web design clients in Nigeria or Ghana?',
-    a: 'Select Nigeria or Ghana from the country selector, enter any city (Lagos, Abuja, Port Harcourt, Accra, Kumasi, etc.), choose an industry, and Runvax returns local businesses in that city with their contact details and website status. Businesses with no website are your highest-priority leads.',
+    a: 'Select Nigeria or Ghana from the country selector, enter any city (Lagos, Abuja, Port Harcourt, Accra, Kumasi, etc.), choose an industry, and Runvax returns local businesses in that city with their contact details and ratings, ready to approach.',
   },
   {
     q: 'What is the best lead generation tool for web designers?',
-    a: 'Runvax is purpose-built for web designers, freelancers, and agencies who want to find local businesses without a website. Unlike generic B2B databases, it searches in real time for any city worldwide, flags no-website businesses automatically, and generates personalized cold outreach in one click.',
+    a: 'Runvax is purpose-built for freelancers, agencies and businesses who want to find local customers to approach. Unlike generic B2B databases, it searches in real time for any city worldwide, scores each business as an opportunity, and generates personalized cold outreach in one click.',
   },
   {
     q: 'How do I generate leads for a digital marketing agency?',
@@ -64,8 +64,8 @@ const faqs: { q: string; a: string }[] = [
     a: "After finding a business, click Generate and Runvax's AI writes a personalized cold email using the business name, industry, location, and your agency details from your profile. The email is natural, conversational, avoids spam triggers, and ends with your full professional signature.",
   },
   {
-    q: 'What is the best way to find local businesses without a website?',
-    a: "The most efficient method is to use a tool like Runvax that queries Google's business index and automatically filters for listings with no website URL. This surfaces hundreds of potential clients per search that you can contact directly with a personalized pitch.",
+    q: 'What is the best way to find local businesses to approach?',
+    a: "The most efficient method is to use a tool like Runvax that queries Google's business index and returns real local businesses with their contact details. This surfaces hundreds of potential clients per search that you can contact directly with a personalized pitch.",
   },
   {
     q: 'Can I manage prospects and track outreach in Runvax?',

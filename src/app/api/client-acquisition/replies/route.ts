@@ -6,6 +6,7 @@ import { rateLimit } from '@/lib/rateLimiter';
 import { ingestReply } from '@/lib/acqReplies';
 import { notifyOwnerOfReply } from '@/lib/acqNotify';
 import { acquisitionStage } from '@/lib/replyIntel';
+import { crmContactsFor } from '@/lib/crm/core/feeds';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,11 +16,12 @@ async function handleGet(req: NextRequest) {
   if (!user.ok) return user.response;
   const rows = await prisma.campaignReply.findMany({
     where: { lead: (await user.scope()).leadWhere }, orderBy: { receivedAt: 'desc' }, take: 200,
-    include: { lead: true, campaign: { select: { name: true } } },
+    include: { lead: true, campaign: { select: { name: true, orgId: true } } },
   });
+  const contactId = await crmContactsFor(user.userId, rows.map((r) => ({ orgId: r.campaign.orgId, email: r.fromEmail })));
   return NextResponse.json({
     replies: rows.map((r) => ({
-      id: r.id, campaignId: r.campaignId, campaignName: r.campaign.name, leadId: r.leadId,
+      id: r.id, contactId: contactId(r.campaign.orgId, r.fromEmail), campaignId: r.campaignId, campaignName: r.campaign.name, leadId: r.leadId,
       email: r.fromEmail, name: r.lead.name, business: r.lead.business,
       subject: r.subject, text: r.text, receivedAt: r.receivedAt.toISOString(), source: r.source,
       replyClass: r.replyClass, confidence: r.confidence, classifiedBy: r.classifiedBy,

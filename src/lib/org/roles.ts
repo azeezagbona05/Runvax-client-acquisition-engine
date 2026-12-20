@@ -23,6 +23,9 @@ export const ACTIONS = {
   'integration.read': 'agent',    // see which organization integrations are connected (never the secrets)
   'integration.use': 'agent',     // send from the shared mailbox, book on the organization calendar
   'integration.manage': 'admin',  // connect, replace, test or remove an organization integration
+  'knowledge.read': 'viewer',     // see the organization's knowledge sources and what was learned
+  'knowledge.rescan': 'manager',  // ask for a website to be read again, retry failed pages
+  'knowledge.manage': 'admin',    // add / remove websites, exclude pages, change scan settings, resolve conflicts
 } as const satisfies Record<string, Role>;
 export type Action = keyof typeof ACTIONS;
 export const can = (role: Role, action: Action): boolean => atLeast(role, ACTIONS[action]);

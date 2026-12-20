@@ -6,6 +6,7 @@ import { rateLimit } from '@/lib/rateLimiter';
 import { mailboxForCampaign, NO_ORG_MAILBOX_MESSAGE } from '@/lib/org/sender';
 import { can, type Role } from '@/lib/org/roles';
 import { logAgent } from '@/lib/acqReplies';
+import { crmFromAnswer } from '@/lib/crm/core/feeds';
 import { checkRecipient } from '@/lib/acquisition/recipientGuard';
 
 export const dynamic = 'force-dynamic';
@@ -48,6 +49,7 @@ async function handlePost(req: NextRequest, id: string) {
     await prisma.campaignReply.update({ where: { id }, data: { respondedAt: null } });
     return NextResponse.json({ error: `Could not send: ${e instanceof Error ? e.message.slice(0, 160) : 'mail server refused it'}` }, { status: 502 });
   }
+  await crmFromAnswer({ userId: reply.userId, orgId: camp!.campaign.orgId, email: reply.lead.email, replyId: reply.id, text: body, actorId: user.userId });
   await logAgent(user.userId, 'reply', `Sent your answer to ${reply.lead.business || reply.lead.name || reply.lead.email}`, undefined, reply.campaignId, reply.leadId);
   return NextResponse.json({ ok: true });
 }

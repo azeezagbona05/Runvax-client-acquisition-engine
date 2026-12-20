@@ -64,6 +64,7 @@ model User {
   agentTasks               AgentTask[]
   campaigns                Campaign[]
   lifecycleEmails          LifecycleEmail[]
+  growthAttribution        GrowthAttribution?
   outreachCampaigns        OutreachCampaign[]
   prospectMemories         ProspectMemory[]
 
@@ -162,8 +163,8 @@ model Prospect {
   outreachDrafts    OutreachDraft[]
   acquisition       AcquisitionProspect?
 
-  deletedAt         DateTime? // soft delete: hidden everywhere (see prisma.ts), restored if the organization saves the same business again
-  deletedById       String?              @db.VarChar(40)
+  deletedAt   DateTime? // soft delete: hidden everywhere (see prisma.ts), restored if the organization saves the same business again
+  deletedById String?   @db.VarChar(40)
 
   @@unique([orgId, businessId]) // one saved record per business PER ORGANIZATION; other organizations save the same business independently
   @@index([userId, businessId])
@@ -446,16 +447,16 @@ model UsageRecord {
 }
 
 model Payment {
-  id        String   @id @default(cuid())
+  id        String          @id @default(cuid())
   userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  reference String   @unique
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  reference String          @unique
   plan      String
   amount    Int
-  status    String   @default("success")
-  paidAt    DateTime @default(now())
-  currency  String?  @db.VarChar(3)
-  provider  String?  @db.VarChar(16)
+  status    String          @default("success")
+  paidAt    DateTime        @default(now())
+  currency  String?         @db.VarChar(3)
+  provider  String?         @db.VarChar(16)
   refunds   PaymentRefund[]
 
   @@index([userId])
@@ -1160,28 +1161,28 @@ model LifecycleEmail {
 // dashboard's source of truth (sent / opened / replied / needs follow-up).
 // Not the same as `Campaign` above, which is a standing prospecting instruction.
 model OutreachCampaign {
-  id                String   @id @default(cuid())
+  id                String          @id @default(cuid())
   userId            String
-  orgId String? @db.VarChar(191) // owning organization (phase 2); NULL until backfilled. A plain column for now: the foreign key is added in the contract step.
+  orgId             String?         @db.VarChar(191) // owning organization (phase 2); NULL until backfilled. A plain column for now: the foreign key is added in the contract step.
   /// Whose mailbox sends this campaign: 'personal' = the creator's own (the default, and what every existing campaign uses) or 'org' = the organization's shared mailbox.
-  senderKind        String   @default("personal") @db.VarChar(10)
+  senderKind        String          @default("personal") @db.VarChar(10)
   /// Whose WhatsApp number sends this campaign's WhatsApp messages: 'personal' (the creator's own, the default) or 'org' (the organization's WhatsApp Business number).
-  waSenderKind      String   @default("personal") @db.VarChar(10)
-  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  waSenderKind      String          @default("personal") @db.VarChar(10)
+  user              User            @relation(fields: [userId], references: [id], onDelete: Cascade)
   name              String
   subject           String
-  body              String   @db.Text
+  body              String          @db.Text
   followUpSubject   String?
-  followUpBody      String?  @db.Text
-  followUpAfterDays Int      @default(3)
-  maxFollowUps      Int      @default(1)
-  dailyCap          Int      @default(30)
+  followUpBody      String?         @db.Text
+  followUpAfterDays Int             @default(3)
+  maxFollowUps      Int             @default(1)
+  dailyCap          Int             @default(30)
   // The full automation plan from the builder (sequence, conditions, reply rules). The engine runs the subset it supports.
   automation        Json?
-  status            String   @default("draft") // draft | running | paused | completed
+  status            String          @default("draft") // draft | running | paused | completed
   startedAt         DateTime?
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
   leads             OutreachLead[]
   replies           CampaignReply[]
   logs              CampaignLog[]
@@ -1191,52 +1192,52 @@ model OutreachCampaign {
 }
 
 model OutreachLead {
-  id            String           @id @default(cuid())
-  campaignId    String
-  campaign      OutreachCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
-  userId        String
-  orgId String? @db.VarChar(191) // owning organization (phase 2); NULL until backfilled. A plain column for now: the foreign key is added in the contract step.
-  email         String
-  name          String?
-  business      String?
-  website       String?
+  id              String           @id @default(cuid())
+  campaignId      String
+  campaign        OutreachCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  userId          String
+  orgId           String?          @db.VarChar(191) // owning organization (phase 2); NULL until backfilled. A plain column for now: the foreign key is added in the contract step.
+  email           String
+  name            String?
+  business        String?
+  website         String?
   // queued | sending | sent | failed | skipped | unsubscribed
-  status        String           @default("queued")
+  status          String           @default("queued")
   // Random per-lead secret used by the open pixel and the unsubscribe link.
-  token         String           @unique
-  messageId     String?
+  token           String           @unique
+  messageId       String?
   // Written for this one lead by the RUNVAX pitch engine; replaces the campaign's template for their first email.
-  customSubject String?
-  customBody    String?          @db.Text
-  sentAt        DateTime?
-  lastSentAt    DateTime?
-  followUpsSent Int              @default(0)
-  openedAt      DateTime?
-  openCount     Int              @default(0)
-  clickedAt     DateTime?
-  clickCount    Int              @default(0)
-  repliedAt     DateTime?
+  customSubject   String?
+  customBody      String?          @db.Text
+  sentAt          DateTime?
+  lastSentAt      DateTime?
+  followUpsSent   Int              @default(0)
+  openedAt        DateTime?
+  openCount       Int              @default(0)
+  clickedAt       DateTime?
+  clickCount      Int              @default(0)
+  repliedAt       DateTime?
   // What the sender decided about a reply: interested | not_interested. Null = not looked at yet.
-  outcome       String?
+  outcome         String?
   // What the reply was, as read by the Reply Intelligence agent: interested | info_request | meeting_request | objection | not_interested | out_of_office | unsubscribe | other.
-  replyClass    String?
+  replyClass      String?
   // Out-of-office: no follow-up before this time.
-  pausedUntil   DateTime?
+  pausedUntil     DateTime?
   // Set by the sender once a prospect goes past 'interested': demo_booked | proposal_sent | customer | lost.
-  stage         String?
-  demoAt        DateTime?
-  closedAt      DateTime?
-  dealValue     Int?
+  stage           String?
+  demoAt          DateTime?
+  closedAt        DateTime?
+  dealValue       Int?
   ownerNotifiedAt DateTime?
-  replies       CampaignReply[]
-  whatsapp      LeadWhatsApp?
-  appointment   LeadAppointment?
-  assignment    LeadAssignment?
-  crmTasks      CrmTask[]
-  crmNotes      CrmNote[]
-  unsubscribedAt DateTime?
-  error         String?          @db.Text
-  createdAt     DateTime         @default(now())
+  replies         CampaignReply[]
+  whatsapp        LeadWhatsApp?
+  appointment     LeadAppointment?
+  assignment      LeadAssignment?
+  crmTasks        CrmTask[]
+  crmNotes        CrmNote[]
+  unsubscribedAt  DateTime?
+  error           String?          @db.Text
+  createdAt       DateTime         @default(now())
 
   @@unique([campaignId, email])
   @@index([campaignId, status])
@@ -1283,7 +1284,7 @@ model CrmMember {
 model LeadAssignment {
   id         String       @id @default(cuid())
   ownerId    String
-  orgId String? @db.VarChar(191) // owning organization (phase 2); NULL until backfilled
+  orgId      String?      @db.VarChar(191) // owning organization (phase 2); NULL until backfilled
   leadId     String       @unique
   lead       OutreachLead @relation(fields: [leadId], references: [id], onDelete: Cascade)
   assigneeId String
@@ -1297,7 +1298,7 @@ model LeadAssignment {
 model CrmTask {
   id         String        @id @default(cuid())
   ownerId    String
-  orgId String? @db.VarChar(191) // owning organization (phase 2); NULL until backfilled
+  orgId      String?       @db.VarChar(191) // owning organization (phase 2); NULL until backfilled
   leadId     String?
   lead       OutreachLead? @relation(fields: [leadId], references: [id], onDelete: Cascade)
   assigneeId String?
@@ -1318,7 +1319,7 @@ model CrmTask {
 model CrmNote {
   id        String       @id @default(cuid())
   ownerId   String
-  orgId String? @db.VarChar(191) // owning organization (phase 2); NULL until backfilled
+  orgId     String?      @db.VarChar(191) // owning organization (phase 2); NULL until backfilled
   leadId    String
   lead      OutreachLead @relation(fields: [leadId], references: [id], onDelete: Cascade)
   authorId  String
@@ -1398,7 +1399,7 @@ model CampaignLog {
 model CampaignTemplate {
   id             String   @id @default(cuid())
   userId         String
-  orgId String? @db.VarChar(191) // owning organization (phase 2); NULL until backfilled. A plain column for now: the foreign key is added in the contract step.
+  orgId          String?  @db.VarChar(191) // owning organization (phase 2); NULL until backfilled. A plain column for now: the foreign key is added in the contract step.
   name           String
   industry       String
   description    String?  @db.VarChar(500)
@@ -1459,23 +1460,23 @@ model EmailCreditLedger {
 // AES-GCM sealed JSON (webhook signing secret, WordPress application password, Telegram bot token). `publicKey` is the only
 // name the public feed, embed scripts, chat endpoint and hosted pages know the agent by.
 model CustomAgent {
-  id         String    @id @default(cuid())
-  userId     String
-  orgId String? @db.VarChar(191) // owning organization (phase 2); NULL until backfilled. A plain column for now: the foreign key is added in the contract step.
-  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  kind       String    @default("visibility")
-  name       String    @db.VarChar(120)
+  id        String            @id @default(cuid())
+  userId    String
+  orgId     String?           @db.VarChar(191) // owning organization (phase 2); NULL until backfilled. A plain column for now: the foreign key is added in the contract step.
+  user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind      String            @default("visibility")
+  name      String            @db.VarChar(120)
   // draft | active | paused
-  status     String    @default("draft")
-  publicKey  String    @unique
-  config     Json
-  secret     String?   @db.Text
-  lastRunAt  DateTime?
-  nextRunAt  DateTime?
-  createdAt  DateTime  @default(now())
-  updatedAt  DateTime  @updatedAt
-  posts      CustomAgentPost[]
-  chats      CustomAgentChat[]
+  status    String            @default("draft")
+  publicKey String            @unique
+  config    Json
+  secret    String?           @db.Text
+  lastRunAt DateTime?
+  nextRunAt DateTime?
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+  posts     CustomAgentPost[]
+  chats     CustomAgentChat[]
 
   @@index([userId, createdAt])
   @@index([status, nextRunAt])
@@ -1531,23 +1532,38 @@ model CustomAgentChat {
 // Something an assistant can answer from: a website, a PDF, a CSV table or Q&A list. The text is split into KnowledgeChunk rows
 // (the original file is not kept). An assistant uses the sources listed in its config.knowledgeIds.
 model KnowledgeSource {
-  id        String   @id @default(cuid())
+  id        String           @id @default(cuid())
   userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
   // website | pdf | table | qa | text
-  kind      String   @db.VarChar(16)
-  name      String   @db.VarChar(160)
+  kind      String           @db.VarChar(16)
+  name      String           @db.VarChar(160)
   // ready | error
-  status    String   @default("ready")
-  error     String?  @db.VarChar(300)
+  status    String           @default("ready")
+  error     String?          @db.VarChar(300)
   // website: { url, pages }  pdf: { filename, pages }  table/qa: { filename, rows }
   meta      Json?
-  chars     Int      @default(0)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  chars     Int              @default(0)
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
   chunks    KnowledgeChunk[]
 
+  // Website discovery (migration 36). orgId is the owning organization; NULL until backfilled (a plain column for now, like the other org tables).
+  orgId         String?   @db.VarChar(191)
+  // website: { maxPages, exclude: string[], scanEveryHours }. Other kinds leave it NULL.
+  config        Json?
+  lastScanAt    DateTime?
+  // The last scan that produced usable knowledge. A failed rescan never moves it and never removes what that scan indexed.
+  lastSuccessAt DateTime?
+  nextScanAt    DateTime?
+  pages         KnowledgePage[]
+  facts         KnowledgeFact[]
+  scans         KnowledgeScan[]
+  jobs          KnowledgeJob[]
+
   @@index([userId, createdAt])
+  @@index([orgId])
+  @@index([kind, nextScanAt])
 }
 
 model KnowledgeChunk {
@@ -1560,8 +1576,143 @@ model KnowledgeChunk {
   label    String?         @db.VarChar(200)
   text     String          @db.Text
 
+  // Website discovery (migration 36). A website chunk belongs to one page, so a changed page is replaced on its own.
+  orgId       String?        @db.VarChar(191)
+  pageId      String?
+  page        KnowledgePage? @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  contentHash String?        @db.VarChar(64)
+  sourceUrl   String?        @db.VarChar(1000)
+  // service | pricing | hours | contact | location | policy | faq | team | booking | general. Boosts retrieval, never filters it.
+  facet       String?        @db.VarChar(16)
+
   @@index([sourceId, idx])
   @@index([userId])
+  @@index([orgId, sourceId])
+  @@index([pageId])
+}
+
+// One discovered URL of a website source. The row outlives a failed fetch, so the owner can see why a page failed and its last good chunks stay in use.
+model KnowledgePage {
+  id             String           @id @default(cuid())
+  sourceId       String
+  source         KnowledgeSource  @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  orgId          String?          @db.VarChar(191)
+  url            String           @db.VarChar(1000)
+  canonicalUrl   String           @db.VarChar(1000)
+  // sha256 of canonicalUrl: a 1000-character URL is too long to index, so the hash is what makes (source, page) unique.
+  urlHash        String           @db.VarChar(64)
+  title          String?          @db.VarChar(300)
+  // queued | ok | failed | excluded | gone | robots_blocked | duplicate
+  status         String           @default("queued") @db.VarChar(16)
+  httpStatus     Int?
+  // How the URL was found: seed | sitemap | link
+  discoveredVia  String           @default("link") @db.VarChar(8)
+  // Guessed from the URL (about, services, pricing, contact...) so the useful pages are read first.
+  priority       Int              @default(0)
+  // contentHash = what the page said when last read. processedHash = the version that was actually turned into chunks and facts.
+  // They differ until processing succeeds, so a failed processing is retried on the next scan instead of being mistaken for "unchanged".
+  contentHash    String?          @db.VarChar(64)
+  processedHash  String?          @db.VarChar(64)
+  // The page's main subject (service, pricing, hours, contact...), from its URL and then its content.
+  facet          String?          @db.VarChar(16)
+  etag           String?          @db.VarChar(200)
+  lastModified   String?          @db.VarChar(64)
+  sitemapLastmod DateTime?
+  lastFetchedAt  DateTime?
+  lastSuccessAt  DateTime?
+  lastChangedAt  DateTime?
+  failCount      Int              @default(0)
+  error          String?          @db.VarChar(300)
+  // Set by the owner. An excluded page is never fetched and its chunks are removed.
+  excluded       Boolean          @default(false)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  chunks         KnowledgeChunk[]
+  facts          KnowledgeFact[]
+
+  @@unique([sourceId, urlHash])
+  @@index([orgId, sourceId])
+  @@index([sourceId, status])
+}
+
+// A structured business detail (hours, phone, a price...) with the text it came from. origin=manual always outranks origin=website.
+model KnowledgeFact {
+  id          String          @id @default(cuid())
+  sourceId    String
+  source      KnowledgeSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  orgId       String?         @db.VarChar(191)
+  pageId      String?
+  page        KnowledgePage?  @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  // business_name | description | phone | email | address | hours | service | product | price | policy | booking | team | faq
+  type        String          @db.VarChar(24)
+  // What it is about, e.g. the service name. Part of the conflict key.
+  subject     String?         @db.VarChar(160)
+  value       Json
+  // The sentence on the page that states it. A fact whose quote is not on the page is never saved.
+  evidence    String          @db.VarChar(600)
+  sourceUrl   String?         @db.VarChar(1000)
+  // website | manual
+  origin      String          @default("website") @db.VarChar(8)
+  // active | needs_review | overridden | edited
+  status      String          @default("active") @db.VarChar(12)
+  // Facts about the same thing share a key; two different values under one key is a conflict to review.
+  conflictKey String?         @db.VarChar(200)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  @@index([orgId, type])
+  @@index([sourceId, status])
+  @@index([pageId])
+  @@index([orgId, conflictKey])
+}
+
+// History of the scans of a website source.
+model KnowledgeScan {
+  id         String          @id @default(cuid())
+  sourceId   String
+  source     KnowledgeSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  orgId      String?         @db.VarChar(191)
+  // initial | scheduled | manual | retry
+  trigger    String          @db.VarChar(10)
+  // running | ok | partial | failed
+  status     String          @default("running") @db.VarChar(8)
+  startedAt  DateTime        @default(now())
+  finishedAt DateTime?
+  discovered Int             @default(0)
+  processed  Int             @default(0)
+  failed     Int             @default(0)
+  changed    Int             @default(0)
+  removed    Int             @default(0)
+  error      String?         @db.VarChar(300)
+  // Why discovery stopped early, robots notes, "the site returned too little text": shown to the owner as written.
+  notes      Json?
+
+  @@index([sourceId, startedAt])
+  @@index([orgId])
+}
+
+// Work for the knowledge scanner. A cron tick claims due rows (lockedUntil) and works through them within its time budget.
+model KnowledgeJob {
+  id          String          @id @default(cuid())
+  sourceId    String
+  source      KnowledgeSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  orgId       String?         @db.VarChar(191)
+  // scan | fetch_page
+  type        String          @db.VarChar(12)
+  scanId      String?
+  payload     Json?
+  // queued | running | done | failed
+  status      String          @default("queued") @db.VarChar(8)
+  attempts    Int             @default(0)
+  runAfter    DateTime        @default(now())
+  lockedUntil DateTime?
+  error       String?         @db.VarChar(300)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  @@index([status, runAfter])
+  @@index([sourceId, status])
+  @@index([orgId])
 }
 
 // Admin-controlled site settings (feature switches, banner, maintenance, default limits). One JSON row per key
@@ -1621,7 +1772,6 @@ model SupportMessage {
 
   @@index([ticketId, createdAt])
 }
-
 
 // ── Career Agent (Phase 1). Its own data boundary: every row belongs to one user and is read only through that user's id. ──
 // The profile is the VERIFIED source of truth: `profile` holds what was read from the CV, `confirmedAt` is set only when the
@@ -1706,16 +1856,16 @@ model JobListing {
 }
 
 model JobMatch {
-  id        String     @id @default(cuid())
-  userId    String
-  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
-  listingId String     @unique
-  listing   JobListing @relation(fields: [listingId], references: [id], onDelete: Cascade)
-  score     Int
-  reasons   Json
+  id          String          @id @default(cuid())
+  userId      String
+  user        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  listingId   String          @unique
+  listing     JobListing      @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  score       Int
+  reasons     Json
   // new | saved | dismissed
-  status    String     @default("new") @db.VarChar(10)
-  createdAt DateTime   @default(now())
+  status      String          @default("new") @db.VarChar(10)
+  createdAt   DateTime        @default(now())
   application JobApplication?
 
   @@index([userId, status, score])
@@ -1725,26 +1875,26 @@ model JobMatch {
 // the candidate says they applied (appliedBy 'user'); an agent submission (Phase 4) would set appliedBy 'agent'. `cv` is a tailored copy built only
 // from the confirmed profile; `approvedAt` is the candidate's approval record.
 model JobApplication {
-  id          String    @id @default(cuid())
+  id          String                  @id @default(cuid())
   userId      String
-  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  matchId     String    @unique
-  match       JobMatch  @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  user        User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  matchId     String                  @unique
+  match       JobMatch                @relation(fields: [matchId], references: [id], onDelete: Cascade)
   // prepared | approved | rejected | applied
-  status      String    @default("prepared") @db.VarChar(10)
+  status      String                  @default("prepared") @db.VarChar(10)
   cv          Json
-  coverLetter String    @db.Text
+  coverLetter String                  @db.Text
   answers     Json
   gaps        Json
   flags       Json
   // ai | rules
-  source      String    @default("rules") @db.VarChar(8)
-  edited      Boolean   @default(false)
+  source      String                  @default("rules") @db.VarChar(8)
+  edited      Boolean                 @default(false)
   approvedAt  DateTime?
   appliedAt   DateTime?
-  appliedBy   String?   @db.VarChar(8)
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  appliedBy   String?                 @db.VarChar(8)
+  createdAt   DateTime                @default(now())
+  updatedAt   DateTime                @updatedAt
   interviews  CareerInterview[]
   responses   CareerResponse[]
   submissions ApplicationSubmission[]
@@ -1756,16 +1906,16 @@ model JobApplication {
 // An employer reply the candidate pasted and confirmed. Only a short summary is kept, never the email body.
 // kind: acknowledged | interview | info_request | rejected | offer | other, plus 'followed_up' = a follow-up the candidate sent (not an employer reply).
 model CareerResponse {
-  id            String          @id @default(cuid())
+  id            String         @id @default(cuid())
   userId        String
-  user          User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   applicationId String
-  application   JobApplication  @relation(fields: [applicationId], references: [id], onDelete: Cascade)
-  kind          String          @db.VarChar(14)
-  subject       String          @default("") @db.VarChar(200)
-  summary       String          @default("") @db.VarChar(600)
+  application   JobApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  kind          String         @db.VarChar(14)
+  subject       String         @default("") @db.VarChar(200)
+  summary       String         @default("") @db.VarChar(600)
   receivedAt    DateTime
-  createdAt     DateTime        @default(now())
+  createdAt     DateTime       @default(now())
 
   @@index([userId, receivedAt])
   @@index([applicationId])
@@ -1822,30 +1972,68 @@ model ApplicationSubmission {
   @@index([applicationId])
 }
 
+// ── Growth Command Centre (RUNVAX's own marketing; admin only) ──
+
+// One view of a public marketing page by a signed-out visitor. No IP, user agent or cross-day ID is stored.
+model GrowthVisit {
+  id           String   @id @default(cuid())
+  createdAt    DateTime @default(now())
+  day          String   @db.VarChar(10) // UTC date
+  visitor      String   @db.VarChar(32) // hash that changes every day
+  path         String   @db.VarChar(191)
+  channel      String   @db.VarChar(16)
+  isEntry      Boolean  @default(false) // first page of a visit (not a click within the site)
+  referrerHost String?  @db.VarChar(191)
+  utmSource    String?  @db.VarChar(100)
+  utmMedium    String?  @db.VarChar(100)
+  utmCampaign  String?  @db.VarChar(100)
+
+  @@index([createdAt])
+}
+
+// Where a signup came from: the first visit, and the last visit that had a source (not direct).
+model GrowthAttribution {
+  userId            String   @id
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  firstChannel      String   @db.VarChar(16)
+  firstLandingPath  String   @db.VarChar(191)
+  firstReferrerHost String?  @db.VarChar(191)
+  firstCampaign     String?  @db.VarChar(100)
+  firstAt           DateTime
+  lastChannel       String   @db.VarChar(16)
+  lastLandingPath   String   @db.VarChar(191)
+  lastReferrerHost  String?  @db.VarChar(191)
+  lastCampaign      String?  @db.VarChar(100)
+  lastAt            DateTime
+  createdAt         DateTime @default(now())
+
+  @@index([createdAt])
+}
+
 // ─── Multi-tenant foundation, phase 0b: payment safety ───────────────────────────────────────────────────────────────
 // Every provider webhook (and the post-checkout redirect) is first written to PaymentEvent. The unique (provider, eventKey)
 // is what makes a replayed event a no-op; `status` makes a failed one retryable. Additive: no existing column changes meaning.
 model PaymentEvent {
-  id          String    @id @default(cuid())
-  provider    String    @db.VarChar(16)
+  id          String                @id @default(cuid())
+  provider    String                @db.VarChar(16)
   // "<event type>::<the event's own reference>" (or a hash of the body when it has none): the same delivery always maps to the same key.
-  eventKey    String    @db.VarChar(190)
-  eventType   String    @db.VarChar(48)
-  reference   String?   @db.VarChar(191)
-  userId      String?   @db.VarChar(191)
+  eventKey    String                @db.VarChar(190)
+  eventType   String                @db.VarChar(48)
+  reference   String?               @db.VarChar(191)
+  userId      String?               @db.VarChar(191)
   // Reserved for organization billing (phase 5); plain column until organizations exist.
-  orgId       String?   @db.VarChar(191)
+  orgId       String?               @db.VarChar(191)
   // The provider payload with card authorization details removed.
   payload     Json
   // webhook | verify | replay
-  source      String    @default("webhook") @db.VarChar(10)
+  source      String                @default("webhook") @db.VarChar(10)
   // received | processing | processed | failed | ignored | dead
-  status      String    @default("received") @db.VarChar(12)
-  attempts    Int       @default(0)
+  status      String                @default("received") @db.VarChar(12)
+  attempts    Int                   @default(0)
   lockedUntil DateTime?
   // Why it was ignored, or the last error (short; never a payload).
-  note        String?   @db.VarChar(300)
-  receivedAt  DateTime  @default(now())
+  note        String?               @db.VarChar(300)
+  receivedAt  DateTime              @default(now())
   processedAt DateTime?
   history     SubscriptionHistory[]
   refunds     PaymentRefund[]
@@ -1914,7 +2102,6 @@ model PaymentRefund {
   @@index([reference])
 }
 
-
 // ───── Multi-tenant org core (phase 1) ─────────────────────────────────────────────────────────────
 // An Organization is the tenant. A user can belong to several (Membership). Every existing account gets a "personal" org
 // (legacyOwnerUserId) so nothing existing moves yet; later phases attach data to orgs.
@@ -1931,14 +2118,41 @@ model Organization {
   closedAt          DateTime?
   purgeAfter        DateTime?
 
-  memberships Membership[]
-  invitations Invitation[]
-  integrations OrgIntegration[]
-  briefs      OrgBrief[]
-  settings    OrganizationSettings?
-  auditLogs   OrgAuditLog[]
+  memberships     Membership[]
+  invitations     Invitation[]
+  integrations    OrgIntegration[]
+  briefs          OrgBrief[]
+  settings        OrganizationSettings?
+  auditLogs       OrgAuditLog[]
+  crmProfile      CrmProfile?
+  crmCompanies    CrmCompany[]
+  crmContacts     CrmContact[]
+  crmLeads        CrmLead[]
+  crmInteractions CrmInteraction[]
+  crmDuplicates   CrmDuplicate[]
+  crmCustomFields CrmCustomField[]
+  studioCampaigns CampaignStudio[]
+  campaignPages   CampaignPage[]
+  campaignSubmissions CampaignSubmission[]
+  campaignTracking    CampaignTracking[]
+  campaignEvents      CampaignEvent[]
+  crmConversations CrmConversation[]
+  crmSchedSettings CrmSchedulingSettings?
+  crmLocations CrmLocation[]
+  crmServices CrmService[]
+  crmStaff CrmStaff[]
+  crmAvailability CrmAvailabilityRule[]
+  crmBlockedTime CrmBlockedTime[]
+  crmAppointments CrmAppointment[]
+  crmBookingAttempts CrmBookingAttempt[]
+  crmPipelines CrmPipeline[]
+  crmOpportunities CrmOpportunity[]
 
   @@index([status, purgeAfter])
+  crmAutomations   CrmAutomation[]
+  crmAutomationRuns CrmAutomationRun[]
+  crmAutomationSends CrmAutomationSend[]
+  crmContactTasks CrmContactTask[]
 }
 
 model Membership {
@@ -2056,4 +2270,727 @@ model OrgBrief {
   createdAt       DateTime     @default(now())
 
   @@unique([orgId, userId, kind, date])
+}
+
+// ── CRM core (migration 30). Every row belongs to ONE organization (`orgId`, required). A Contact is the person; a Lead is one enquiry by that
+// person; the Interaction table is the single timeline. Outreach rows (OutreachLead) are untouched and may link to a contact later.
+
+// Per-organization CRM configuration: business type, enabled capabilities, wording ("Patient" vs "Contact") and which dashboard metric groups show.
+model CrmProfile {
+  id           String       @id @default(cuid())
+  orgId        String       @unique
+  org          Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  businessType String       @default("general") @db.VarChar(24)
+  capabilities Json?
+  terminology  Json?
+  metricGroups Json?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+}
+
+model CrmCompany {
+  id          String              @id @default(cuid())
+  orgId       String
+  org         Organization        @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  name        String              @db.VarChar(200)
+  nameNorm    String              @db.VarChar(200)
+  domain      String?             @db.VarChar(190) // website host without www; unique per org when present
+  website     String?             @db.VarChar(300)
+  industry    String?             @db.VarChar(120)
+  email       String?             @db.VarChar(190)
+  phone       String?             @db.VarChar(40)
+  address     String?             @db.VarChar(400)
+  assigneeId  String?             @db.VarChar(40)
+  notes       String?             @db.Text
+  custom      Json?
+  createdById String?             @db.VarChar(40)
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+  deletedAt   DateTime?
+  contacts    CrmContactCompany[]
+
+  @@unique([orgId, domain])
+  @@index([orgId, nameNorm])
+  @@index([orgId, deletedAt])
+}
+
+// `status`: lead | customer | inactive. `emailNorm`/`phoneNorm` are the identity keys (lowercased email, digits-only E.164 phone); NULL when unknown or after a merge.
+model CrmContact {
+  id                String              @id @default(cuid())
+  orgId             String
+  org               Organization        @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  name              String?             @db.VarChar(200)
+  email             String?             @db.VarChar(190)
+  emailNorm         String?             @db.VarChar(190)
+  phone             String?             @db.VarChar(40)
+  phoneNorm         String?             @db.VarChar(24)
+  address           String?             @db.VarChar(400)
+  status            String              @default("lead") @db.VarChar(12)
+  source            String?             @db.VarChar(24) // where this person first came from
+  assigneeId        String?             @db.VarChar(40)
+  tags              Json?
+  custom            Json?
+  lastInteractionAt DateTime?
+  convertedAt       DateTime?
+  emailOptOutAt     DateTime?           // unsubscribed from automated CRM email; nothing automated is sent while set
+  mergedIntoId      String?             @db.VarChar(40)
+  createdById       String?             @db.VarChar(40)
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+  deletedAt         DateTime?
+  companies         CrmContactCompany[]
+  leads             CrmLead[]
+  interactions      CrmInteraction[]
+  tasks             CrmContactTask[]
+  opportunities     CrmOpportunity[]
+
+  @@unique([orgId, emailNorm])
+  @@unique([orgId, phoneNorm])
+  @@index([orgId, status, deletedAt])
+  @@index([orgId, assigneeId])
+  @@index([orgId, lastInteractionAt])
+}
+
+model CrmContactCompany {
+  contactId String
+  contact   CrmContact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  companyId String
+  company   CrmCompany @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  role      String?    @db.VarChar(120)
+  isPrimary Boolean    @default(false)
+  createdAt DateTime   @default(now())
+
+  @@id([contactId, companyId])
+  @@index([companyId])
+}
+
+// One enquiry. `source`: ai_receptionist | website_form | website_chat | prospecting | campaign | whatsapp | manual | referral | integration.
+// `status`: new | contacted | qualified | unqualified | converted | lost. `qualification`: unknown | cold | warm | hot. `priority`: low | normal | high.
+model CrmLead {
+  id                String       @id @default(cuid())
+  orgId             String
+  org               Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  contactId         String
+  contact           CrmContact   @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  source            String       @default("manual") @db.VarChar(24)
+  sourceRef         String?      @db.VarChar(120) // e.g. the chat id or campaign id it came from
+  service           String?      @db.VarChar(160) // service/product of interest
+  summary           String?      @db.VarChar(600)
+  status            String       @default("new") @db.VarChar(12)
+  qualification     String       @default("unknown") @db.VarChar(8)
+  priority          String       @default("normal") @db.VarChar(8)
+  assigneeId        String?      @db.VarChar(40)
+  nextAction        String?      @db.VarChar(300)
+  nextActionAt      DateTime?
+  custom            Json?
+  lastInteractionAt DateTime?
+  convertedAt       DateTime?
+  createdById       String?      @db.VarChar(40)
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+  deletedAt         DateTime?
+
+  @@unique([orgId, source, sourceRef])
+  @@index([orgId, status, createdAt])
+  @@index([contactId])
+  @@index([orgId, assigneeId])
+}
+
+// The contact timeline. `kind`: note | call | email | chat | appointment | follow_up | task | status_change | merge | system.
+model CrmInteraction {
+  id         String       @id @default(cuid())
+  orgId      String
+  org        Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  contactId  String
+  contact    CrmContact   @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  leadId     String?      @db.VarChar(40)
+  kind       String       @db.VarChar(16)
+  refType    String?      @db.VarChar(24)
+  refId      String?      @db.VarChar(40)
+  summary    String       @db.VarChar(600)
+  body       String?      @db.Text
+  actorId    String?      @db.VarChar(40)
+  occurredAt DateTime     @default(now())
+  createdAt  DateTime     @default(now())
+
+  @@index([contactId, occurredAt])
+  @@index([orgId, occurredAt])
+}
+
+// A possible duplicate pair a human must decide on (name-only or shared-company matches are never auto-merged). `status`: pending | merged | dismissed.
+model CrmDuplicate {
+  id        String       @id @default(cuid())
+  orgId     String
+  org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  aId       String       @db.VarChar(40)
+  bId       String       @db.VarChar(40)
+  reason    String       @db.VarChar(40)
+  status    String       @default("pending") @db.VarChar(10)
+  decidedBy String?      @db.VarChar(40)
+  createdAt DateTime     @default(now())
+
+  @@unique([orgId, aId, bId])
+  @@index([orgId, status])
+}
+
+// A field an organization adds to contacts, leads or companies. Values live in the record's `custom` JSON, checked against these definitions.
+// `entity`: contact | lead | company. `type`: text | number | date | select | boolean.
+model CrmCustomField {
+  id        String       @id @default(cuid())
+  orgId     String
+  org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  entity    String       @db.VarChar(8)
+  key       String       @db.VarChar(40)
+  label     String       @db.VarChar(80)
+  type      String       @db.VarChar(8)
+  options   Json?
+  required  Boolean      @default(false)
+  position  Int          @default(0)
+  createdAt DateTime     @default(now())
+
+  @@unique([orgId, entity, key])
+}
+
+// CRM view of one receptionist conversation (migration 31). The transcript itself stays in CustomAgentChat (the widget protocol is unchanged);
+// this row adds what a CRM needs: who owns it, whether a person has taken over, the summary, and whether the visitor is waiting.
+// `status`: open | resolved. `takeoverBy` set = a person is handling it and the AI stays silent until released.
+model CrmConversation {
+  id            String       @id @default(cuid())
+  orgId         String
+  org           Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  chatId        String       @unique
+  agentId       String       @db.VarChar(40)
+  agentName     String?      @db.VarChar(120)
+  channel       String       @db.VarChar(20)
+  visitorLabel  String?      @db.VarChar(190) // name, email or phone the visitor gave; used for search
+  contactId     String?      @db.VarChar(40)
+  leadId        String?      @db.VarChar(40)
+  status        String       @default("open") @db.VarChar(10)
+  assigneeId    String?      @db.VarChar(40)
+  takeoverBy    String?      @db.VarChar(40)
+  takeoverAt    DateTime?
+  handoffAt     DateTime?
+  summary       String?      @db.Text
+  summaryAt     DateTime?
+  summaryCount  Int          @default(0) // message count when the summary was made; a longer chat means it is stale
+  aiTurns       Int          @default(0)
+  staffTurns    Int          @default(0)
+  lastVisitorAt DateTime?
+  lastStaffAt   DateTime?
+  lastMessageAt DateTime     @default(now())
+  resolvedAt    DateTime?
+  resolvedBy    String?      @db.VarChar(40)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  notes         CrmConversationNote[]
+
+  @@index([orgId, status, lastMessageAt])
+  @@index([orgId, assigneeId])
+  @@index([contactId])
+}
+
+// What staff write to each other about a conversation. The visitor never sees these.
+model CrmConversationNote {
+  id             String          @id @default(cuid())
+  orgId          String
+  conversationId String
+  conversation   CrmConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  body           String          @db.Text
+  authorId       String          @db.VarChar(40)
+  createdAt      DateTime        @default(now())
+
+  @@index([conversationId, createdAt])
+}
+
+// ── Scheduling (migration 32). One native calendar per organization; Google Calendar is layered on later. Times are stored in UTC; availability
+// rules are in the organization's (or location's) timezone. A booking is only ever created by the scheduling service, inside a transaction that locks the staff row.
+
+// `confirmationPolicy`: auto (a booked slot is confirmed at once) | staff (it waits as pending_confirmation until a person confirms).
+model CrmSchedulingSettings {
+  id                   String       @id @default(cuid())
+  orgId                String       @unique
+  org                  Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  timezone             String       @default("Africa/Lagos") @db.VarChar(64)
+  minNoticeMinutes     Int          @default(120)
+  maxAdvanceDays       Int          @default(60)
+  slotStepMinutes      Int          @default(30)
+  confirmationPolicy   String       @default("staff") @db.VarChar(8)
+  cancelNoticeHours    Int          @default(24) // customers may cancel/reschedule up to this long before the start; staff may always
+  reminderHoursBefore  Int          @default(24)
+  gcalSync             Boolean      @default(false) // mirror appointments to Google Calendar and treat its events as busy time
+  gcalInvite           Boolean      @default(false) // also invite the customer from Google (still subject to the recipient guard)
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
+}
+
+model CrmLocation {
+  id        String       @id @default(cuid())
+  orgId     String
+  org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  name      String       @db.VarChar(120)
+  address   String?      @db.VarChar(300)
+  timezone  String?      @db.VarChar(64)
+  active    Boolean      @default(true)
+  createdAt DateTime     @default(now())
+
+  @@index([orgId, active])
+}
+
+model CrmService {
+  id             String       @id @default(cuid())
+  orgId          String
+  org            Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  name           String       @db.VarChar(120)
+  description    String?      @db.VarChar(400)
+  durationMin    Int
+  bufferBeforeMin Int         @default(0)
+  bufferAfterMin Int          @default(0)
+  active         Boolean      @default(true)
+  createdAt      DateTime     @default(now())
+  staff          CrmStaffService[]
+
+  @@index([orgId, active])
+}
+
+model CrmStaff {
+  id         String       @id @default(cuid())
+  orgId      String
+  org        Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  userId     String?      @db.VarChar(40) // the member who runs this calendar, if they have an account
+  name       String       @db.VarChar(120)
+  email      String?      @db.VarChar(190)
+  locationId String?      @db.VarChar(40)
+  gcalCalendarId String?  @db.VarChar(190) // a calendar the connected Google account can write to; empty = its main calendar
+  active     Boolean      @default(true)
+  createdAt  DateTime     @default(now())
+  services   CrmStaffService[]
+  rules      CrmAvailabilityRule[]
+
+  @@index([orgId, active])
+}
+
+model CrmStaffService {
+  staffId   String
+  staff     CrmStaff   @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  serviceId String
+  service   CrmService @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@id([staffId, serviceId])
+  @@index([serviceId])
+}
+
+// Weekly working hours and breaks for one staff member. `kind`: hours | break. `weekday` 0 = Sunday. Minutes are from local midnight.
+model CrmAvailabilityRule {
+  id       String       @id @default(cuid())
+  orgId    String
+  org      Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  staffId  String
+  staff    CrmStaff     @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  kind     String       @default("hours") @db.VarChar(6)
+  weekday  Int
+  startMin Int
+  endMin   Int
+
+  @@index([staffId, weekday])
+  @@index([orgId])
+}
+
+// Time off, holidays, closures. `staffId` null = the whole organization is closed.
+model CrmBlockedTime {
+  id       String       @id @default(cuid())
+  orgId    String
+  org      Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  staffId  String?      @db.VarChar(40)
+  startsAt DateTime
+  endsAt   DateTime
+  reason   String?      @db.VarChar(200)
+  createdAt DateTime    @default(now())
+
+  @@index([orgId, startsAt])
+}
+
+// `status`: requested (a wish with no time held) | pending_confirmation | confirmed | cancelled | completed | no_show.
+// `slotKey` is `${staffId}|${startsAt}` while the appointment holds the time, NULL otherwise; its unique index makes a double booking of the same start impossible even if application locking were bypassed.
+model CrmAppointment {
+  id            String       @id @default(cuid())
+  orgId         String
+  org           Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  contactId     String
+  leadId        String?      @db.VarChar(40)
+  serviceId     String?      @db.VarChar(40)
+  staffId       String?      @db.VarChar(40)
+  locationId    String?      @db.VarChar(40)
+  serviceName   String?      @db.VarChar(120)
+  startsAt      DateTime?
+  endsAt        DateTime?
+  blockStart    DateTime?    // startsAt minus the service's buffer; what overlap checks use
+  blockEnd      DateTime?
+  status        String       @db.VarChar(22)
+  source        String       @default("manual") @db.VarChar(24) // manual | ai_receptionist | website | api
+  chatId        String?      @db.VarChar(40)
+  notes         String?      @db.VarChar(1000)
+  cancelReason  String?      @db.VarChar(300)
+  slotKey       String?      @unique @db.VarChar(80)
+  reminderSentAt DateTime?
+  gcalCalendarId String?     @db.VarChar(190) // where this appointment's Google event lives, once pushed
+  gcalSyncState  String?     @db.VarChar(10)  // ok | error | null = never pushed
+  gcalSyncedAt   DateTime?
+  rescheduledCount Int       @default(0)
+  createdById   String?      @db.VarChar(40)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  @@index([orgId, startsAt])
+  @@index([orgId, status, startsAt])
+  @@index([contactId])
+  @@index([staffId, startsAt])
+  @@index([gcalSyncState, startsAt])
+}
+
+// A person who began booking and did not finish. Never occupies a slot. `status`: active | abandoned | completed.
+model CrmBookingAttempt {
+  id         String       @id @default(cuid())
+  orgId      String
+  org        Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  chatId     String?      @db.VarChar(40)
+  contactId  String?      @db.VarChar(40)
+  serviceId  String?      @db.VarChar(40)
+  detail     String?      @db.VarChar(300)
+  status     String       @default("active") @db.VarChar(10)
+  expiresAt  DateTime
+  appointmentId String?   @db.VarChar(40)
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  @@index([orgId, status, expiresAt])
+  @@unique([orgId, chatId])
+}
+
+// ─── Campaign Studio (migration 32) ──────────────────────────────────────────────────────────────────────────────────
+// One marketing campaign planned in Campaign Studio: the brief, the AI strategy and the ad copy to use on the platforms the business already
+// advertises on. RUNVAX never publishes ads. `outreachCampaignId` optionally points at an existing email sequence (OutreachCampaign); that row is not changed.
+// `status`: draft | active | archived. `source`: ai | rules (what wrote the plan).
+model CampaignStudio {
+  id                 String       @id @default(cuid())
+  orgId              String
+  org                Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  createdById        String?      @db.VarChar(40)
+  name               String       @db.VarChar(160)
+  status             String       @default("draft") @db.VarChar(10)
+  prompt             String?      @db.Text
+  brief              Json?
+  strategy           Json?
+  adContent          Json?
+  source             String       @default("rules") @db.VarChar(8)
+  outreachCampaignId String?
+  // User-reported advertising spend for this campaign (migration 38). RUNVAX has no access to ad accounts, so this is only ever what a person typed.
+  adSpend            Decimal?     @db.Decimal(12, 2)
+  adSpendCurrency    String?      @db.VarChar(3)
+  adSpendUpdatedAt   DateTime?
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+  page               CampaignPage?
+  submissions        CampaignSubmission[]
+  tracking           CampaignTracking[]
+  events             CampaignEvent[]
+
+  @@index([orgId, status, updatedAt])
+}
+
+// ─── Campaign landing page (migration 33) ────────────────────────────────────────────────────────────────────────────
+// One lightweight page per Campaign Studio campaign, served at /c/[slug]. `layout` is one of a few fixed layouts (classic | split | minimal); `content` is
+// structured, validated JSON (never HTML). Edits go to `content`; "publish" copies it to `publishedContent`, which is all the public ever sees.
+// `status`: draft | published | unpublished. A draft is only viewable through a preview link (`previewTokenHash` = sha256 of the link's token).
+// `customDomain` is reserved for later and unused.
+model CampaignPage {
+  id               String         @id @default(cuid())
+  orgId            String
+  org              Organization   @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  studioId         String         @unique
+  studio           CampaignStudio @relation(fields: [studioId], references: [id], onDelete: Cascade)
+  slug             String         @unique @db.VarChar(64)
+  layout           String         @default("classic") @db.VarChar(12)
+  status           String         @default("draft") @db.VarChar(12)
+  content          Json
+  publishedContent Json?
+  previewTokenHash String?        @db.VarChar(64)
+  previewExpiresAt DateTime?
+  customDomain     String?        @unique @db.VarChar(190)
+  publishedAt      DateTime?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+  submissions      CampaignSubmission[]
+  events           CampaignEvent[]
+
+  @@index([orgId, status])
+}
+
+// ── CRM automation (Phase 5) ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/// A follow-up sequence (kind "followup") or a trigger-based email automation (kind "email"). One engine, two presets. Email only, sent from the organization's shared mailbox.
+model CrmAutomation {
+  id              String       @id @default(cuid())
+  orgId           String
+  org             Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  kind            String       @db.VarChar(8)
+  name            String       @db.VarChar(120)
+  trigger         String       @db.VarChar(24)
+  conditions      Json?        // { sources?: string[], serviceIds?: string[] }
+  status          String       @default("draft") @db.VarChar(10) // draft | active | paused | archived
+  requireApproval Boolean      @default(true)
+  stopOn          Json         // subset of replied | booked | converted | lost (opt-out, bounce and a deleted contact always stop)
+  windowStart     Int          @default(9)
+  windowEnd       Int          @default(17)
+  weekdaysOnly    Boolean      @default(true)
+  inactiveDays    Int?         // for the lead_inactive trigger
+  createdById     String?      @db.VarChar(40)
+  activatedAt     DateTime?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  steps           CrmAutomationStep[]
+  runs            CrmAutomationRun[]
+
+  @@index([orgId, kind, status])
+  @@index([orgId, trigger, status])
+}
+
+model CrmAutomationStep {
+  id           String        @id @default(cuid())
+  orgId        String
+  automationId String
+  automation   CrmAutomation @relation(fields: [automationId], references: [id], onDelete: Cascade)
+  position     Int
+  delayMinutes Int           @default(0) // from enrolment for the first step, from the previous message being sent or skipped after that
+  mode         String        @default("template") @db.VarChar(8) // template | ai
+  subject      String        @db.VarChar(200)
+  body         String        @db.Text
+  instructions String?       @db.VarChar(600) // for mode ai: what the message should achieve
+
+  @@unique([automationId, position])
+}
+
+model CrmAutomationRun {
+  id            String        @id @default(cuid())
+  orgId         String
+  org           Organization  @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  automationId  String
+  automation    CrmAutomation @relation(fields: [automationId], references: [id], onDelete: Cascade)
+  contactId     String        @db.VarChar(40)
+  leadId        String?       @db.VarChar(40)
+  appointmentId String?       @db.VarChar(40)
+  refKey        String        @db.VarChar(60)
+  status        String        @default("active") @db.VarChar(10) // active | paused | completed | stopped
+  currentStep   Int           @default(0)
+  nextAt        DateTime?     // null while a message for the current step is waiting for approval or delivery
+  stopReason    String?       @db.VarChar(40)
+  enrolledAt    DateTime      @default(now())
+  endedAt       DateTime?
+  enrolledById  String?       @db.VarChar(40)
+  sends         CrmAutomationSend[]
+
+  @@unique([automationId, contactId, refKey])
+  @@index([status, nextAt])
+  @@index([orgId, contactId])
+  @@index([orgId, automationId, status])
+}
+
+/// One message in a run: drafted, waiting for approval, scheduled, sent or skipped. The audit trail of everything the CRM ever emailed on its own.
+model CrmAutomationSend {
+  id           String           @id @default(cuid())
+  orgId        String
+  org          Organization     @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  runId        String
+  run          CrmAutomationRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  contactId    String           @db.VarChar(40)
+  stepPosition Int
+  status       String           @db.VarChar(16) // pending_approval | scheduled | sending | sent | skipped | failed
+  toEmail      String           @db.VarChar(190)
+  subject      String           @db.VarChar(200)
+  body         String           @db.Text
+  aiDrafted    Boolean          @default(false)
+  skipReason   String?          @db.VarChar(60)
+  attempts     Int              @default(0)
+  error        String?          @db.VarChar(300)
+  approvedById String?          @db.VarChar(40)
+  approvedAt   DateTime?
+  sentAt       DateTime?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  @@unique([runId, stepPosition])
+  @@index([orgId, status, createdAt])
+  @@index([status, updatedAt])
+  @@index([contactId, sentAt])
+}
+
+// ─── Landing page enquiries (migration 36) ───────────────────────────────────────────────────────────────────────────
+// One row per accepted form submission: the attribution (where the visitor came from) and the consent they gave. The person's details live ONLY in the
+// CRM (CrmContact / CrmLead); contactId / leadId are plain references, so erasing a contact in the CRM leaves no personal data here.
+// (pageId, submissionId) is unique: the browser's one-time id makes a double click or a retry a no-op. No IP address or user agent is stored.
+model CampaignSubmission {
+  id             String         @id @default(cuid())
+  orgId          String
+  org            Organization   @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  studioId       String
+  studio         CampaignStudio @relation(fields: [studioId], references: [id], onDelete: Cascade)
+  pageId         String
+  page           CampaignPage   @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  submissionId   String         @db.VarChar(64)
+  contactId      String         @db.VarChar(40)
+  leadId         String         @db.VarChar(40)
+  createdContact Boolean        @default(false)
+  createdLead    Boolean        @default(false)
+  campaignName   String         @db.VarChar(160)
+  landingPath    String         @db.VarChar(80)
+  referrerHost   String?        @db.VarChar(191)
+  utmSource      String?        @db.VarChar(100)
+  utmMedium      String?        @db.VarChar(100)
+  utmCampaign    String?        @db.VarChar(100)
+  utmContent     String?        @db.VarChar(100)
+  utmTerm        String?        @db.VarChar(100)
+  consentText    String         @db.VarChar(200)
+  consentAt      DateTime
+  createdAt      DateTime       @default(now())
+
+  @@unique([pageId, submissionId])
+  @@index([orgId, studioId, createdAt])
+  @@index([pageId, createdAt])
+}
+
+// ─── Landing page tracking (migration 37) ────────────────────────────────────────────────────────────────────────────
+// Public tracking IDs only (never secrets, never script). One row per organization default (`scopeKey` "org") and one per campaign that overrides it
+// (`scopeKey` = studio id). A NULL field on a campaign row means "use the organization default". `consentMode`: ask | off (NULL = inherit; default ask).
+model CampaignTracking {
+  id                   String          @id @default(cuid())
+  orgId                String
+  org                  Organization    @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  scopeKey             String
+  studioId             String?
+  studio               CampaignStudio? @relation(fields: [studioId], references: [id], onDelete: Cascade)
+  metaPixelId          String?         @db.VarChar(20)
+  ga4Id                String?         @db.VarChar(20)
+  gadsId               String?         @db.VarChar(20)
+  gadsLeadLabel        String?         @db.VarChar(40)
+  gadsContactLabel     String?         @db.VarChar(40)
+  tiktokPixelId        String?         @db.VarChar(32)
+  linkedinPartnerId    String?         @db.VarChar(12)
+  linkedinConversionId String?         @db.VarChar(16)
+  consentMode          String?         @db.VarChar(8)
+  updatedById          String?         @db.VarChar(40)
+  updatedAt            DateTime        @updatedAt
+
+  @@unique([orgId, scopeKey])
+  @@index([studioId])
+}
+
+// First-party events on published landing pages. No cookie, IP address or user agent is stored: `visitor` is a hash that changes every day and per page.
+// (pageId, eventId) is unique so a repeat of the same event is ignored.
+model CampaignEvent {
+  id           String         @id @default(cuid())
+  orgId        String
+  org          Organization   @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  studioId     String
+  studio       CampaignStudio @relation(fields: [studioId], references: [id], onDelete: Cascade)
+  pageId       String
+  page         CampaignPage   @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  eventId      String         @db.VarChar(80)
+  kind         String         @db.VarChar(24)
+  visitor      String         @db.VarChar(32)
+  referrerHost String?        @db.VarChar(191)
+  utmSource    String?        @db.VarChar(100)
+  utmMedium    String?        @db.VarChar(100)
+  utmCampaign  String?        @db.VarChar(100)
+  utmContent   String?        @db.VarChar(100)
+  utmTerm      String?        @db.VarChar(100)
+  createdAt    DateTime       @default(now())
+
+  @@unique([pageId, eventId])
+  @@index([orgId, studioId, kind, createdAt])
+  @@index([pageId, createdAt])
+}
+
+/// A to-do about one customer: who owns it, when it is due, whether it is done.
+model CrmContactTask {
+  id          String       @id @default(cuid())
+  orgId       String
+  org         Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  contactId   String
+  contact     CrmContact   @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  title       String       @db.VarChar(300)
+  description String?      @db.Text // what needs doing, in full
+  notes       String?      @db.Text // how it is going
+  priority    String       @default("normal") @db.VarChar(8)
+  leadId      String?      @db.VarChar(40)
+  opportunityId String?    @db.VarChar(40)
+  source      String       @default("manual") @db.VarChar(16) // where it was created: manual | profile | conversation
+  dueAt       DateTime?
+  assigneeId  String?      @db.VarChar(40)
+  doneAt      DateTime?
+  doneById    String?      @db.VarChar(40)
+  createdById String?      @db.VarChar(40)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@index([orgId, doneAt, dueAt])
+  @@index([contactId])
+}
+
+// ── Sales pipeline ──────────────────────────────────────────────────────────────────────────────────────────────────
+model CrmPipeline {
+  id            String           @id @default(cuid())
+  orgId         String
+  org           Organization     @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  name          String           @db.VarChar(80)
+  currency      String           @default("USD") @db.VarChar(3) // one per pipeline, so its totals can be added up
+  position      Int              @default(0)
+  archivedAt    DateTime?
+  createdAt     DateTime         @default(now())
+  stages        CrmStage[]
+  opportunities CrmOpportunity[]
+
+  @@unique([orgId, name])
+}
+
+model CrmStage {
+  id            String           @id @default(cuid())
+  orgId         String
+  pipelineId    String
+  pipeline      CrmPipeline      @relation(fields: [pipelineId], references: [id], onDelete: Cascade)
+  name          String           @db.VarChar(60)
+  kind          String           @default("open") @db.VarChar(5) // open | won | lost
+  position      Int              @default(0)
+  opportunities CrmOpportunity[]
+
+  @@index([pipelineId, position])
+}
+
+model CrmOpportunity {
+  id              String       @id @default(cuid())
+  orgId           String
+  org             Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  pipelineId      String
+  pipeline        CrmPipeline  @relation(fields: [pipelineId], references: [id], onDelete: Cascade)
+  stageId         String
+  stage           CrmStage     @relation(fields: [stageId], references: [id])
+  contactId       String
+  contact         CrmContact   @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  companyId       String?      @db.VarChar(40)
+  leadId          String?      @db.VarChar(40)
+  title           String       @db.VarChar(160)
+  value           Decimal?     @db.Decimal(14, 2)
+  assigneeId      String?      @db.VarChar(40)
+  expectedCloseAt DateTime?
+  source          String       @default("manual") @db.VarChar(24)
+  status          String       @default("open") @db.VarChar(5) // follows the stage's kind
+  lostReason      String?      @db.VarChar(300)
+  closedAt        DateTime?
+  createdById     String?      @db.VarChar(40)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  deletedAt       DateTime?
+
+  @@index([orgId, pipelineId, status])
+  @@index([orgId, assigneeId])
+  @@index([contactId])
+  @@index([companyId])
+  @@index([stageId])
 }

@@ -3,7 +3,7 @@
 export const LIMITS = { sourcesPerUser: 20, chunksPerUser: 4000, charsPerSource: 300_000, chunksPerSource: 400, rows: 5000, pdfPages: 100, pdfBytes: 4 * 1024 * 1024, csvBytes: 2 * 1024 * 1024, pages: 12 } as const;
 
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', ndash: '–', mdash: '—', hellip: '…', copy: '©' };
-const decode = (s: string) => s.replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, (m, e: string) => {
+export const decode = (s: string) => s.replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, (m, e: string) => {
   if (e[0] === '#') { const n = e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10); return Number.isFinite(n) && n > 0 && n < 0x110000 ? String.fromCodePoint(n) : ' '; }
   return ENTITIES[e.toLowerCase()] ?? m;
 });

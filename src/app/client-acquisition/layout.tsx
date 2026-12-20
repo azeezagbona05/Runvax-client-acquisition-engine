@@ -4,6 +4,7 @@ import './acq.css';
 import AcqProvider from '@/components/acq/AcqProvider';
 import AcqShell from '@/components/acq/AcqShell';
 import { OrgProvider } from '@/context/OrgContext';
+import { crmCoreEnabled } from '@/lib/crm/core/flag';
 
 export const metadata: Metadata = {
   title: 'Client Acquisition',
@@ -14,7 +15,7 @@ export default function ClientAcquisitionLayout({ children }: { children: ReactN
   return (
     <OrgProvider>
       <AcqProvider>
-        <AcqShell>{children}</AcqShell>
+        <AcqShell crm={crmCoreEnabled()}>{children}</AcqShell>
       </AcqProvider>
     </OrgProvider>
   );

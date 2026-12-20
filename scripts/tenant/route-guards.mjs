@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 export const GUARDS = {
-  user: /requireOrg|requireVerifiedUser|requireUser|requireCampaignUser|requireCampaignSender|requireCrm|requireFeature|requireAcquisitionAccess|getServerSession|getToken\(|checkAndIncrementAI|checkAndIncrementSearch/,
+  user: /requireOrg|crmRoute|studioRoute|requireVerifiedUser|requireUser|requireCampaignUser|requireCampaignSender|requireCrm|requireFeature|requireAcquisitionAccess|getServerSession|getToken\(|checkAndIncrementAI|checkAndIncrementSearch/,
   admin: /requireAdmin|isAdminSession|adminTokenValid|requireAcquisitionAccess/,
   cron: /guardCron/,
   signature: /verifyWebhookSignature|signatureOk|timingSafeEqual|verifyMcpToken|x-hub-signature/i,
@@ -26,6 +26,7 @@ export const PUBLIC_ALLOWLIST = [
   [/^src\/app\/api\/growth\/collect/, 'public analytics beacon'],
   [/^src\/app\/api\/.*\/callback\//, 'OAuth callback (state-checked)'],
   [/^src\/app\/api\/chat\//, 'public visitor chat endpoint (agent key)'],
+  [/^src\/app\/api\/c\//, 'public landing-page enquiry form and event beacon (page address in the URL; same-origin, rate limited, checked against the published page)'],
 ];
 
 export function walk(dir) {

@@ -1,0 +1,36 @@
+-- CreateTable
+CREATE TABLE `CrmConversation` (
+    `id` VARCHAR(191) NOT NULL,
+    `orgId` VARCHAR(191) NOT NULL,
+    `chatId` VARCHAR(191) NOT NULL,
+    `agentId` VARCHAR(40) NOT NULL,
+    `agentName` VARCHAR(120) NULL,
+    `channel` VARCHAR(20) NOT NULL,
+    `visitorLabel` VARCHAR(190) NULL,
+    `contactId` VARCHAR(40) NULL,
+    `leadId` VARCHAR(40) NULL,
+    `status` VARCHAR(10) NOT NULL DEFAULT 'open',
+    `assigneeId` VARCHAR(40) NULL,
+    `takeoverBy` VARCHAR(40) NULL,
+    `takeoverAt` DATETIME(3) NULL,
+    `handoffAt` DATETIME(3) NULL,
+    `summary` TEXT NULL,
+    `summaryAt` DATETIME(3) NULL,
+    `summaryCount` INTEGER NOT NULL DEFAULT 0,
+    `aiTurns` INTEGER NOT NULL DEFAULT 0,
+    `staffTurns` INTEGER NOT NULL DEFAULT 0,
+    `lastVisitorAt` DATETIME(3) NULL,
+    `lastStaffAt` DATETIME(3) NULL,
+    `lastMessageAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    `resolvedAt` DATETIME(3) NULL,
+    `resolvedBy` VARCHAR(40) NULL,
+    `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    `updatedAt` DATETIME(3) NOT NULL,
+    UNIQUE INDEX `CrmConversation_chatId_key`(`chatId`),
+    INDEX `CrmConversation_orgId_status_lastMessageAt_idx`(`orgId`, `status`, `lastMessageAt`),
+    INDEX `CrmConversation_orgId_assigneeId_idx`(`orgId`, `assigneeId`),
+    INDEX `CrmConversation_contactId_idx`(`contactId`),
+    PRIMARY KEY (`id`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+-- AddForeignKey
+ALTER TABLE `CrmConversation` ADD CONSTRAINT `CrmConversation_orgId_fkey` FOREIGN KEY (`orgId`) REFERENCES `Organization`(`id`) ON DELETE CASCADE ON UPDATE CASCADE;

@@ -112,7 +112,7 @@ export default function OperationsPanel() {
           <span className="text-gray-300"><b className="text-white">{data.seo.runs}</b> runs this week</span>
           {data.seo.last && <span className="text-gray-500 text-xs">Last: {data.seo.last.title} · {new Date(data.seo.last.createdAt).toLocaleDateString()}</span>}
           <span className="ml-auto flex gap-4">
-            <Link href="/growth" className="text-xs font-bold text-purple-400 hover:text-purple-300">Content agents →</Link>
+            <Link href="/growth/studio" className="text-xs font-bold text-purple-400 hover:text-purple-300">Content agents →</Link>
             <Link href="/growth/seo" className="text-xs font-bold text-purple-400 hover:text-purple-300">SEO analysis →</Link>
           </span>
         </div>

@@ -37,6 +37,16 @@ export async function GET(req: NextRequest, ctx: Ctx) {
   if (!live) return NextResponse.json({ error: 'Not found' }, { status: 404, headers: cors('*') });
   const origin = corsOrigin(live.cfg.allowedDomains, req.headers.get('origin'));
   if (!origin) return NextResponse.json({ error: 'This assistant is not enabled for this website.' }, { status: 403 });
+  // Additive: ?sid=<visitor session>&since=<ms> returns only the replies a team member wrote in THIS visitor's own conversation. Never cached.
+  const sp = new URL(req.url).searchParams, sid = sp.get('sid');
+  if (sid !== null) {
+    if (!/^[A-Za-z0-9_-]{8,64}$/.test(sid)) return NextResponse.json({ error: 'Bad request' }, { status: 400, headers: cors(origin) });
+    if (!rateLimit(`chat-poll:${sid}`, { maxRequests: 40, windowMs: 60_000 }).ok) return NextResponse.json({ staff: [] }, { status: 429, headers: { ...cors(origin), 'Cache-Control': 'no-store' } });
+    const since = Number(sp.get('since')) || 0;
+    const chat = await prisma.customAgentChat.findUnique({ where: { agentId_channel_externalId: { agentId: live.a.id, channel: 'web', externalId: sid } }, select: { messages: true } });
+    const staff = (Array.isArray(chat?.messages) ? (chat!.messages as unknown as Array<{ r: string; t: string; at: number }>) : []).filter((m) => m.r === 's' && m.at > since).map((m) => ({ t: m.t, at: m.at }));
+    return NextResponse.json({ staff }, { headers: { ...cors(origin), 'Cache-Control': 'no-store' } });
+  }
   return NextResponse.json({ name: live.cfg.business.name || live.a.name, greeting: live.cfg.greeting, booking: !!live.cfg.calendarUrl, disclosure: disclosureText(live.cfg), needsCode: !!live.cfg.accessCode, privacyUrl: live.cfg.privacyUrl || `${getAppUrl().replace(/\/$/, '')}/privacy` }, { headers: { ...cors(origin), 'Cache-Control': 'public, s-maxage=60' } });
 }
 

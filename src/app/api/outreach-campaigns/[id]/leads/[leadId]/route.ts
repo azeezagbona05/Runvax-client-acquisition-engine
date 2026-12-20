@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireCampaignUser } from '@/lib/campaignAuth';
 import { readOnly } from '@/lib/org/scope';
+import { crmFromOutcome } from '@/lib/crm/core/feeds';
 
 export const dynamic = 'force-dynamic';
 
@@ -40,6 +41,10 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
   // Deciding on a reply means it was a reply, but an existing reply time is kept.
   if (typeof body.outcome === 'string' && body.replied === undefined) {
     await prisma.outreachLead.updateMany({ where: { AND: [{ id: params.leadId, repliedAt: null }, scope.leadWhere] }, data: { repliedAt: new Date() } });
+  }
+  if (typeof body.outcome === 'string') {
+    const l = await prisma.outreachLead.findFirst({ where: { AND: [{ id: params.leadId, campaignId: params.id }, scope.leadWhere] }, select: { id: true, email: true, name: true, business: true, sentAt: true, userId: true, campaign: { select: { name: true, orgId: true } } } });
+    if (l) await crmFromOutcome({ userId: l.userId, orgId: l.campaign.orgId, campaignName: l.campaign.name, lead: l }, body.outcome, user.userId);
   }
   return NextResponse.json({ ok: true });
 }

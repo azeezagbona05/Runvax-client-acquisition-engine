@@ -43,7 +43,7 @@ const comparisons = [
   {
     feature: 'Proposal success rate',
     upwork: '1–5% win rate on most proposals due to saturation',
-    runvax: 'Direct outreach to warm leads (no website = confirmed need)',
+    runvax: 'Direct outreach to warm leads (a visible gap = confirmed need)',
   },
   {
     feature: 'Speed to first client',
@@ -80,7 +80,7 @@ const jsonLd = {
         name: 'How do I get web design clients without Upwork?',
         acceptedAnswer: {
           '@type': 'Answer',
-          text: 'Use Runvax to search for local businesses in your city that have no website. Filter by industry, get real contact details, and send personalized AI cold emails or WhatsApp messages in one click. No bids, no Connects, no waiting.',
+          text: 'Use Runvax to search for local businesses in your city that could use your service. Filter by industry, get real contact details, and send personalized AI cold emails or WhatsApp messages in one click. No bids, no Connects, no waiting.',
         },
       },
     ],
@@ -178,11 +178,10 @@ export default function VsUpworkPage() {
               <p>
                 Upwork was built for global remote work. But most web designers in Lagos, Accra, or
                 Nairobi don&apos;t need global clients — they need the thousands of local businesses in
-                their own city that still have no website.
+                their own city that nobody has approached yet.
               </p>
               <p>
-                A restaurant in Ikeja with no website is a warm lead. They know they need one. They
-                just haven&apos;t been approached yet. With Runvax, you find that restaurant, get
+                A restaurant in Ikeja that nobody has approached is a warm lead. They just haven&apos;t heard from you yet. With Runvax, you find that restaurant, get
                 their phone number, and send a personalized WhatsApp message in under 3 minutes.
               </p>
               <p>
@@ -207,7 +206,7 @@ export default function VsUpworkPage() {
             <h2 className="text-3xl font-bold mb-3">Find clients the smart way</h2>
             <p className="text-gray-400 mb-8 max-w-xl mx-auto">
               Free plan. No credit card. Search any city in Nigeria, Ghana, Kenya, or the UK and
-              find businesses with no website in seconds.
+              find businesses to approach in seconds.
             </p>
             <a
               href="/"

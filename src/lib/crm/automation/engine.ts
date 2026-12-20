@@ -1,0 +1,238 @@
+import { Prisma } from '@prisma/client';
+import { prisma } from '@/lib/prisma';
+import { inSendWindow } from '@/lib/automation';
+import { loadOrgMailbox } from '@/lib/org/integrations';
+import { checkRecipient } from '@/lib/acquisition/recipientGuard';
+import { logInteraction } from '../core/service';
+import { getSettings } from '../scheduling/service';
+import { when } from '../scheduling/notify';
+import { TRIGGERS, LIMITS } from './constants';
+import { renderTemplate, buildEmail, draftWithAi, type Vars } from './compose';
+import { unsubUrl } from './optout';
+
+const isUnique = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002';
+const OCC = ['pending_confirmation', 'confirmed'];
+
+async function ownerOf(orgId: string): Promise<string | null> {
+  const o = await prisma.organization.findUnique({ where: { id: orgId }, select: { createdById: true } });
+  return o?.createdById ?? (await prisma.membership.findFirst({ where: { orgId, role: 'owner', status: 'active' }, select: { userId: true } }))?.userId ?? null;
+}
+
+type Auto = Prisma.CrmAutomationGetPayload<{ include: { steps: true } }>;
+type Run = Prisma.CrmAutomationRunGetPayload<object>;
+
+// ── enrolment ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+export interface Ref { contactId: string; leadId?: string | null; appointmentId?: string | null }
+
+/** Can this person be emailed automatically at all? */
+async function eligible(orgId: string, contactId: string) {
+  const c = await prisma.crmContact.findFirst({ where: { id: contactId, orgId, deletedAt: null, mergedIntoId: null }, select: { id: true, email: true, emailOptOutAt: true } });
+  return !!c && !!c.email && !c.emailOptOutAt;
+}
+
+export async function enrol(auto: Auto, ref: Ref, o: { refKey?: string; enrolledById?: string | null } = {}): Promise<Run | null> {
+  if (!auto.steps.length || !(await eligible(auto.orgId, ref.contactId))) return null;
+  const open = await prisma.crmAutomationRun.findFirst({ where: { automationId: auto.id, contactId: ref.contactId, status: { in: ['active', 'paused'] } }, select: { id: true } });
+  if (open) return null; // one live run per person per automation
+  const refKey = (o.refKey ?? ref.appointmentId ?? ref.leadId ?? ref.contactId).slice(0, 60);
+  const first = [...auto.steps].sort((a, b) => a.position - b.position)[0];
+  try {
+    return await prisma.crmAutomationRun.create({ data: { orgId: auto.orgId, automationId: auto.id, contactId: ref.contactId, leadId: ref.leadId ?? null, appointmentId: ref.appointmentId ?? null, refKey, currentStep: first.position, nextAt: new Date(Date.now() + first.delayMinutes * 60_000), enrolledById: o.enrolledById ?? null } });
+  } catch (e) { if (isUnique(e)) return null; throw e; }
+}
+
+/** An event happened in the CRM: start every active automation listening for it. Best effort, never throws. */
+export async function fireTrigger(orgId: string, trigger: string, ref: Ref): Promise<number> {
+  try {
+    if (!(trigger in TRIGGERS) || trigger === 'manual') return 0;
+    const autos = await prisma.crmAutomation.findMany({ where: { orgId, trigger, status: 'active' }, include: { steps: { orderBy: { position: 'asc' } } } });
+    if (!autos.length) return 0;
+    const [lead, appt] = await Promise.all([
+      ref.leadId ? prisma.crmLead.findFirst({ where: { id: ref.leadId, orgId }, select: { source: true } }) : null,
+      ref.appointmentId ? prisma.crmAppointment.findFirst({ where: { id: ref.appointmentId, orgId }, select: { serviceId: true } }) : null,
+    ]);
+    let n = 0;
+    for (const a of autos) {
+      const cond = (a.conditions ?? {}) as { sources?: string[]; serviceIds?: string[] };
+      if (cond.sources?.length && (!lead || !cond.sources.includes(lead.source))) continue;
+      if (cond.serviceIds?.length && (!appt?.serviceId || !cond.serviceIds.includes(appt.serviceId))) continue;
+      if (await enrol(a, ref)) n++;
+    }
+    return n;
+  } catch (e) { console.error('[crm-automation] trigger failed:', e instanceof Error ? e.message.slice(0, 160) : 'error'); return 0; }
+}
+
+// ── stop conditions ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/** Why this run must end now, or null to carry on. Checked before every message is drafted AND again before it is sent. */
+export async function stopReason(run: Run, auto: Pick<Auto, 'stopOn' | 'trigger'>): Promise<string | null> {
+  const c = await prisma.crmContact.findFirst({ where: { id: run.contactId, orgId: run.orgId }, select: { email: true, emailOptOutAt: true, deletedAt: true, mergedIntoId: true, status: true, convertedAt: true } });
+  if (!c || c.deletedAt || c.mergedIntoId) return 'contact_gone';
+  if (c.emailOptOutAt) return 'opted_out';
+  if (!c.email) return 'no_email';
+  const stop = (Array.isArray(auto.stopOn) ? auto.stopOn : []) as string[];
+  const isAppt = !!TRIGGERS[auto.trigger]?.appointment;
+  if (stop.includes('replied')) {
+    if (await prisma.crmConversation.findFirst({ where: { orgId: run.orgId, contactId: run.contactId, lastVisitorAt: { gt: run.enrolledAt } }, select: { id: true } })) return 'replied';
+    if (await prisma.crmInteraction.findFirst({ where: { orgId: run.orgId, contactId: run.contactId, kind: 'reply', occurredAt: { gt: run.enrolledAt } }, select: { id: true } })) return 'replied';
+  }
+  if (stop.includes('booked') && !isAppt && await prisma.crmAppointment.findFirst({ where: { orgId: run.orgId, contactId: run.contactId, status: { in: [...OCC, 'completed'] }, createdAt: { gt: run.enrolledAt } }, select: { id: true } })) return 'booked';
+  const lead = run.leadId ? await prisma.crmLead.findFirst({ where: { id: run.leadId, orgId: run.orgId }, select: { status: true } }) : null;
+  if (stop.includes('converted') && (lead?.status === 'converted' || (c.status === 'customer' && c.convertedAt && c.convertedAt > run.enrolledAt))) return 'converted';
+  if (stop.includes('lost') && lead && (lead.status === 'lost' || lead.status === 'unqualified')) return 'lost';
+  if (run.appointmentId && ['appointment_booked', 'appointment_confirmed'].includes(auto.trigger)) {
+    const a = await prisma.crmAppointment.findFirst({ where: { id: run.appointmentId, orgId: run.orgId }, select: { status: true } });
+    if (!a || !OCC.includes(a.status)) return 'appointment_changed';
+  }
+  return null;
+}
+
+async function endRun(run: Run, status: 'stopped' | 'completed', reason: string | null) {
+  await prisma.crmAutomationRun.updateMany({ where: { id: run.id, status: { in: ['active', 'paused'] } }, data: { status, stopReason: reason, endedAt: new Date(), nextAt: null } });
+  if (status === 'stopped') await prisma.crmAutomationSend.updateMany({ where: { runId: run.id, status: { in: ['pending_approval', 'scheduled'] } }, data: { status: 'skipped', skipReason: reason ?? 'stopped' } });
+}
+
+/** A message was sent or skipped: move the run to its next step, or finish it. */
+async function advance(run: Run, steps: { position: number; delayMinutes: number }[]) {
+  const next = [...steps].sort((a, b) => a.position - b.position).find((s) => s.position > run.currentStep);
+  if (!next) { await endRun(run, 'completed', null); return; }
+  await prisma.crmAutomationRun.updateMany({ where: { id: run.id, status: { in: ['active', 'paused'] } }, data: { currentStep: next.position, nextAt: new Date(Date.now() + next.delayMinutes * 60_000) } });
+}
+
+// ── drafting ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+async function prepareStep(run: Run, auto: Auto): Promise<'drafted' | 'ended' | 'waiting'> {
+  const step = auto.steps.find((s) => s.position === run.currentStep);
+  if (!step) { await endRun(run, 'completed', null); return 'ended'; }
+  const why = await stopReason(run, auto);
+  if (why) { await endRun(run, 'stopped', why); return 'ended'; }
+  if (await prisma.crmAutomationSend.findUnique({ where: { runId_stepPosition: { runId: run.id, stepPosition: step.position } }, select: { id: true } })) return 'waiting';
+
+  const [contact, org, lead, appt, settings] = await Promise.all([
+    prisma.crmContact.findFirst({ where: { id: run.contactId, orgId: run.orgId }, select: { name: true, email: true } }),
+    prisma.organization.findUnique({ where: { id: run.orgId }, select: { name: true } }),
+    run.leadId ? prisma.crmLead.findFirst({ where: { id: run.leadId, orgId: run.orgId }, select: { service: true, summary: true } }) : null,
+    run.appointmentId ? prisma.crmAppointment.findFirst({ where: { id: run.appointmentId, orgId: run.orgId } }) : null,
+    getSettings(run.orgId),
+  ]);
+  if (!contact?.email) { await endRun(run, 'stopped', 'no_email'); return 'ended'; }
+  const staff = appt?.staffId ? await prisma.crmStaff.findFirst({ where: { id: appt.staffId, orgId: run.orgId }, select: { name: true } }) : null;
+  const business = org?.name ?? 'our team';
+  const vars: Vars = { firstName: contact.name?.trim().split(/\s+/)[0], name: contact.name ?? undefined, business, service: lead?.service ?? appt?.serviceName ?? undefined, staffName: staff?.name, appointmentTime: appt?.startsAt ? when(appt.startsAt, settings.timezone) : undefined };
+
+  let subject = step.subject, body = step.body, ai = false;
+  if (step.mode === 'ai') {
+    const owner = await ownerOf(run.orgId);
+    const conv = await prisma.crmConversation.findFirst({ where: { orgId: run.orgId, contactId: run.contactId }, orderBy: { lastMessageAt: 'desc' }, select: { summary: true } });
+    const prior = await prisma.crmAutomationSend.findMany({ where: { runId: run.id, status: 'sent' }, select: { subject: true }, orderBy: { stepPosition: 'asc' } });
+    const d = owner ? await draftWithAi({ business, contactName: contact.name, service: vars.service ?? null, leadSummary: lead?.summary ?? null, conversationSummary: conv?.summary ?? null, appointmentTime: vars.appointmentTime ?? null, staffName: vars.staffName ?? null, position: auto.steps.findIndex((s) => s.position === step.position) + 1, total: auto.steps.length, instructions: step.instructions || 'Follow up politely and invite a reply.', priorSubjects: prior.map((p) => p.subject) }, owner) : null;
+    if (d) { subject = d.subject; body = d.body; ai = true; }
+    // AI unavailable: fall back to the written template when there is one, otherwise skip this message.
+    else if (!step.body.trim()) { await prisma.crmAutomationSend.create({ data: { orgId: run.orgId, runId: run.id, contactId: run.contactId, stepPosition: step.position, status: 'skipped', toEmail: contact.email, subject: '(not drafted)', body: '', skipReason: 'ai_unavailable' } }).catch(() => null); await advance(run, auto.steps); return 'drafted'; }
+  }
+  const s = renderTemplate(subject, vars), b = renderTemplate(body, vars);
+  const missing = Array.from(new Set([...s.missing, ...b.missing]));
+  const needsApproval = auto.requireApproval || ai; // AI-written text always gets a human look first
+  try {
+    await prisma.crmAutomationSend.create({ data: { orgId: run.orgId, runId: run.id, contactId: run.contactId, stepPosition: step.position, status: missing.length ? 'skipped' : needsApproval ? 'pending_approval' : 'scheduled', toEmail: contact.email, subject: s.text.slice(0, LIMITS.subject), body: b.text.slice(0, LIMITS.body), aiDrafted: ai, skipReason: missing.length ? `missing:${missing.join(',')}`.slice(0, 60) : null } });
+  } catch (e) { if (isUnique(e)) return 'waiting'; throw e; }
+  if (missing.length) { await advance(run, auto.steps); return 'drafted'; }
+  await prisma.crmAutomationRun.updateMany({ where: { id: run.id }, data: { nextAt: null } }); // waiting for approval or delivery
+  return 'drafted';
+}
+
+// ── delivery ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+export type Delivery = 'sent' | 'held' | 'skipped' | 'failed';
+export interface DeliverDeps { now?: () => Date }
+
+/** Send one scheduled message if, and only if, everything is still true. Anything that is not yet true holds it for the next pass. */
+export async function deliverSend(sendId: string, deps: DeliverDeps = {}): Promise<Delivery> {
+  const now = (deps.now ?? (() => new Date()))();
+  const claim = await prisma.crmAutomationSend.updateMany({ where: { id: sendId, status: 'scheduled' }, data: { status: 'sending' } });
+  if (!claim.count) return 'held';
+  const release = (status: string, extra: Partial<Prisma.CrmAutomationSendUncheckedUpdateInput> = {}) => prisma.crmAutomationSend.update({ where: { id: sendId }, data: { status, ...extra } });
+  const send = await prisma.crmAutomationSend.findUniqueOrThrow({ where: { id: sendId } });
+  const run = await prisma.crmAutomationRun.findUnique({ where: { id: send.runId } });
+  const auto = run ? await prisma.crmAutomation.findUnique({ where: { id: run.automationId }, include: { steps: true } }) : null;
+  if (!run || !auto) { await release('skipped', { skipReason: 'automation_removed' }); return 'skipped'; }
+  const skipAndStop = async (reason: string) => { await release('skipped', { skipReason: reason }); await endRun(run, 'stopped', reason); return 'skipped' as const; };
+
+  if (run.status !== 'active' || auto.status !== 'active') { await release('scheduled'); return 'held'; }   // paused: keep it, send nothing
+  const why = await stopReason(run, auto); if (why) return skipAndStop(why);
+  if (now.getTime() - send.createdAt.getTime() > LIMITS.deliverExpiryDays * 86_400_000) { await release('skipped', { skipReason: 'could_not_deliver_in_time' }); await advance(run, auto.steps); return 'skipped'; }
+
+  const settings = await getSettings(run.orgId);
+  if (!inSendWindow({ windowStart: auto.windowStart, windowEnd: auto.windowEnd, weekdaysOnly: auto.weekdaysOnly, timezone: settings.timezone }, now.getTime())) { await release('scheduled'); return 'held'; }
+  const day = new Date(now.getTime() - 86_400_000);
+  if ((await prisma.crmAutomationSend.count({ where: { orgId: run.orgId, status: 'sent', sentAt: { gt: day } } })) >= LIMITS.dailyCap) { await release('scheduled'); return 'held'; }
+  if (await prisma.crmAutomationSend.findFirst({ where: { orgId: run.orgId, contactId: run.contactId, status: 'sent', sentAt: { gt: new Date(now.getTime() - LIMITS.contactGapHours * 3_600_000) } }, select: { id: true } })) { await release('scheduled'); return 'held'; }
+
+  const owner = await ownerOf(run.orgId);
+  if (!owner) { await release('scheduled', { error: 'The organization has no owner to check recipients against.' }); return 'held'; }
+  const verdict = await checkRecipient(owner, { email: send.toEmail });
+  if (!verdict.allowed) return skipAndStop('recipient_blocked');
+  const mb = await loadOrgMailbox(run.orgId);
+  if (!mb) { await release('scheduled', { error: "The organization's shared mailbox is not connected. An owner or admin can connect it in Integrations." }); return 'held'; }
+
+  const org = await prisma.organization.findUnique({ where: { id: run.orgId }, select: { name: true } });
+  const url = unsubUrl(run.orgId, run.contactId);
+  const built = buildEmail(send.body, { business: org?.name ?? 'the business', unsubscribeUrl: url });
+  try {
+    await mb.transport.sendMail({
+      from: mb.fromName ? `"${mb.fromName}" <${mb.fromAddress}>` : mb.fromAddress, to: send.toEmail, replyTo: mb.replyTo, subject: send.subject, text: built.text, html: built.html,
+      headers: { 'List-Unsubscribe': `<${url}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },
+    });
+  } catch (e) {
+    const attempts = send.attempts + 1; const msg = (e instanceof Error ? e.message : 'Send failed').slice(0, 280);
+    if (attempts >= LIMITS.maxAttempts) { await release('failed', { attempts, error: msg }); await endRun(run, 'stopped', 'send_failed'); return 'failed'; }
+    await release('scheduled', { attempts, error: msg }); return 'held';
+  }
+  await release('sent', { sentAt: now, error: null, attempts: send.attempts + 1 });
+  await logInteraction(prisma, { orgId: run.orgId, contactId: run.contactId, leadId: run.leadId, kind: 'automation', summary: `Automated email sent: ${send.subject}`.slice(0, 600), body: send.body, refType: 'automation', refId: auto.id, at: now });
+  await advance(run, auto.steps);
+  return 'sent';
+}
+
+// ── the periodic pass ────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/** Leads that have gone quiet start the "lead_inactive" automations. */
+async function scanInactive(now: Date, cap = 100): Promise<number> {
+  const autos = await prisma.crmAutomation.findMany({ where: { trigger: 'lead_inactive', status: 'active' }, include: { steps: { orderBy: { position: 'asc' } } } });
+  let n = 0;
+  for (const a of autos) {
+    const cutoff = new Date(now.getTime() - Math.max(1, a.inactiveDays ?? 3) * 86_400_000);
+    const leads = await prisma.crmLead.findMany({ where: { orgId: a.orgId, deletedAt: null, status: { in: ['new', 'contacted', 'qualified'] }, createdAt: { lt: cutoff }, OR: [{ lastInteractionAt: null }, { lastInteractionAt: { lt: cutoff } }] }, select: { id: true, contactId: true, source: true }, take: cap });
+    const cond = (a.conditions ?? {}) as { sources?: string[] };
+    for (const l of leads) {
+      if (cond.sources?.length && !cond.sources.includes(l.source)) continue;
+      if (await enrol(a, { contactId: l.contactId, leadId: l.id }, { refKey: l.id })) n++;
+      if (n >= cap) return n;
+    }
+  }
+  return n;
+}
+
+export async function tick(now = new Date()): Promise<{ enrolled: number; drafted: number; sent: number; held: number; ended: number; expired: number }> {
+  const out = { enrolled: 0, drafted: 0, sent: 0, held: 0, ended: 0, expired: 0 };
+  // a crashed send must not stay "sending" forever
+  await prisma.crmAutomationSend.updateMany({ where: { status: 'sending', updatedAt: { lt: new Date(now.getTime() - 10 * 60_000) } }, data: { status: 'scheduled' } });
+  out.enrolled = await scanInactive(now);
+  const runs = await prisma.crmAutomationRun.findMany({ where: { status: 'active', nextAt: { lte: now } }, orderBy: { nextAt: 'asc' }, take: LIMITS.perTickRuns });
+  const autos = new Map<string, Auto | null>();
+  for (const r of runs) {
+    if (!autos.has(r.automationId)) autos.set(r.automationId, await prisma.crmAutomation.findUnique({ where: { id: r.automationId }, include: { steps: { orderBy: { position: 'asc' } } } }));
+    const a = autos.get(r.automationId);
+    if (!a || a.status !== 'active') continue; // paused or archived automations leave their runs waiting
+    const res = await prepareStep(r, a).catch((e) => { console.error('[crm-automation] draft failed:', e instanceof Error ? e.message.slice(0, 160) : 'error'); return 'waiting' as const; });
+    if (res === 'drafted') out.drafted++; else if (res === 'ended') out.ended++;
+  }
+  // approvals nobody acted on go stale
+  const stale = await prisma.crmAutomationSend.findMany({ where: { status: 'pending_approval', createdAt: { lt: new Date(now.getTime() - LIMITS.approvalExpiryDays * 86_400_000) } }, take: 50, select: { id: true, runId: true } });
+  for (const s of stale) {
+    await prisma.crmAutomationSend.updateMany({ where: { id: s.id, status: 'pending_approval' }, data: { status: 'skipped', skipReason: 'approval_expired' } });
+    const run = await prisma.crmAutomationRun.findUnique({ where: { id: s.runId } });
+    const a = run ? await prisma.crmAutomation.findUnique({ where: { id: run.automationId }, include: { steps: true } }) : null;
+    if (run && a && run.status === 'active') await advance(run, a.steps);
+    out.expired++;
+  }
+  const due = await prisma.crmAutomationSend.findMany({ where: { status: 'scheduled' }, orderBy: { createdAt: 'asc' }, take: LIMITS.perTickSends, select: { id: true } });
+  for (const d of due) { const r = await deliverSend(d.id, { now: () => now }).catch(() => 'held' as const); if (r === 'sent') out.sent++; else if (r === 'held') out.held++; }
+  return out;
+}

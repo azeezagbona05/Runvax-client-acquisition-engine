@@ -269,7 +269,7 @@ export default function OnboardingWizard({ onComplete }: Props) {
                 <Target className="w-3 h-3" /> Your first mission
               </div>
               <h2 className="text-2xl font-black text-white leading-tight">Who do you want as clients?</h2>
-              <p className="text-gray-400 text-sm mt-2">Pick a type of business and an area — we&apos;ll scan it live for prospects with no website.</p>
+              <p className="text-gray-400 text-sm mt-2">Pick a type of business and an area — we&apos;ll scan it live for prospects you can approach.</p>
             </div>
 
             <div>

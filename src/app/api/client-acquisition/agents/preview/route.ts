@@ -5,7 +5,7 @@ import { checkAndIncrementAI } from '@/lib/usage';
 import { assistantReply, cleanHistory, MAX_MSG } from '@/lib/agents/chat';
 import { configIssues, isKind, sanitizeConfig, type AssistantConfig, type VisibilityConfig } from '@/lib/agents/kinds';
 import { runReview } from '@/lib/agents/seoReview';
-import { knowledgeExcerpts } from '@/lib/knowledge/context';
+import { knowledgeFor } from '@/lib/knowledge/context';
 import { chatCapabilities } from '@/lib/agents/checks';
 
 export const dynamic = 'force-dynamic';
@@ -34,10 +34,12 @@ export async function POST(req: NextRequest) {
     const text = typeof b.message === 'string' ? b.message.trim().slice(0, MAX_MSG) : '';
     if (!text) return NextResponse.json({ error: 'Type a message to the assistant.' }, { status: 400 });
     const history = cleanHistory(b.history); const last = [...history].reverse().find((m) => m.r === 'v')?.t ?? '';
-    const excerpts = await knowledgeExcerpts(u.userId, (cfg as AssistantConfig).knowledgeIds, `${text} ${last}`).catch(() => []);
-    const out = await assistantReply(cfg as AssistantConfig, history, text, useAi, excerpts);
+    const scope = await u.scope();
+    const kb = await knowledgeFor({ orgId: scope.orgId, userId: u.userId }, (cfg as AssistantConfig).knowledgeIds, `${text} ${last}`).catch(() => null);
+    const excerpts = kb?.excerpts ?? [];
+    const out = await assistantReply(cfg as AssistantConfig, history, text, useAi, excerpts, '', { facts: kb?.facts ?? [], uncertain: kb?.uncertain ?? [] });
     // `used` tells the page whether the answer drew on the knowledge base.
-    return NextResponse.json({ reply: out.reply, visitor: out.visitor, handoff: out.handoff, source: out.source, usedKnowledge: excerpts.length, notice: useAi ? undefined : 'Your daily AI allowance is used up, so the built-in replies answered.' });
+    return NextResponse.json({ reply: out.reply, visitor: out.visitor, handoff: out.handoff, source: out.source, usedKnowledge: excerpts.length + (kb?.facts.length ?? 0), knowledgeSources: kb?.sources ?? [], unsettled: kb?.uncertain.length ?? 0, notice: useAi ? undefined : 'Your daily AI allowance is used up, so the built-in replies answered.' });
   }
   const v = cfg as VisibilityConfig;
   const r = await runReview(v, { useAi });

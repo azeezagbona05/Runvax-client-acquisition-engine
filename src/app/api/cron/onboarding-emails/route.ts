@@ -20,7 +20,7 @@ function day3Html(name: string, appUrl: string, appName: string): string {
         It's been a few days since you joined. The web designers seeing the best results are the ones who search every morning for 10 minutes.
       </p>
       <p style="color:#9ca3af;font-size:15px;line-height:1.7;margin:0 0 28px;">
-        Here's the move: pick a city and an industry you want to serve. Search it. Find 5 no-website businesses. Send each one a message today. That's it.
+        Here's the move: pick a city and an industry you want to serve. Search it. Find 5 businesses worth approaching. Send each one a message today. That's it.
       </p>
       <a href="${appUrl}" style="display:inline-block;background:#7c3aed;color:#fff;font-size:14px;font-weight:700;padding:14px 28px;border-radius:12px;text-decoration:none;">Find leads now →</a>
       <p style="color:#4b5563;font-size:12px;margin:32px 0 0;">You're receiving this because you signed up for ${appName}. <a href="${appUrl}/settings" style="color:#6b7280;">Update preferences</a></p>
@@ -58,7 +58,7 @@ function day14Html(name: string, appUrl: string, appName: string): string {
         We noticed you haven't been active recently. That's okay — life gets busy. But here's the truth: the longer you wait, the harder it gets to start.
       </p>
       <p style="color:#9ca3af;font-size:15px;line-height:1.7;margin:0 0 20px;">
-        Give it 10 minutes today. Search your city. Find 5 businesses with no website. Send one message. That's the only commitment.
+        Give it 10 minutes today. Search your city. Find 5 businesses worth approaching. Send one message. That's the only commitment.
       </p>
       <p style="color:#9ca3af;font-size:15px;line-height:1.7;margin:0 0 28px;">
         If the product isn't working for you, reply to this email and tell us why. We read every reply.

@@ -72,10 +72,10 @@ const ARTICLES: KbArticle[] = [
     href: '/',
     body: `Runvax is a client-finding tool for web designers, freelancers and digital agencies.
 
-The core idea: thousands of local businesses — restaurants, salons, clinics, hotels, law firms — have no website, so customers cannot find them online. Runvax finds those businesses, tells you which are worth contacting, writes the outreach for you, and tracks the deal to close.
+The core idea: thousands of local businesses — restaurants, salons, clinics, hotels, law firms — each have a gap you could help fill, from slow replies to no online booking. Runvax finds those businesses, tells you which are worth contacting, writes the outreach for you, and tracks the deal to close.
 
 What you can do:
-- Search any city + industry for businesses with no website
+- Search any city + industry for local businesses to approach
 - See a lead score telling you which prospects to contact first
 - Generate a personalised WhatsApp message, cold email or full proposal in one click
 - Track every prospect from first contact to closed deal in a pipeline

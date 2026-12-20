@@ -17,7 +17,7 @@ export default function Nav() {
   const pathname  = usePathname();
   const { prospects } = useProspects();
   const { theme, toggle } = useTheme();
-  const { data: session } = useSession();
+  const { data: session, status } = useSession();
   const [resendStatus, setResendStatus] = useState<'idle' | 'sending' | 'sent'>('idle');
   const [showUserMenu, setShowUserMenu] = useState(false);
   const userMenuRef = useRef<HTMLDivElement>(null);
@@ -63,6 +63,8 @@ export default function Nav() {
 
   // Hide all nav chrome on auth pages — sign-in/signup fill the whole screen
   if (pathname.startsWith('/auth')) return null;
+  // Signed-out visitors on the home page get the public site header instead (src/components/home/MarketingHeader).
+  if (pathname === '/home-new' && status !== 'authenticated') return null;
 
   return (
     <>

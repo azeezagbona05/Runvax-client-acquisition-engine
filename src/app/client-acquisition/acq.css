@@ -674,3 +674,22 @@
 /* Career Agent tabs: wrap on wide screens, scroll sideways on phones (eleven wrapped tabs make a tall block). */
 .career-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
 @media (max-width: 760px) { .career-tabs { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 6px; -webkit-overflow-scrolling: touch; scrollbar-width: thin; } .career-tabs .acq-btn { flex: 0 0 auto; } }
+
+/* Tabs inside an area of the product (SectionTabs) */
+.acq-subnav { display: flex; flex-direction: column; gap: 1px; margin: 2px 0 4px 23px; padding-left: 12px; border-left: 1px solid var(--line); }
+.acq-root a.acq-subnav-item { padding: 4px 10px; border-radius: 8px; font-size: 13px; font-weight: 500; color: #475569; }
+.acq-root a.acq-subnav-item:hover { background: var(--brand-faint); }
+.acq-root a.acq-subnav-item[aria-current='page'] { background: var(--brand-soft); color: var(--brand-ink); font-weight: 600; }
+/* The sidebar submenu does this job on a wide screen. */
+@media (min-width: 1024px) { .app-section-menu > .app-tabs { display: none; } .app-section-menu:not(.has-views) { display: none; } .app-section-menu > .app-subtabs { margin-top: 0; } }
+.app-tabs { display: flex; gap: 4px; overflow-x: auto; border-bottom: 1px solid var(--line); scrollbar-width: none; }
+.app-tabs::-webkit-scrollbar { display: none; }
+.app-tab { padding: 10px 12px; font-size: 14px; font-weight: 600; white-space: nowrap; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.acq-root a.app-tab { color: var(--sub); }
+.acq-root a.app-tab:hover { color: var(--ink); }
+.acq-root a.app-tab[aria-current='page'] { color: var(--brand-ink); border-bottom-color: var(--brand); }
+.app-tab.quiet { font-weight: 500; }
+.app-tab.quiet:first-of-type, .app-tab:not(.quiet) + .app-tab.quiet { margin-left: auto; }
+.app-subtabs { display: flex; gap: 6px; overflow-x: auto; margin-top: 12px; scrollbar-width: none; }
+.app-subtab { padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; white-space: nowrap; border: 1px solid var(--line); background: #fff; }
+.acq-root a.app-subtab[aria-current='page'] { background: var(--brand-soft); border-color: var(--brand-line); color: var(--brand-ink); }

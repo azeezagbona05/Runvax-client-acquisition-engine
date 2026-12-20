@@ -199,7 +199,9 @@ describe('tripwire: every server route that messages prospects uses the guard', 
   // src/lib/agents/chat.ts: the assistant's new-lead alert goes only to the owner's address (capped per agent per day); visitors are only ever answered in their own chat.
   // src/lib/billing/mail.ts: payment confirmation / failed-renewal mail goes only to the paying account's own address, never to a prospect.
   // src/lib/org/integrations.ts: only BUILDS the shared-mailbox transport and verifies the login; it never calls sendMail. The campaign sender (sendBatch) uses it and applies checkRecipient to every contact.
+  // src/lib/studio/notify.ts: tells an organization's OWN owners that someone filled in their landing-page form; it is never addressed to the person who filled it in.
   const NOT_PROSPECT_FACING = new Set([
+    'src/lib/studio/notify.ts',
     'src/app/api/admin/users/resend-verification/route.ts', 'src/app/api/auth/forgot-password/route.ts', 'src/app/api/auth/register/route.ts',
     'src/app/api/auth/resend-verification/route.ts', 'src/app/api/cron/admin-daily-brief/route.ts', 'src/app/api/cron/expire-plans/route.ts',
     'src/app/api/cron/lifecycle-emails/route.ts', 'src/app/api/cron/onboarding-emails/route.ts', 'src/app/api/payments/webhook/route.ts',
@@ -212,7 +214,7 @@ describe('tripwire: every server route that messages prospects uses the guard', 
     expect(senders.length).toBeGreaterThan(10);
     const prospectFacing = senders.map(rel).filter((f) => !NOT_PROSPECT_FACING.has(f)).sort();
     // A NEW sender must be classified: guard it, or add it to the list above with a reason.
-    expect(prospectFacing).toEqual(['src/app/api/client-acquisition/replies/[id]/respond/route.ts', 'src/app/api/proposal/route.ts', 'src/app/api/proposal/send-email/route.ts', 'src/app/api/send-email/route.ts', 'src/app/api/whatsapp/send/route.ts', 'src/lib/outreachSender.ts', 'src/lib/waCampaign.ts']);
+    expect(prospectFacing).toEqual(['src/app/api/client-acquisition/replies/[id]/respond/route.ts', 'src/app/api/proposal/route.ts', 'src/app/api/proposal/send-email/route.ts', 'src/app/api/send-email/route.ts', 'src/app/api/whatsapp/send/route.ts', 'src/lib/crm/automation/engine.ts', 'src/lib/crm/scheduling/notify.ts', 'src/lib/outreachSender.ts', 'src/lib/waCampaign.ts']);
     for (const f of prospectFacing) {
       const src = fs.readFileSync(path.resolve(ROOT, '..', f), 'utf8');
       expect(src, f).toMatch(/checkRecipient\(/);

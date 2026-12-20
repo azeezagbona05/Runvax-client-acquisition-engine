@@ -1,0 +1,53 @@
+.cp{--ink:#111827;--muted:#4b5563;--line:#e5e7eb;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--ink);background:linear-gradient(180deg,color-mix(in srgb,var(--brand) 12%,#fff),#fff 460px);line-height:1.6;min-height:100vh;display:flex;flex-direction:column}
+.cp h1,.cp h2{font-weight:800}
+.cp-main{flex:1;width:100%}
+.cp *{box-sizing:border-box}
+.cp-hero{width:100%;padding:48px 20px 40px;display:grid;gap:28px;max-width:1080px;margin:0 auto;text-align:center}
+.cp-biz{font-weight:700;color:var(--brand);margin:0 0 6px;letter-spacing:.02em}
+.cp h1{font-size:clamp(28px,6vw,46px);line-height:1.12;margin:0 0 12px}
+.cp h2{font-size:clamp(21px,4vw,28px);margin:0 0 10px}
+.cp-sub{font-size:clamp(16px,2.4vw,19px);color:var(--muted);margin:0 auto 20px;max-width:640px}
+.cp-actions{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+.cp-btn{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 22px;border-radius:12px;border:2px solid var(--brand);background:var(--brand);color:var(--on-brand);font:inherit;font-weight:700;text-decoration:none;cursor:pointer}
+.cp-btn:disabled{opacity:.55;cursor:not-allowed}
+.cp-ghost{background:transparent;color:var(--brand)}
+.cp-hero-img{width:100%;max-height:380px;object-fit:cover;border-radius:18px}
+.cp-main{max-width:760px;margin:0 auto;padding:12px 20px 40px}
+.cp-sec{padding:22px 0;border-top:1px solid var(--line)}
+.cp-sec p{color:var(--muted);margin:0}
+.cp-grid{list-style:none;margin:0;padding:0;display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(210px,1fr))}
+.cp-grid li{border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.cp-grid p{margin:4px 0 0}
+.cp-list{margin:0;padding-left:20px}
+.cp blockquote{margin:0 0 12px;padding:12px 16px;border-left:4px solid var(--brand);background:#f9fafb;border-radius:0 12px 12px 0}
+.cp blockquote footer{font-weight:700;margin-top:4px;font-size:14px}
+.cp-form{display:grid;gap:12px;text-align:left;border:1px solid var(--line);border-radius:16px;padding:18px;background:#fff}
+.cp-field{display:grid;gap:4px;font-weight:600;font-size:14px}
+.cp-field input,.cp-field textarea{font:inherit;font-weight:400;padding:11px 12px;border:1px solid #cbd5e1;border-radius:10px;width:100%;background:#fff;color:var(--ink)}
+.cp-field input:focus,.cp-field textarea:focus{outline:3px solid color-mix(in srgb,var(--brand) 35%,transparent);border-color:var(--brand)}
+.cp-consent{display:flex;gap:8px;align-items:flex-start;font-size:14px}
+.cp-consent input{margin-top:4px}
+.cp-note{font-size:13px;color:var(--muted);margin:0}
+.cp-ribbon{background:#fef3c7;color:#92400e;border-radius:8px;padding:6px 10px;font-size:13px;margin:0}
+.cp-contact{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.cp-contact a{color:var(--brand);font-weight:600}
+.cp-foot{text-align:center;color:#6b7280;font-size:13px;padding:22px 20px 34px;border-top:1px solid var(--line)}
+.cp-foot a{color:inherit}
+.cp a:focus-visible,.cp-btn:focus-visible{outline:3px solid color-mix(in srgb,var(--brand) 45%,transparent);outline-offset:2px}
+.cp[data-layout="split"] .cp-hero{grid-template-columns:1fr;text-align:left}
+.cp[data-layout="split"] .cp-actions{justify-content:flex-start}
+.cp[data-layout="split"] .cp-sub{margin-left:0}
+.cp[data-layout="minimal"] .cp-hero{padding:36px 20px 24px}
+.cp[data-layout="minimal"] .cp-hero-img{display:none}
+.cp[data-layout="minimal"] .cp-main{max-width:640px}
+@media(min-width:860px){.cp[data-layout="split"] .cp-hero{grid-template-columns:1.1fr .9fr;align-items:start;padding:64px 28px}.cp[data-layout="split"] .cp-hero-img{grid-column:1/-1;order:3}}
+@media(prefers-reduced-motion:no-preference){.cp-btn{transition:transform .12s}.cp-btn:hover{transform:translateY(-1px)}}
+
+.cp-err{color:#b91c1c;font-size:14px;margin:0;font-weight:600}
+.cp-field input[aria-invalid=true],.cp-field textarea[aria-invalid=true]{border-color:#b91c1c}
+.cp-form{position:relative}
+.cp-consentbar{position:fixed;left:12px;right:12px;bottom:12px;z-index:50;max-width:640px;margin:0 auto;background:#111827;color:#fff;border-radius:14px;padding:14px 16px;font:14px/1.5 system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.cp-consentbar p{margin:0 0 10px}
+.cp-consentbar div{display:flex;gap:10px}
+.cp-consentbar button{flex:1;min-height:42px;border-radius:10px;border:2px solid #fff;background:#fff;color:#111827;font:inherit;font-weight:700;cursor:pointer}
+.cp-privacy{display:block;margin:0 auto;padding:8px 12px 18px;background:none;border:0;color:#6b7280;font:13px system-ui,sans-serif;text-decoration:underline;cursor:pointer}

@@ -9,7 +9,7 @@ import https from 'node:https';
 import dns from 'node:dns';
 
 const url = process.env.TEST_DATABASE_URL ?? '';
-if (!/^mysql:\/\/root@127\.0\.0\.1:3399\/[a-z_]+$/.test(url)) {
+if (!/^mysql:\/\/root@127\.0\.0\.1:(?:3399|3407)\/[a-z_]+$/.test(url)) {
   throw new Error('Integration tests need TEST_DATABASE_URL=mysql://root@127.0.0.1:3399/<db> (a disposable local MySQL)');
 }
 process.env.DATABASE_URL = url;

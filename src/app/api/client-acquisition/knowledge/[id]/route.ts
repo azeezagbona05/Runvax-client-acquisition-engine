@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { requireCampaignUser } from '@/lib/campaignAuth';
 import { rateLimit } from '@/lib/rateLimiter';
 import { refreshWebsite } from '@/lib/knowledge/ingest';
+import { KnowledgeAccessError, removeWebsite } from '@/lib/knowledge/discovery/manage';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -29,6 +30,12 @@ export async function POST(req: NextRequest, ctx: Ctx) {
 
 export async function DELETE(req: NextRequest, ctx: Ctx) {
   const u = await requireCampaignUser(req); if (!u.ok) return u.response;
-  const { id } = await ctx.params; const r = await prisma.knowledgeSource.deleteMany({ where: { id, userId: u.userId } });
+  const { id } = await ctx.params;
+  // A website that is read automatically goes through the organization-aware path (permission checked, its pages and facts removed with it).
+  const site = await prisma.knowledgeSource.findFirst({ where: { AND: [{ id, kind: 'website' }, (await u.scope()).where] }, select: { meta: true } });
+  if ((site?.meta as { discovery?: boolean } | null)?.discovery) {
+    try { await removeWebsite(await u.scope(), id); return NextResponse.json({ ok: true }); } catch (e) { return e instanceof KnowledgeAccessError ? NextResponse.json({ error: e.message }, { status: e.status }) : NextResponse.json({ error: 'Could not delete it.' }, { status: 500 }); }
+  }
+  const r = await prisma.knowledgeSource.deleteMany({ where: { id, userId: u.userId } });
   return NextResponse.json({ ok: r.count > 0 });
 }

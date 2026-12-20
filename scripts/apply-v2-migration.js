@@ -16,11 +16,13 @@
 //   18_career_applications -> new table JobApplication (prepared applications + approvals)
 //   19_career_management   -> new tables CareerResponse, CareerInterview (employer replies, interviews)
 //   20_career_submissions  -> new table ApplicationSubmission (auto-submit queue + evidence)
+//   23_growth_foundation   -> new tables GrowthVisit, GrowthAttribution (Growth Command Centre)
 //   24_payment_safety      -> new tables PaymentEvent, SubscriptionHistory, PaymentRefund + User.graceEndsAt, Payment.currency/provider (multi-tenant phase 0b)
 //   25_org_core            -> new tables Organization, Membership, Invitation, OrganizationSettings, OrgAuditLog, BackfillCheckpoint (multi-tenant phase 1)
 //   26_org_ownership_core  -> new nullable column orgId (+ index) on OutreachCampaign, OutreachLead, CampaignTemplate, CustomAgent (multi-tenant phase 2, first tranche)
 //   27_org_team_crm        -> new nullable column orgId (+ index) on LeadAssignment, CrmTask, CrmNote (multi-tenant phase 2, tranche 2a)
 //   28_org_integrations_prospects -> Prospect.orgId, OutreachCampaign.senderKind (default 'personal'), new tables OrgIntegration, OrgBrief (multi-tenant phase 2, tranche 2b)
+//   30,31,33,34,35        -> CRM: new Crm* tables, plus columns on those tables only
 //   29_prospect_org_unique_wa_sender -> Prospect: unique key becomes (orgId, businessId) instead of (userId, businessId), soft-delete columns; OutreachCampaign.waSenderKind (multi-tenant phase 2)
 // Additive only. Each migration is skipped if it is already applied, so it is safe to run twice.
 // It never touches migrations 0-3 or any existing RUNVAX 1.0 table. Pass --yes to skip the confirmation prompt.
@@ -31,6 +33,9 @@ require(path.join(root, 'node_modules/dotenv')).config({ path: path.join(root, '
 const { PrismaClient } = require(path.join(root, 'node_modules/@prisma/client'));
 
 const MIGRATIONS = [
+  { dir: '1_industry_acquisition', tables: ['AcquisitionProspect', 'AcquisitionSource', 'AcquisitionDecisionMaker', 'AcquisitionFinding', 'AcquisitionRecommendation', 'AcquisitionDraft', 'AcquisitionApproval', 'AcquisitionSuppression', 'AcquisitionTask', 'AcquisitionAgentRun', 'AcquisitionPipelineEvent'], columns: [] },
+  { dir: '2_acquisition_intelligence', tables: ['AcquisitionCandidate', 'AcquisitionImportBatch', 'AcquisitionIdentity', 'AcquisitionSignal', 'AcquisitionScore', 'AcquisitionPageCache', 'AcquisitionProviderUsage'], columns: [], extraColumns: ['AcquisitionProspect.area', 'AcquisitionProspect.candidateId', 'AcquisitionProspect.crmConflict', 'AcquisitionProspect.importBatchId', 'AcquisitionProspect.lastScoredAt', 'AcquisitionProspect.orgDomain', 'AcquisitionSource.httpStatus', 'AcquisitionSource.method', 'AcquisitionSource.robotsAllowed', 'AcquisitionDecisionMaker.contactKey', 'AcquisitionDecisionMaker.evidenceQuote', 'AcquisitionDecisionMaker.flags', 'AcquisitionDecisionMaker.kind', 'AcquisitionDecisionMaker.lastVerifiedAt', 'AcquisitionDecisionMaker.lawfulBasis', 'AcquisitionDecisionMaker.mxValid', 'AcquisitionDecisionMaker.phone', 'AcquisitionDecisionMaker.retainUntil', 'AcquisitionDecisionMaker.sourceNote', 'AcquisitionDecisionMaker.sourceUrl', 'AcquisitionFinding.findingKey', 'AcquisitionFinding.signalIds', 'AcquisitionRecommendation.offerStatusAtTime', 'AcquisitionRecommendation.scoreId', 'AcquisitionSuppression.expiresAt', 'AcquisitionSuppression.valueHash'] },
+  { dir: '3_sales_workflow', tables: ['AcquisitionOutcome'], columns: [], extraColumns: ['AcquisitionDraft.evidenceHash', 'AcquisitionDraft.evidenceSignalIds', 'AcquisitionDraft.industryConfigVersion', 'AcquisitionDraft.offerConfigVersion', 'AcquisitionDraft.offerHash', 'AcquisitionDraft.readiness', 'AcquisitionDraft.statusReason', 'AcquisitionApproval.evidenceHash', 'AcquisitionApproval.offerHash'] },
   { dir: '4_lifecycle_emails', tables: ['LifecycleEmail'], columns: [] },
   { dir: '5_outreach_campaigns', tables: ['OutreachCampaign', 'OutreachLead'], columns: [] },
   { dir: '6_acquisition_pipeline', tables: ['CampaignReply', 'CampaignLog'], columns: ['replyClass', 'pausedUntil', 'stage', 'demoAt', 'closedAt', 'dealValue', 'ownerNotifiedAt'] },
@@ -50,12 +55,29 @@ const MIGRATIONS = [
   { dir: '20_career_submissions', tables: ['ApplicationSubmission'], columns: [] },
   { dir: '21_lead_appointments', tables: ['LeadAppointment'], columns: [] },
   { dir: '22_team_crm', tables: ['CrmMember', 'LeadAssignment', 'CrmTask', 'CrmNote'], columns: [] },
+  { dir: '23_growth_foundation', tables: ['GrowthVisit', 'GrowthAttribution'], columns: [] },
   { dir: '24_payment_safety', tables: ['PaymentEvent', 'SubscriptionHistory', 'PaymentRefund'], columns: [], extraColumns: ['User.graceEndsAt', 'Payment.currency', 'Payment.provider'] },
   { dir: '25_org_core', tables: ['Organization', 'Membership', 'Invitation', 'OrganizationSettings', 'OrgAuditLog', 'BackfillCheckpoint'], columns: [] },
   { dir: '26_org_ownership_core', tables: [], columns: [], extraColumns: ['OutreachCampaign.orgId', 'OutreachLead.orgId', 'CampaignTemplate.orgId', 'CustomAgent.orgId'] },
   { dir: '27_org_team_crm', tables: [], columns: [], extraColumns: ['LeadAssignment.orgId', 'CrmTask.orgId', 'CrmNote.orgId'] },
   { dir: '28_org_integrations_prospects', tables: ['OrgIntegration', 'OrgBrief'], columns: [], extraColumns: ['Prospect.orgId', 'OutreachCampaign.senderKind'] },
   { dir: '29_prospect_org_unique_wa_sender', tables: [], columns: [], extraColumns: ['Prospect.deletedAt', 'Prospect.deletedById', 'OutreachCampaign.waSenderKind'] },
+  { dir: '30_crm_core', tables: ['CrmProfile', 'CrmCompany', 'CrmContact', 'CrmContactCompany', 'CrmLead', 'CrmInteraction', 'CrmDuplicate', 'CrmCustomField'], columns: [] },
+  { dir: '31_crm_conversations', tables: ['CrmConversation'], columns: [] },
+  { dir: '33_crm_scheduling', tables: ['CrmSchedulingSettings', 'CrmLocation', 'CrmService', 'CrmStaff', 'CrmStaffService', 'CrmAvailabilityRule', 'CrmBlockedTime', 'CrmAppointment', 'CrmBookingAttempt'], columns: [] },
+  { dir: '34_crm_gcal', tables: [], columns: [], extraColumns: ['CrmSchedulingSettings.gcalSync', 'CrmSchedulingSettings.gcalInvite', 'CrmStaff.gcalCalendarId', 'CrmAppointment.gcalCalendarId', 'CrmAppointment.gcalSyncState', 'CrmAppointment.gcalSyncedAt'] },
+  { dir: '35_crm_automation', tables: ['CrmAutomation', 'CrmAutomationStep', 'CrmAutomationRun', 'CrmAutomationSend'], columns: [], extraColumns: ['CrmContact.emailOptOutAt'] },
+  { dir: '32_campaign_studio', tables: ['CampaignStudio'], columns: [] },
+  { dir: '33_campaign_pages', tables: ['CampaignPage'], columns: [] },
+  { dir: '36_campaign_submissions', tables: ['CampaignSubmission'], columns: [] },
+  { dir: '36_knowledge_discovery', tables: ['KnowledgePage', 'KnowledgeFact', 'KnowledgeScan', 'KnowledgeJob'], columns: [], extraColumns: ['KnowledgeSource.config', 'KnowledgeSource.lastScanAt', 'KnowledgeSource.lastSuccessAt', 'KnowledgeSource.nextScanAt', 'KnowledgeSource.orgId', 'KnowledgeChunk.contentHash', 'KnowledgeChunk.facet', 'KnowledgeChunk.orgId', 'KnowledgeChunk.pageId', 'KnowledgeChunk.sourceUrl'] },
+  { dir: '37_campaign_tracking', tables: ['CampaignTracking', 'CampaignEvent'], columns: [] },
+  { dir: '38_campaign_spend', tables: [], columns: [], extraColumns: ['CampaignStudio.adSpend', 'CampaignStudio.adSpendCurrency', 'CampaignStudio.adSpendUpdatedAt'] },
+  { dir: '39_crm_tasks', tables: ['CrmContactTask'], columns: [] },
+  { dir: '40_crm_profile_fields', tables: [], columns: [], extraColumns: ['CrmContact.address', 'CrmCompany.assigneeId'] },
+  { dir: '41_crm_conversation_notes', tables: ['CrmConversationNote'], columns: [] },
+  { dir: '42_crm_task_details', tables: [], columns: [], extraColumns: ['CrmContactTask.description', 'CrmContactTask.priority', 'CrmContactTask.source'] },
+  { dir: '43_crm_pipeline', tables: ['CrmPipeline', 'CrmStage', 'CrmOpportunity'], columns: [], extraColumns: ['CrmContactTask.opportunityId'] },
 ];
 
 (async () => {

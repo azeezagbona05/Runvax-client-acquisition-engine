@@ -61,7 +61,13 @@ export default function AgentManage({ id }: { id: string }) {
   }
   async function setStatus(status: 'active' | 'paused') {
     if (dirty && !(await save())) return;
-    setBusy('status'); const { ok, j } = await api(`/${id}`, 'PATCH', { status }); setBusy('');
+    setBusy('status'); let { ok, j } = await api(`/${id}`, 'PATCH', { status });
+    // Its website is still being read, or could not be read: it only goes live if the owner says so, with what it does not know shown first.
+    if (!ok && j.needsAcknowledge) {
+      const lines = [...(j.blockers ?? []), ...(j.limitations ?? [])].join('\n- ');
+      if (window.confirm(`Your receptionist does not have all of its knowledge yet:\n- ${lines}\n\nIt will say it does not know instead of guessing. Switch it on anyway?`)) ({ ok, j } = await api(`/${id}`, 'PATCH', { status, acknowledge: true }));
+    }
+    setBusy('');
     if (!ok) { flash(false, j.error || 'Could not change the status.'); setTab('settings'); return; }
     setAgent(j.agent); flash(true, status === 'active' ? 'Your agent is running.' : 'Paused.');
   }
@@ -219,6 +225,7 @@ export default function AgentManage({ id }: { id: string }) {
             <h3 className="acq-title">Website chat</h3>
             <CopyBox label="Paste before the closing </body> tag of your site" text={agent.deploy.embed} />
             <CopyBox label="Or share this page" text={agent.deploy.hosted} />
+            <p className="acq-faint" style={{ fontSize: 12.5 }}>This one line only loads the chat window and connects it to your receptionist here. It does not read or copy your website in your visitors&apos; browsers.</p>
             <p className="acq-faint" style={{ fontSize: 12.5 }}>Change the colour with <code>data-color=&quot;#0ea5e9&quot;</code>, or put it on the left with <code>data-position=&quot;left&quot;</code>.</p>
             {a.accessCode && <p className="acq-notice" style={{ fontSize: 13 }}>Staff only: people must type your access code before they can chat. Put the widget on your intranet or share the page link with your team.</p>}
           </div>

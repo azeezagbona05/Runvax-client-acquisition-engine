@@ -49,7 +49,7 @@ export default function InboxPage() {
   return (
     <div className="acq-stack">
       <div style={{ paddingTop: 4 }}>
-        <h1 className="acq-page-title">Inbox &amp; Opportunities</h1>
+        <h1 className="acq-page-title">Inbox</h1>
         <p className="acq-sub" style={{ marginTop: 2 }}>Replies arrive in your own mailbox. Check your inbox to bring them in: RUNVAX reads each one, stops that contact&apos;s follow-ups and suggests an answer.</p>
       </div>
       <Conversations />

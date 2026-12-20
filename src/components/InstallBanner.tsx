@@ -67,7 +67,7 @@ export default function InstallBanner() {
   };
 
   // Never cover the sign-in or sign-up form: the banner would sit on top of the buttons on a phone.
-  if (!show || pathname.startsWith('/auth')) return null;
+  if (!show || pathname.startsWith('/auth') || pathname.startsWith('/c/')) return null;
 
   return (
     <div className="install-banner fixed z-[60] left-3 right-3 sm:left-auto sm:right-4 sm:max-w-sm"

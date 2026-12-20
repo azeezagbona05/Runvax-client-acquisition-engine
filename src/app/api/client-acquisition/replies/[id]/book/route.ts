@@ -6,6 +6,7 @@ import { rateLimit } from '@/lib/rateLimiter';
 import { can, type Role } from '@/lib/org/roles';
 import { emitOrgWebhook } from '@/lib/org/integrations';
 import { logAgent } from '@/lib/acqReplies';
+import { crmFromOutcome } from '@/lib/crm/core/feeds';
 import { checkRecipient } from '@/lib/acquisition/recipientGuard';
 import { bookMeeting, emitWebhook } from '@/lib/integrations/providers';
 
@@ -48,7 +49,8 @@ async function handlePost(req: NextRequest, id: string) {
   const when = new Date(start);
   await prisma.outreachLead.update({ where: { id: reply.lead.id }, data: { stage: 'demo_booked', demoAt: when, closedAt: null } });
   await logAgent(user.userId, 'reply', `Booked a meeting with ${label}`, `${when.toUTCString()}. Invite sent from ${useOrgCalendar ? 'the organization calendar' : 'your Google Calendar'}. Follow-ups have stopped.`, reply.campaignId, reply.lead.id);
-  const camp = await prisma.outreachCampaign.findUnique({ where: { id: reply.campaignId }, select: { orgId: true } });
+  const camp = await prisma.outreachCampaign.findUnique({ where: { id: reply.campaignId }, select: { orgId: true, name: true } });
+  if (camp) await crmFromOutcome({ userId: reply.userId, orgId: camp.orgId, campaignName: camp.name, lead: reply.lead }, 'demo_booked', user.userId);
   if (camp?.orgId) emitOrgWebhook(camp.orgId, 'lead.interested', { event: 'meeting.booked', lead: { email: reply.lead.email, name: reply.lead.name, business: reply.lead.business }, start: when.toISOString() });
   emitWebhook(user.userId, 'lead.interested', { event: 'meeting.booked', lead: { email: reply.lead.email, name: reply.lead.name, business: reply.lead.business }, start: when.toISOString() });
   return NextResponse.json({ ok: true, link: r.data?.link, meet: r.data?.meet });
