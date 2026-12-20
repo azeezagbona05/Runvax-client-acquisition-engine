@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { api, useApi } from '@/components/crm/api';
 import { Card, Skeleton } from '@/components/acq/ui';
 import PageView from '@/components/studio/PageView';
+import SeoSettings from '@/components/studio/SeoSettings';
 import { FORM_FIELDS, LAYOUTS, LAYOUT_LABEL, SECTIONS, sanitizePageContent, type FormFieldKey, type Layout, type PageContent, type SectionKey } from '@/lib/studio/page/content';
 
 interface Page { id: string; slug: string; layout: Layout; status: string; content: PageContent; url: string; problems: string[]; hasUnpublishedChanges: boolean; publishedAt: string | null }
@@ -91,6 +92,7 @@ export default function Landing() {
             {text('Email', c.contact.email, (s) => up((x) => ({ ...x, contact: { ...x.contact, email: s } })))}
             {text('Address', c.contact.address, (s) => up((x) => ({ ...x, contact: { ...x.contact, address: s } })))}
           </Card>
+          <SeoSettings content={san} url={page.url} live={live} onChange={(f) => up(f)} field={text} />
           <Card title="Sections" pad>
             {SECTIONS.filter((s) => s !== 'hero').map((s) => <label key={s} style={{ display: 'block', fontSize: 14 }}><input type="checkbox" checked={c.show[s]} onChange={(e) => up((x) => ({ ...x, show: { ...x.show, [s]: e.target.checked } }))} /> {SECTION_LABEL[s]}</label>)}
             <p className="acq-sub" style={{ fontSize: 12 }}>A section with nothing in it is left out automatically.</p>

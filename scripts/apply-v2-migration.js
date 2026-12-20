@@ -78,6 +78,7 @@ const MIGRATIONS = [
   { dir: '41_crm_conversation_notes', tables: ['CrmConversationNote'], columns: [] },
   { dir: '42_crm_task_details', tables: [], columns: [], extraColumns: ['CrmContactTask.description', 'CrmContactTask.priority', 'CrmContactTask.source'] },
   { dir: '43_crm_pipeline', tables: ['CrmPipeline', 'CrmStage', 'CrmOpportunity'], columns: [], extraColumns: ['CrmContactTask.opportunityId'] },
+  { dir: '44_campaign_forms', tables: ['CampaignForm'], columns: [], extraColumns: ['CampaignStudio.destination', 'CampaignSubmission.formId', 'CampaignSubmission.pageUrl', 'CampaignEvent.formId', 'CampaignEvent.pageUrl'] },
 ];
 
 (async () => {

@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { SITE_URL } from '@/lib/seo';
-import { LAYOUTS, RESERVED_SLUGS, pageFromCampaign, sanitizePageContent, slugify, validSlug, visibleSections, type Layout, type PageContent } from './content';
+import { LAYOUTS, RESERVED_SLUGS, pageFromCampaign, sanitizeForm, sanitizePageContent, slugify, validSlug, visibleSections, type Layout, type PageContent } from './content';
 import { sanitizeAdContent, sanitizeBrief, sanitizeStrategy } from '../sanitize';
 
 /** The enquiry form is connected to the CRM (see capture.ts). Flip to false to hide forms on published pages and refuse submissions. */
@@ -26,6 +26,8 @@ export async function createPage(orgId: string, studioId: string) {
   const s = await prisma.campaignStudio.findFirst({ where: { id: studioId, orgId } }); if (!s) return null;
   const existing = await getPage(orgId, studioId); if (existing) return existing;
   const brief = sanitizeBrief(s.brief); const content = pageFromCampaign(brief, sanitizeStrategy(s.strategy, brief.objective), sanitizeAdContent(s.adContent, '').content);
+  const embed = await prisma.campaignForm.findFirst({ where: { orgId, studioId, kind: 'embed' }, orderBy: { createdAt: 'asc' }, select: { config: true } });
+  if (embed) content.form = sanitizeForm(embed.config);
   const slug = await freeSlug(s.name);
   try { return await prisma.campaignPage.create({ data: { orgId, studioId, slug, layout: 'classic', content: content as object } }); }
   catch (e) { if ((e as { code?: string }).code === 'P2002') return getPage(orgId, studioId); throw e; }
@@ -77,7 +79,7 @@ export async function newPreview(orgId: string, studioId: string) {
   return { url: `${publicUrl(cur.slug)}?preview=${token}`, expiresAt: expires };
 }
 
-export type PublicPage = { mode: 'live' | 'preview'; layout: Layout; content: PageContent; slug: string; orgId: string; studioId: string };
+export type PublicPage = { version: number; mode: 'live' | 'preview'; layout: Layout; content: PageContent; slug: string; orgId: string; studioId: string };
 /** What the public route may show. A draft or unpublished page is invisible unless the preview token matches (constant-time) and has not expired. */
 export async function loadPublicPage(slug: string, token?: string | null): Promise<PublicPage | null> {
   if (!validSlug(slug)) return null;
@@ -86,8 +88,8 @@ export async function loadPublicPage(slug: string, token?: string | null): Promi
   const layout = (LAYOUTS as readonly string[]).includes(p.layout) ? (p.layout as Layout) : 'classic';
   if (token && p.previewTokenHash && p.previewExpiresAt && p.previewExpiresAt > new Date()) {
     const a = Buffer.from(hash(token), 'hex'), b = Buffer.from(p.previewTokenHash, 'hex');
-    if (a.length === b.length && crypto.timingSafeEqual(a, b)) return { mode: 'preview', layout, content: sanitizePageContent(p.content), slug, orgId: p.orgId, studioId: p.studioId };
+    if (a.length === b.length && crypto.timingSafeEqual(a, b)) return { version: p.updatedAt.getTime(), mode: 'preview', layout, content: sanitizePageContent(p.content), slug, orgId: p.orgId, studioId: p.studioId };
   }
-  if (p.status === 'published' && p.publishedContent) return { mode: 'live', layout, content: sanitizePageContent(p.publishedContent), slug, orgId: p.orgId, studioId: p.studioId };
+  if (p.status === 'published' && p.publishedContent) return { version: (p.publishedAt ?? p.updatedAt).getTime(), mode: 'live', layout, content: sanitizePageContent(p.publishedContent), slug, orgId: p.orgId, studioId: p.studioId };
   return null;
 }

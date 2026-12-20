@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { studioRoute, readBody } from '@/lib/studio/route';
-import { getStudio, updateStudio, replacePlan } from '@/lib/studio/store';
+import { connectCampaign, getStudio, linkableCampaigns, updateStudio, replacePlan } from '@/lib/studio/store';
+import { ownerScope } from '@/lib/org/scope';
 import { MAX_PROMPT, planCampaign } from '@/lib/studio/generate';
 import { checkAndIncrementAI } from '@/lib/usage';
 import { rateLimit } from '@/lib/rateLimiter';
@@ -13,12 +14,15 @@ const gone = () => NextResponse.json({ error: 'Campaign not found.' }, { status:
 
 export const GET = (req: NextRequest, { params }: Ctx) => studioRoute(req, 'viewer', async (a) => {
   const c = await getStudio(a.orgId, (await params).id); if (!c) return gone();
-  return NextResponse.json({ campaign: c, missing: missingFromBrief(sanitizeBrief(c.brief)) });
+  const campaigns = await linkableCampaigns(a.orgId, (await ownerScope(req, a.userId)).where);
+  return NextResponse.json({ campaign: c, missing: missingFromBrief(sanitizeBrief(c.brief)), emailCampaigns: campaigns });
 });
 
-/** PATCH: edit name, status, brief, strategy or ad content. Anything not sent is left alone. */
+/** PATCH: edit name, status, brief, strategy or ad content, or connect a campaign ({ outreachCampaignId: id | null }). Anything not sent is left alone. */
 export const PATCH = (req: NextRequest, { params }: Ctx) => studioRoute(req, 'agent', async (a) => {
-  const c = await updateStudio(a.orgId, (await params).id, await readBody(req)); if (!c) return gone();
+  const id = (await params).id; const b = await readBody(req);
+  if (b.outreachCampaignId !== undefined && !(await connectCampaign(a.orgId, id, b.outreachCampaignId, (await ownerScope(req, a.userId)).where))) return NextResponse.json({ error: 'That page or campaign was not found.' }, { status: 404 });
+  const c = await updateStudio(a.orgId, id, b); if (!c) return gone();
   return NextResponse.json({ campaign: c });
 });
 

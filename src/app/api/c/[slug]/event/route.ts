@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { rateLimit, getIp } from '@/lib/rateLimiter';
 import { isBot } from '@/lib/growth/sources';
+import { ensureHostedForm } from '@/lib/studio/forms/hosted';
 import { studioEnabled } from '@/lib/studio/flag';
 import { validSlug } from '@/lib/studio/page/content';
 import { cleanAttribution } from '@/lib/studio/page/capture';
@@ -28,10 +29,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
     const text = await req.text(); if (text.length > 2_000) return done();
     const b = JSON.parse(text) as { kind?: unknown; eventId?: unknown; attribution?: unknown };
     if (!isBrowserKind(b.kind) || typeof b.eventId !== 'string' || !EVENT_ID_RE.test(b.eventId)) return done();
-    const page = await prisma.campaignPage.findUnique({ where: { slug }, select: { id: true, orgId: true, studioId: true, status: true, org: { select: { status: true } } } });
+    const page = await prisma.campaignPage.findUnique({ where: { slug }, select: { id: true, orgId: true, studioId: true, status: true, org: { select: { status: true } }, studio: { select: { name: true } } } });
     if (!page || page.status !== 'published' || page.org.status !== 'active') return done();
     if ((await prisma.campaignEvent.count({ where: { pageId: page.id, createdAt: { gt: new Date(Date.now() - 3_600_000) } } })) >= HOURLY_EVENT_CAP) return done();
-    await recordEvent(page, b.kind, b.eventId, visitorHash(ip, ua, slug), cleanAttribution(b.attribution));
+    const form = await ensureHostedForm(page, page.studio.name);
+    await recordEvent({ orgId: page.orgId, studioId: page.studioId, formId: form.id, pageId: page.id }, b.kind, b.eventId, visitorHash(ip, ua, slug), cleanAttribution(b.attribution));
   } catch (e) { console.error('[campaign-event]', e instanceof Error ? e.message.slice(0, 120) : 'error'); }
   return done();
 }

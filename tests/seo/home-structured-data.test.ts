@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 
-const layout = readFileSync('src/app/layout.tsx', 'utf8');
+const layout = readFileSync('src/app/layout.tsx', 'utf8') + readFileSync('src/components/SiteJsonLd.tsx', 'utf8');
 
 describe('site structured data', () => {
   it('advertises no paid price', () => {

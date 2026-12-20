@@ -23,6 +23,9 @@ export interface PageContent {
   form: { fields: Array<{ key: FormFieldKey; label: string; required: boolean }>; buttonText: string; successMessage: string; consentText: string };
   contact: { phone: string; whatsapp: string; email: string; address: string };
   privacyNote: string;
+  logoUrl: string;
+  /** How the page appears in search results and shared links. An empty value means "work it out from the page" (see seo.ts). */
+  seo: { title: string; description: string; socialTitle: string; socialDescription: string; imageUrl: string; faviconUrl: string; canonicalUrl: string; indexable: boolean };
   show: Record<SectionKey, boolean>;
 }
 
@@ -50,19 +53,25 @@ export function defaultForm(): PageContent['form'] {
   };
 }
 
-export function sanitizePageContent(raw: unknown): PageContent {
-  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
-  const o = (k: string) => (r[k] && typeof r[k] === 'object' ? r[k] : {}) as Record<string, unknown>;
-  const arr = (v: unknown, n: number) => (Array.isArray(v) ? v.slice(0, n) : []);
-  const hero = o('heroImage'); const heroUrl = cleanUrl(hero.url);
-  const form = o('form'); const d = defaultForm();
+/** The one field schema for every enquiry form, whether it sits on a landing page or on the business's own website. */
+export function sanitizeForm(raw: unknown): PageContent['form'] {
+  const form = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>; const d = defaultForm();
   const seen = new Set<string>();
-  const fields = arr(form.fields, 4).map((f) => (f && typeof f === 'object' ? f : {}) as Record<string, unknown>)
+  const fields = (Array.isArray(form.fields) ? form.fields.slice(0, 4) : []).map((f) => (f && typeof f === 'object' ? f : {}) as Record<string, unknown>)
     .filter((f) => (FORM_FIELDS as readonly string[]).includes(f.key as string) && !seen.has(f.key as string) && !!seen.add(f.key as string))
     .map((f) => ({ key: f.key as FormFieldKey, label: cleanLine(f.label, 60) || FIELD_LABEL[f.key as FormFieldKey], required: f.required === true }));
   // A form someone can submit needs a way to reply: at least one of email or phone is always collected, and required if it is the only one.
   const list = fields.length ? fields : d.fields;
   if (!list.some((f) => f.key === 'email' || f.key === 'phone')) list.push({ key: 'email', label: FIELD_LABEL.email, required: true });
+  return { fields: list, buttonText: cleanLine(form.buttonText, 40) || d.buttonText, successMessage: cleanLine(form.successMessage, 200) || d.successMessage, consentText: cleanLine(form.consentText, 200) || d.consentText };
+}
+
+export function sanitizePageContent(raw: unknown): PageContent {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const o = (k: string) => (r[k] && typeof r[k] === 'object' ? r[k] : {}) as Record<string, unknown>;
+  const arr = (v: unknown, n: number) => (Array.isArray(v) ? v.slice(0, n) : []);
+  const hero = o('heroImage'); const heroUrl = cleanUrl(hero.url);
+  const seo = o('seo');
   const contact = o('contact'); const service = o('service'); const show = o('show');
   const sh = (k: SectionKey, def: boolean) => (typeof show[k] === 'boolean' ? (show[k] as boolean) : def);
   return {
@@ -71,9 +80,15 @@ export function sanitizePageContent(raw: unknown): PageContent {
     service: { title: cleanLine(service.title, 120), text: cleanLine(service.text, 1200) },
     benefits: arr(r.benefits, 6).map((b) => (b && typeof b === 'object' ? b : {}) as Record<string, unknown>).map((b) => ({ title: cleanLine(b.title, 80), text: cleanLine(b.text, 240) })).filter((b) => b.title),
     testimonials: arr(r.testimonials, 4).map((t) => (t && typeof t === 'object' ? t : {}) as Record<string, unknown>).map((t) => ({ quote: cleanLine(t.quote, 400), author: cleanLine(t.author, 80) })).filter((t) => t.quote && t.author),
-    form: { fields: list, buttonText: cleanLine(form.buttonText, 40) || d.buttonText, successMessage: cleanLine(form.successMessage, 200) || d.successMessage, consentText: cleanLine(form.consentText, 200) || d.consentText },
+    form: sanitizeForm(r.form),
     contact: { phone: cleanPhone(contact.phone), whatsapp: cleanPhone(contact.whatsapp), email: cleanEmail(contact.email), address: cleanLine(contact.address, 240) },
     privacyNote: cleanLine(r.privacyNote, 400),
+    logoUrl: cleanUrl(r.logoUrl),
+    seo: {
+      title: cleanLine(seo.title, 70), description: cleanLine(seo.description, 200), socialTitle: cleanLine(seo.socialTitle, 90), socialDescription: cleanLine(seo.socialDescription, 200),
+      imageUrl: cleanUrl(seo.imageUrl), faviconUrl: cleanUrl(seo.faviconUrl), canonicalUrl: cleanUrl(seo.canonicalUrl),
+      indexable: seo.indexable === true, // a page is kept out of search engines unless the business asks for it
+    },
     show: { hero: true, service: sh('service', true), benefits: sh('benefits', true), trust: sh('trust', true), form: sh('form', true), contact: sh('contact', true) },
   };
 }

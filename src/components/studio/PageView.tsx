@@ -40,6 +40,7 @@ export default function PageView({ content: c, layout, form, slug = '' }: { cont
     <div className="cp" data-layout={layout} style={style}>
       <header className="cp-hero">
         <div className="cp-hero-text">
+          {c.logoUrl && <img className="cp-logo" src={c.logoUrl} alt={c.business ? `${c.business} logo` : 'Logo'} referrerPolicy="no-referrer" />}
           {c.business && <p className="cp-biz">{c.business}</p>}
           <h1>{c.headline || 'Your headline'}</h1>
           {c.subheadline && <p className="cp-sub">{c.subheadline}</p>}
@@ -61,7 +62,7 @@ export default function PageView({ content: c, layout, form, slug = '' }: { cont
           {c.contact.address && <li>{c.contact.address}</li>}
         </ul></section>}
       </main>
-      <footer className="cp-foot">{c.business ? `© ${c.business}. ` : ''}Page by <a href="https://runvax.com" rel="noopener">RUNVAX</a></footer>
+      {c.business && <footer className="cp-foot">© {c.business}</footer>}
     </div>
   );
 }
