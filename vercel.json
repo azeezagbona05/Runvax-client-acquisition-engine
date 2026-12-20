@@ -2,7 +2,7 @@
   "crons": [
     {
       "path": "/api/cron/crm-reminders",
-      "schedule": "0 * * * *"
+      "schedule": "45 6 * * *"
     },
     {
       "path": "/api/cron/expire-plans",
