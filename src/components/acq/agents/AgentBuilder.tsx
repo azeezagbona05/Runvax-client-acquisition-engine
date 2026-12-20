@@ -39,7 +39,7 @@ function TemplateCard({ id, onPick }: { id: TemplateId; onPick: (id: TemplateId)
 }
 
 /** Build an agent: pick a template (or describe anything in plain English), RUNVAX writes the job, knowledge list, skills and escalation rules, then the owner reviews, tests and saves. */
-export default function AgentBuilder() {
+export default function AgentBuilder({ start }: { start?: TemplateId } = {}) {
   const router = useRouter();
   const [tpl, setTpl] = useState<TemplateId | null>(null);
   const [kind, setKind] = useState<AgentKind | null>(null);
@@ -66,7 +66,7 @@ export default function AgentBuilder() {
     setTpl(id); setKind(t.engine); setTasks(TASKS_FOR[id] ?? []); setMode('auto');
   };
   // Arriving from Agent Templates (?template=receptionist) starts with that template already chosen.
-  useEffect(() => { try { const t = new URLSearchParams(window.location.search).get('template'); if (t && t in TEMPLATES) pick(t as TemplateId); } catch { /* start at the first step */ } // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { try { const t = new URLSearchParams(window.location.search).get('template') ?? start; if (t && t in TEMPLATES) pick(t as TemplateId); } catch { /* start at the first step */ } // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const reset = () => { setTpl(null); setKind(null); setBlocked(null); setTasks([]); };
   const manual = () => { if (!kind) return; setCfg(sanitizeConfig(kind, kind === 'assistant' ? { ...presetFor(tpl) } : {})); setName(''); setRs(0); setPhase('review'); };

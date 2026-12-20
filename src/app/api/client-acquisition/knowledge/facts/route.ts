@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireCampaignUser } from '@/lib/campaignAuth';
+import { workspaceScope } from '@/lib/org/scope';
 import { rateLimit } from '@/lib/rateLimiter';
 import { discoveryEnabled } from '@/lib/knowledge/discovery/enabled';
 import { KnowledgeAccessError } from '@/lib/knowledge/discovery/manage';
@@ -12,7 +13,7 @@ const fail = (e: unknown) => e instanceof KnowledgeAccessError ? NextResponse.js
 export async function GET(req: NextRequest) {
   const u = await requireCampaignUser(req); if (!u.ok) return u.response;
   if (!discoveryEnabled()) return NextResponse.json({ error: 'Not available.' }, { status: 404 });
-  try { const scope = await u.scope(); return NextResponse.json({ manual: await manualFacts(scope), conflicts: await openConflicts(scope) }); } catch (e) { return fail(e); }
+  try { const scope = workspaceScope(await u.scope()); return NextResponse.json({ manual: await manualFacts(scope), conflicts: await openConflicts(scope) }); } catch (e) { return fail(e); }
 }
 
 /** POST { action: add {type, subject?, text} | edit {id, text} | dismiss {id} | remove {id} | resolve {key, keep} }. Needs the "manage knowledge" permission. */
@@ -23,7 +24,7 @@ export async function POST(req: NextRequest) {
   const b = await req.json().catch(() => ({})) as { action?: unknown; id?: unknown; type?: unknown; subject?: unknown; text?: unknown; key?: unknown; keep?: unknown };
   const str = (v: unknown) => (typeof v === 'string' ? v : '');
   try {
-    const scope = await u.scope();
+    const scope = workspaceScope(await u.scope());
     switch (b.action) {
       case 'add': return NextResponse.json({ ok: true, ...(await addManualFact(scope, { type: str(b.type), subject: str(b.subject) || null, text: str(b.text) })) }, { status: 201 });
       case 'edit': await editFact(scope, str(b.id), str(b.text)); return NextResponse.json({ ok: true });

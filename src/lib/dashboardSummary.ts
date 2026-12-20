@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma';
+import type { OwnerScope } from '@/lib/org/scope';
 import { rankOpportunities } from '@/lib/opportunity/rank';
 import { detectOpportunities } from '@/lib/opportunity/detect';
 import { paidProvidersConfigured } from '@/lib/dmFinder';
@@ -85,13 +86,13 @@ function lastEntry(raw: { content: string; type: string; channel: string; replyT
   return { ...raw, text };
 }
 
-export async function getDashboardSummary(userId: string): Promise<DashboardSummary> {
+export async function getDashboardSummary(userId: string, scope: Pick<OwnerScope, 'where' | 'includesAccountRows'>): Promise<DashboardSummary> {
   const now = Date.now();
   const todayStr = new Date(now).toISOString().split('T')[0];
 
   const [prospects, pendingDrafts, activityRows] = await Promise.all([
     prisma.prospect.findMany({
-      where: { userId },
+      where: scope.where,
       orderBy: { updatedAt: 'desc' },
       take: 500,
       select: {
@@ -104,10 +105,11 @@ export async function getDashboardSummary(userId: string): Promise<DashboardSumm
       },
     }),
     prisma.outreachDraft.findMany({
-      where: { userId, status: 'pending' },
+      where: { userId, status: 'pending', prospect: scope.where },
       select: { id: true, prospectId: true },
     }),
-    prisma.agentActivity.findMany({
+    // Agent activity has no organization of its own, so it is only shown in the personal workspace.
+    !scope.includesAccountRows ? [] : prisma.agentActivity.findMany({
       where: {
         userId,
         createdAt: { gte: new Date(now - ACTIVITY_WINDOW_DAYS * DAY) },

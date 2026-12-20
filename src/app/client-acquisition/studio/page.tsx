@@ -1,7 +1,5 @@
-import { StudioOverview } from '@/components/acq/studio/StudioPages';
-
-export const metadata = { title: 'AI Agent Studio' };
+import { redirect } from 'next/navigation';
 
 export default function Page() {
-  return <StudioOverview />;
+  redirect('/client-acquisition/receptionist');
 }

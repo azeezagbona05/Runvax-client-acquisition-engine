@@ -1,13 +1,7 @@
-import AgentBuilder from '@/components/acq/agents/AgentBuilder';
+import { redirect } from 'next/navigation';
 
-export default function NewAgentPage() {
-  return (
-    <div className="acq-stack">
-      <div style={{ paddingTop: 4 }}>
-        <h1 className="acq-page-title">Build an agent</h1>
-        <p className="acq-sub" style={{ marginTop: 2, maxWidth: 720 }}>Describe what you need and RUNVAX builds the agent, or fill it in yourself. Then deploy it to your website, WordPress, Telegram and more.</p>
-      </div>
-      <AgentBuilder />
-    </div>
-  );
+/** The earlier address of the builder: a chosen template goes to the category it belongs to. */
+export default async function Page({ searchParams }: { searchParams: Promise<{ template?: string }> }) {
+  const t = (await searchParams).template;
+  redirect(t === 'visibility' ? '/client-acquisition/visibility/agents/new' : `/client-acquisition/receptionist/agents/new${t ? `?template=${encodeURIComponent(t)}` : ''}`);
 }

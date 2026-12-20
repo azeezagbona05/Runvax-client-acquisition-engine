@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic';
 export const GET = (req: NextRequest) => guardInstalled(async () => {
   const user = await requireCampaignUser(req); if (!user.ok) return user.response;
   try {
-    const rows = await loadAppointments(user.userId);
+    const rows = await loadAppointments((await user.scope()).leadWhere);
     return NextResponse.json({ rows, counts: countAppointments(rows) });
   } catch (e) {
     console.error('[appointments]', e);

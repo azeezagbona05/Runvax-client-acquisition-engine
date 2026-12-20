@@ -1,7 +1,5 @@
-import { StudioKnowledge } from '@/components/acq/studio/StudioPages';
-
-export const metadata = { title: 'Knowledge Base' };
+import { redirect } from 'next/navigation';
 
 export default function Page() {
-  return <StudioKnowledge />;
+  redirect('/client-acquisition/receptionist/knowledge');
 }

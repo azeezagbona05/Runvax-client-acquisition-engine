@@ -29,7 +29,7 @@ function Delta({ pct }: { pct: number | null | undefined }) {
 const MODULES = [
   { href: DEFAULT_HOME, title: 'Acquire customers', body: 'Find prospects and decision-makers, build lead lists and run automated campaigns.', icon: Target, bg: '#faf5ff' },
   { href: '/client-acquisition/inbox', title: 'Convert customers', body: 'Answer enquiries, qualify leads, book appointments, follow up and close opportunities.', icon: MessageCircle, bg: '#f5f3ff' },
-  { href: '/client-acquisition/agents', title: 'Increase visibility', body: 'Get found on Google and AI search with the Visibility Agent: site review, articles and publishing.', icon: Search, bg: '#fdf4ff' },
+  { href: '/client-acquisition/visibility', title: 'Visibility Agent', body: 'Get found on Google and AI search: your website reviewed, with what to fix.', icon: Search, bg: '#fdf4ff' },
 ];
 const ACTIONS = [
   { href: DEFAULT_HOME, title: 'Find Leads', body: 'Generate business prospects', icon: Target },

@@ -3,7 +3,7 @@
  * they belong to (SectionTabs). `crm` says whether the CRM core is switched on; when it is not, "CRM" and "Appointments" keep opening the earlier screens.
  */
 export interface Tab { label: string; href: string; also?: string[]; quiet?: boolean; children?: { label: string; href: string }[] }
-export interface Section { id: string; group: string; label: string; href: string; tabs: Tab[]; /** Its pages are a submenu in the sidebar (and tabs on a phone only). */ menu?: boolean }
+export interface Section { id: string; group: string; label: string; href: string; tabs: Tab[]; /** Its pages are a submenu in the sidebar (and tabs on a phone only). */ menu?: boolean; }
 
 const AC = '/client-acquisition';
 
@@ -33,17 +33,21 @@ export function sections(crm: boolean, opts: { career?: boolean } = {}): Section
       { label: 'CRM Settings', href: '/crm/settings', also: ['/crm/config/fields', '/crm/config/business', '/crm/config/records'] },
     ] : [{ label: 'Contacts & team', href: `${AC}/crm` }, { label: 'Appointments', href: `${AC}/appointments` }] },
     { id: 'inbox', group: 'Convert customers', label: 'Inbox', href: `${AC}/inbox`, tabs: crm ? [{ label: 'Email replies', href: `${AC}/inbox` }, { label: 'Website & chat conversations', href: '/crm/conversations' }] : [] },
-    { id: 'visibility', group: 'Increase visibility', label: 'Visibility Agent', href: `${AC}/agents`, tabs: [
-      { label: 'My agents', href: `${AC}/agents` }, { label: 'Build an agent', href: `${AC}/agents/new` }, { label: 'Overview', href: `${AC}/studio` },
-      { label: 'Knowledge base', href: `${AC}/studio/knowledge` }, { label: 'Deployments', href: `${AC}/studio/deployments` }, { label: 'Agent chats', href: `${AC}/studio/conversations` },
-      { label: 'Analytics', href: `${AC}/studio/analytics` }, { label: 'Agent templates', href: `${AC}/studio/templates` },
+    { id: 'visibility', group: 'AI Agents', label: 'Visibility Agent', href: `${AC}/visibility`, menu: true, tabs: [
+      { label: 'Overview', href: `${AC}/visibility` }, { label: 'My Visibility Agents', href: `${AC}/visibility/agents` }, { label: 'Knowledge & Sources', href: `${AC}/visibility/knowledge` },
+      { label: 'Content & Publishing', href: `${AC}/visibility/content` }, { label: 'SEO & GEO Performance', href: `${AC}/visibility/performance` }, { label: 'Settings', href: `${AC}/visibility/settings` },
       ...(opts.career ? [{ label: 'Career Agent (just you)', href: `${AC}/career`, quiet: true }] : []),
+    ] },
+    { id: 'receptionist', group: 'AI Agents', label: 'AI Receptionist', href: `${AC}/receptionist`, menu: true, tabs: [
+      { label: 'Overview', href: `${AC}/receptionist`, also: [`${AC}/studio`] }, { label: 'My Receptionists', href: `${AC}/receptionist/agents` }, { label: 'Knowledge Base', href: `${AC}/receptionist/knowledge` },
+      { label: 'Deployments', href: `${AC}/receptionist/deployments` }, { label: 'Analytics', href: `${AC}/receptionist/analytics` }, { label: 'Settings', href: `${AC}/receptionist/settings` },
     ] },
     { id: 'integrations', group: 'Workspace', label: 'Integrations', href: `${AC}/integrations`, tabs: [] },
     { id: 'settings', group: 'Workspace', label: 'Settings', href: `${AC}/settings`, tabs: [] },
   ];
 }
 
+// An overview page is not the parent of its siblings: it matches its own address only, so a longer tab always wins.
 const under = (path: string, p: string) => path === p || (p !== '/crm' && p !== `${AC}/studio` && path.startsWith(`${p}/`));
 
 /** The section and tab a path belongs to: the longest matching tab (or section) address wins, so /agents/new beats /agents. */
@@ -51,9 +55,9 @@ export function locate(all: Section[], pathname: string): { section: Section; ta
   let best: { section: Section; tab?: Tab; len: number } | null = null;
   const consider = (section: Section, href: string, tab?: Tab) => { if (under(pathname, href) && (!best || href.length > best.len)) best = { section, tab, len: href.length }; };
   for (const s of all) { consider(s, s.href, s.tabs.find((t) => t.href === s.href)); for (const t of s.tabs) for (const h of [t.href, ...(t.also ?? [])]) consider(s, h, t); }
-  // The Agent Studio overview has pages beneath it that are tabs of their own; anything else under it still belongs to the same area.
+  // Conversations and templates kept their earlier addresses; they belong to the AI Receptionist.
   const found = best as { section: Section; tab?: Tab; len: number } | null;
   if (found) return found;
-  const studio = all.find((s) => s.id === 'visibility');
-  return studio && pathname.startsWith(`${AC}/studio/`) ? { section: studio } : null;
+  const receptionist = all.find((s) => s.id === 'receptionist');
+  return receptionist && pathname.startsWith(`${AC}/studio/`) ? { section: receptionist } : null;
 }

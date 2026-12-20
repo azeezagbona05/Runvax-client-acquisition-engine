@@ -13,8 +13,9 @@ export const maxDuration = 30;
 /** POST { action: 'connect' | 'disconnect' }: points the saved bot token at this agent (or detaches it). Needs the app to be on a public https address. */
 export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   const u = await requireCampaignUser(req); if (!u.ok) return u.response;
+  if ((await u.scope()).agentReadOnly) return NextResponse.json({ error: 'Viewers can look at agents but not change them.' }, { status: 403 });
   if (!rateLimit(`agent-tg:${u.userId}`, { maxRequests: 8, windowMs: 60_000 }).ok) return NextResponse.json({ error: 'Slow down: try again in a minute.' }, { status: 429 });
-  const { id } = await ctx.params; const a = await prisma.customAgent.findFirst({ where: { id, ...(await u.scope()).where } });
+  const { id } = await ctx.params; const a = await prisma.customAgent.findFirst({ where: { id, ...(await u.scope()).agentWhere } });
   if (!a || a.kind !== 'assistant') return NextResponse.json({ error: 'Agent not found.' }, { status: 404 });
   const s = openSecrets(a.secret); const cfg = sanitizeConfig('assistant', a.config) as AssistantConfig;
   const { action } = await req.json().catch(() => ({})) as { action?: unknown };

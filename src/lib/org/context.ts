@@ -8,7 +8,7 @@ import { atLeast, isRole, type Role } from './roles';
 export const ORG_COOKIE = 'rvx_org';
 export const ORG_HEADER = 'x-org-id';
 
-export interface OrgContext { userId: string; orgId: string; role: Role; orgKind: string }
+export interface OrgContext { userId: string; orgId: string; role: Role; orgKind: string; /** A personal organization that belongs to someone else (joined as a teammate). */ foreign?: boolean }
 
 /**
  * Which organization is this request acting in? The client may SAY which one (header or cookie) but is never believed:
@@ -33,7 +33,7 @@ export async function resolveOrgContext(userId: string, requestedOrgId?: string 
     select: { orgId: true, role: true, org: { select: { kind: true, legacyOwnerUserId: true } } },
     orderBy: { joinedAt: 'asc' },
   });
-  const pick = (m: (typeof mine)[number] | undefined): OrgContext | null => (m && isRole(m.role) ? { userId, orgId: m.orgId, role: m.role, orgKind: m.org.kind } : null);
+  const pick = (m: (typeof mine)[number] | undefined): OrgContext | null => (m && isRole(m.role) ? { userId, orgId: m.orgId, role: m.role, orgKind: m.org.kind, ...(m.org.kind === 'personal' && m.org.legacyOwnerUserId !== userId ? { foreign: true } : {}) } : null);
 
   if (requestedOrgId) {
     const hit = pick(mine.find((m) => m.orgId === requestedOrgId));

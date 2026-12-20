@@ -2,12 +2,12 @@
 
 import CelebrationHost from './CelebrationHost';
 import { celebrate, markSwitched, takeSwitchCelebration } from '@/lib/celebrate';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { signOut, useSession } from 'next-auth/react';
 import {
-  Activity, BarChart3, Bot, Building2, Calendar, CheckSquare, CircleDot, FileText, Filter, LayoutDashboard, LayoutTemplate, Mail, MessagesSquare, PanelsTopLeft, PlusCircle, SlidersHorizontal, UserPlus,
+  Activity, BarChart3, BookOpen, Bot, Code2, Building2, Calendar, CheckSquare, CircleDot, FileText, Filter, LayoutDashboard, LayoutTemplate, Mail, MessagesSquare, PanelsTopLeft, PlusCircle, SlidersHorizontal, UserPlus,
   Bell, ChevronDown, ChevronsLeft, ChevronsRight, Contact, Crown, Home, LifeBuoy, LogOut, MapPin, Menu, MessageCircle, Search, Send, Settings, Users, Wand2, Zap,
 } from 'lucide-react';
 import { DEFAULT_HOME, LANDING_HOME, SETTINGS_HOME } from '@/lib/home';
@@ -22,15 +22,17 @@ import { useUpgrade } from '@/context/UpgradeContext';
 import { useAcq } from './AcqProvider';
 import { CAREER_AGENT_ENABLED } from '@/lib/careerFlag';
 import OrgSwitcher from '@/components/org/OrgSwitcher';
-import { ORG_CHANGED_EVENT } from '@/context/OrgContext';
+import { ORG_CHANGED_EVENT, useOrg } from '@/context/OrgContext';
 
-const SECTION_ICON: Record<string, typeof Home> = { studio: Wand2, find: MapPin, lists: Users, crm: Contact, inbox: MessageCircle, visibility: Search, integrations: Zap, settings: Settings };
+const SECTION_ICON: Record<string, typeof Home> = { studio: Wand2, find: MapPin, lists: Users, crm: Contact, inbox: MessageCircle, visibility: Search, receptionist: MessagesSquare, integrations: Zap, settings: Settings };
 
 /** One icon per submenu page, by address. A page not listed here gets a plain dot. */
 const AC = '/client-acquisition';
 const PAGE_ICON: Record<string, typeof Home> = {
   [`${AC}/automation`]: PlusCircle, [`${AC}/campaigns`]: Send, [`${AC}/campaign-studio`]: PanelsTopLeft, [`${AC}/templates`]: LayoutTemplate,
   [`${AC}/activity`]: Activity, [`${AC}/results`]: BarChart3, [`${AC}/campaign-agents`]: Bot, [`${AC}/crm`]: Contact, [`${AC}/appointments`]: Calendar,
+  [`${AC}/visibility`]: LayoutDashboard, [`${AC}/visibility/agents`]: Search, [`${AC}/visibility/knowledge`]: BookOpen, [`${AC}/visibility/content`]: FileText, [`${AC}/visibility/performance`]: BarChart3, [`${AC}/visibility/settings`]: SlidersHorizontal,
+  [`${AC}/receptionist`]: LayoutDashboard, [`${AC}/receptionist/agents`]: Bot, [`${AC}/receptionist/knowledge`]: BookOpen, [`${AC}/receptionist/deployments`]: Code2, [`${AC}/receptionist/analytics`]: BarChart3, [`${AC}/receptionist/settings`]: SlidersHorizontal,
   '/crm': LayoutDashboard, '/crm/leads': UserPlus, '/crm/contacts': Users, '/crm/companies': Building2, '/crm/conversations': MessagesSquare,
   '/crm/appointments': Calendar, '/crm/tasks': CheckSquare, '/crm/pipeline': Filter, '/crm/email': Mail, '/crm/reports': FileText, '/crm/settings': SlidersHorizontal,
 };
@@ -196,6 +198,7 @@ export default function AcqShell({ children, crm = false }: { children: ReactNod
   const { pricingVisible } = useSiteStatus();
   const pathname = usePathname();
   const { data, gate, guest, reload } = useAcq();
+  const { version: orgVersion } = useOrg();
   const { triggerUpgrade } = useUpgrade();
   const [railPref, setRail] = useState(false);
   // The collapsed (icons only) sidebar is a desktop choice. On a phone the menu is a drawer and must always show labels.
@@ -225,12 +228,6 @@ export default function AcqShell({ children, crm = false }: { children: ReactNod
   }, [guest]);
   // Lets other fixed elements (the install banner) sit above the phone tab bar.
   useEffect(() => { if (guest) return; document.documentElement.classList.add('has-tabbar'); return () => document.documentElement.classList.remove('has-tabbar'); }, [guest]);
-  // A search collapses the sidebar. Not saved, so their own choice is back on the next visit.
-  useEffect(() => {
-    const collapse = () => setRail(true);
-    window.addEventListener('rvx:searching', collapse);
-    return () => window.removeEventListener('rvx:searching', collapse);
-  }, []);
   const toggleRail = () => setRail((v) => { try { localStorage.setItem('acq_rail', v ? '0' : '1'); } catch { /* not saved */ } return !v; });
 
   useEffect(() => { const on = () => { void reload(); }; window.addEventListener(ORG_CHANGED_EVENT, on); return () => window.removeEventListener(ORG_CHANGED_EVENT, on); }, [reload]);
@@ -351,7 +348,7 @@ export default function AcqShell({ children, crm = false }: { children: ReactNod
         <header className="acq-topbar">
           <Link href={LANDING_HOME} className="acq-only-mobile" aria-label="RUNVAX home" style={{ display: 'inline-flex' }}><Logo compact /></Link>
           <OrgSwitcher variant="header" />
-          <GlobalSearch />
+          <GlobalSearch key={orgVersion} />
           <div className="acq-spacer" style={{ flex: 1 }} />
           <span className={`acq-status acq-only-desktop${running ? '' : ' idle'}`}><span className="acq-dot" />{running ? 'Campaigns Running' : 'Nothing Running'}</span>
           <Link href="/client-acquisition/inbox" className="acq-icon-btn" aria-label={inbox > 0 ? `${inbox} replies waiting` : 'Inbox'} style={{ position: 'relative', width: 40, height: 40 }}>
@@ -364,7 +361,7 @@ export default function AcqShell({ children, crm = false }: { children: ReactNod
         <main className="acq-content">
           <SiteBanner light />
           <TrialBanner />
-          {gate && !(gate !== 'signin' && (isCrm || pathname === DEFAULT_HOME || pathname === SETTINGS_HOME)) ? <GateCard gate={gate} /> : <><SectionTabs all={all} />{children}</>}
+          {gate && !(gate !== 'signin' && (isCrm || pathname === DEFAULT_HOME || pathname === SETTINGS_HOME)) ? <GateCard gate={gate} /> : <><SectionTabs all={all} /><Fragment key={orgVersion}>{children}</Fragment></>}
         </main>
       </div>
       <CelebrationHost />

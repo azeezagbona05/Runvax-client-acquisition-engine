@@ -32,9 +32,10 @@ export interface AppointmentRow {
   unsubscribed: boolean; stage: string | null;
 }
 
-export async function loadAppointments(userId: string, now = Date.now()): Promise<AppointmentRow[]> {
+/** `leadWhere` is the caller's organization and role filter (`OwnerScope.leadWhere`). */
+export async function loadAppointments(leadWhere: Record<string, unknown>, now = Date.now()): Promise<AppointmentRow[]> {
   const leads = await prisma.outreachLead.findMany({
-    where: { userId, OR: [{ stage: 'demo_booked' }, { demoAt: { not: null } }, { appointment: { isNot: null } }] },
+    where: { AND: [leadWhere, { OR: [{ stage: 'demo_booked' }, { demoAt: { not: null } }, { appointment: { isNot: null } }] }] },
     select: { id: true, campaignId: true, email: true, name: true, business: true, demoAt: true, stage: true, status: true, unsubscribedAt: true, campaign: { select: { name: true } }, appointment: true },
     orderBy: { demoAt: 'desc' }, take: 500,
   });

@@ -7,26 +7,34 @@ const at = (p: string, all = on) => locate(all, p)?.section.id;
 
 describe('one menu, three outcomes', () => {
   it('has exactly the agreed main items', () => {
-    expect(on.map((s) => s.label)).toEqual(['Campaign Studio', 'Find Prospects', 'Lead Lists', 'CRM', 'Inbox', 'Visibility Agent', 'Integrations', 'Settings']);
-    expect(Array.from(new Set(on.map((s) => s.group)))).toEqual(['Acquire customers', 'Convert customers', 'Increase visibility', 'Workspace']);
+    expect(on.map((s) => s.label)).toEqual(['Campaign Studio', 'Find Prospects', 'Lead Lists', 'CRM', 'Inbox', 'Visibility Agent', 'AI Receptionist', 'Integrations', 'Settings']);
+    expect(Array.from(new Set(on.map((s) => s.group)))).toEqual(['Acquire customers', 'Convert customers', 'AI Agents', 'Workspace']);
   });
   it('every screen that left the menu is still reachable, and every address points at a real page', () => {
     const hrefs = on.flatMap((s) => [s.href, ...s.tabs.flatMap((t) => [t.href, ...(t.children ?? []).map((c) => c.href)])]);
-    for (const p of ['campaigns', 'automation', 'templates', 'activity', 'results', 'campaign-agents', 'crm', 'appointments', 'agents', 'agents/new', 'studio', 'studio/knowledge', 'studio/deployments', 'studio/conversations', 'studio/analytics', 'studio/templates']) expect(hrefs).toContain(`/client-acquisition/${p}`);
+    for (const p of ['campaigns', 'automation', 'templates', 'activity', 'results', 'campaign-agents', 'crm', 'appointments', 'visibility', 'visibility/agents', 'visibility/knowledge', 'visibility/content', 'visibility/performance', 'visibility/settings', 'receptionist', 'receptionist/agents', 'receptionist/knowledge', 'receptionist/deployments', 'receptionist/analytics', 'receptionist/settings']) expect(hrefs).toContain(`/client-acquisition/${p}`);
     for (const h of hrefs) expect(existsSync(`src/app${h}/page.tsx`), h).toBe(true);
   });
   it('knows which area a page belongs to', () => {
     expect(at('/crm')).toBe('crm'); expect(at('/crm/contacts/abc')).toBe('crm'); expect(at('/crm/tasks')).toBe('crm');
     expect(locate(on, '/crm/calendar')?.tab?.label).toBe('Appointments & Calendar'); expect(locate(on, '/crm/config/fields')?.tab?.label).toBe('CRM Settings');
     expect(locate(on, '/client-acquisition/crm')?.tab?.label).toBe('Contacts'); expect(at('/crm/conversations')).toBe('crm');
-    expect(at('/client-acquisition/campaigns/1')).toBe('studio'); expect(at('/client-acquisition/agents/new')).toBe('visibility'); expect(at('/client-acquisition/studio/knowledge')).toBe('visibility');
-    expect(locate(on, '/client-acquisition/agents/new')?.tab?.label).toBe('Build an agent');
+    expect(at('/client-acquisition/campaigns/1')).toBe('studio'); expect(at('/client-acquisition/visibility/agents/new')).toBe('visibility'); expect(at('/client-acquisition/studio/templates')).toBe('receptionist');
+    expect(locate(on, '/client-acquisition/receptionist/agents/abc')?.tab?.label).toBe('My Receptionists'); expect(locate(on, '/client-acquisition/receptionist')?.tab?.label).toBe('Overview');
     expect(at('/client-acquisition')).toBeUndefined();
   });
   it('with the CRM switched off, CRM and Appointments keep opening the earlier screens', () => {
     expect(off.find((s) => s.id === 'crm')!.href).toBe('/client-acquisition/crm');
     expect(off.find((s) => s.id === 'crm')!.tabs.map((t) => t.href)).toContain('/client-acquisition/appointments');
     expect(off.flatMap((s) => s.tabs).some((t) => t.href.startsWith('/crm'))).toBe(false);
+  });
+});
+
+describe('the AI Agents submenus', () => {
+  it('each category expands to its own pages', () => {
+    const menu = (id: string) => { const s = on.find((x) => x.id === id)!; expect(s.menu).toBe(true); return s.tabs.map((t) => t.label); };
+    expect(menu('visibility')).toEqual(['Overview', 'My Visibility Agents', 'Knowledge & Sources', 'Content & Publishing', 'SEO & GEO Performance', 'Settings']);
+    expect(menu('receptionist')).toEqual(['Overview', 'My Receptionists', 'Knowledge Base', 'Deployments', 'Analytics', 'Settings']);
   });
 });
 

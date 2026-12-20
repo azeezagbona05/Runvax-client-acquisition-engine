@@ -1,7 +1,5 @@
-import { StudioAnalytics } from '@/components/acq/studio/StudioPages';
-
-export const metadata = { title: 'Analytics' };
+import { redirect } from 'next/navigation';
 
 export default function Page() {
-  return <StudioAnalytics />;
+  redirect('/client-acquisition/receptionist/analytics');
 }

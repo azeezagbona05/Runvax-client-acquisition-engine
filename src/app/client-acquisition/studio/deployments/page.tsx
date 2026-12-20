@@ -1,7 +1,5 @@
-import { StudioDeployments } from '@/components/acq/studio/StudioPages';
-
-export const metadata = { title: 'Deployments' };
+import { redirect } from 'next/navigation';
 
 export default function Page() {
-  return <StudioDeployments />;
+  redirect('/client-acquisition/receptionist/deployments');
 }

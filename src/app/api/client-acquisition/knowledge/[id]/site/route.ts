@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireCampaignUser } from '@/lib/campaignAuth';
+import { workspaceScope } from '@/lib/org/scope';
 import { rateLimit } from '@/lib/rateLimiter';
 import { discoveryEnabled } from '@/lib/knowledge/discovery/enabled';
 import { KnowledgeAccessError, requestRescan, setPageExcluded, sourceOverview, updateWebsiteConfig, listPages } from '@/lib/knowledge/discovery/manage';
@@ -17,7 +18,7 @@ export async function GET(req: NextRequest, ctx: Ctx) {
   if (!discoveryEnabled()) return NextResponse.json({ error: 'Not available.' }, { status: 404 });
   const { id } = await ctx.params;
   try {
-    const scope = await u.scope();
+    const scope = workspaceScope(await u.scope());
     const [overview, review] = await Promise.all([sourceOverview(scope, id), reviewSource(scope, id)]);
     const pages = new URL(req.url).searchParams.get('pages') === '1' ? await listPages(scope, id, { take: 200 }) : undefined;
     return NextResponse.json({ ...overview, ...review, pages: overview.pages, pageList: pages });
@@ -36,7 +37,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
   if (!discoveryEnabled()) return NextResponse.json({ error: 'Not available.' }, { status: 404 });
   const { id } = await ctx.params; const b = await req.json().catch(() => ({})) as { action?: unknown; pageId?: unknown; maxPages?: unknown; exclude?: unknown; scanEveryHours?: unknown };
   try {
-    const scope = await u.scope();
+    const scope = workspaceScope(await u.scope());
     switch (b.action) {
       case 'rescan': return NextResponse.json({ ok: true, ...(await requestRescan(scope, id)) });
       case 'retry_failed': return NextResponse.json({ ok: true, ...(await requestRescan(scope, id, { retryFailed: true })) });

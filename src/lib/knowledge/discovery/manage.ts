@@ -17,7 +17,7 @@ import { loadWebsiteSource, type SourceRef } from './store';
  */
 export class KnowledgeAccessError extends Error { constructor(message: string, readonly status: 400 | 403 | 404 | 409 | 429 = 400) { super(message); } }
 
-function need(scope: Pick<OwnerScope, 'role'>, action: Action) {
+export function need(scope: Pick<OwnerScope, 'role'>, action: Action) {
   if (scope.role !== null && (!isRole(scope.role) || !can(scope.role, action))) throw new KnowledgeAccessError('You do not have permission to do that.', 403);
 }
 async function mine(scope: OwnerScope, id: string): Promise<KnowledgeSource> {

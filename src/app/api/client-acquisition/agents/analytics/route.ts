@@ -1,19 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireCampaignUser } from '@/lib/campaignAuth';
+import { kindFilter } from '@/lib/agents/kinds';
 
 export const dynamic = 'force-dynamic';
 
 /** GET ?days=30: conversations per day, leads, and a row per agent, for the Studio Analytics page. */
 export async function GET(req: NextRequest) {
   const u = await requireCampaignUser(req); if (!u.ok) return u.response;
-  const sc = await u.scope();
+  const where = { ...(await u.scope()).agentWhere, ...kindFilter(req) };
   const days = Math.min(90, Math.max(1, Math.floor(Number(new URL(req.url).searchParams.get('days'))) || 30));
   const since = new Date(Date.now() - days * 86_400_000);
   const [chats, agents, articles] = await Promise.all([
-    prisma.customAgentChat.findMany({ where: { agent: sc.where, createdAt: { gte: since } }, select: { agentId: true, channel: true, status: true, createdAt: true } }),
-    prisma.customAgent.findMany({ where: sc.where, select: { id: true, name: true, kind: true, status: true } }),
-    prisma.customAgentPost.groupBy({ by: ['agentId'], where: { agent: sc.where, status: 'published', publishedAt: { gte: since } }, _count: { _all: true } }),
+    prisma.customAgentChat.findMany({ where: { agent: where, createdAt: { gte: since } }, select: { agentId: true, channel: true, status: true, createdAt: true } }),
+    prisma.customAgent.findMany({ where: where, select: { id: true, name: true, kind: true, status: true } }),
+    prisma.customAgentPost.groupBy({ by: ['agentId'], where: { agent: where, status: 'published', publishedAt: { gte: since } }, _count: { _all: true } }),
   ]);
   const perDay = new Map<string, number>();
   for (let i = days - 1; i >= 0; i--) perDay.set(new Date(Date.now() - i * 86_400_000).toISOString().slice(0, 10), 0);

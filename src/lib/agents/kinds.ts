@@ -22,6 +22,9 @@ export const AGENT_KINDS: Record<AgentKind, { label: string; tagline: string; do
 };
 export const isKind = (v: unknown): v is AgentKind => v === 'visibility' || v === 'assistant';
 
+/** `?kind=` on an agents API: narrows to one category; anything else means both. */
+export const kindFilter = (req: { url: string }): { kind?: AgentKind } => { const k = new URL(req.url).searchParams.get('kind'); return isKind(k) ? { kind: k } : {}; };
+
 export const TONES = ['friendly', 'professional', 'expert', 'conversational'] as const;
 export type Tone = (typeof TONES)[number];
 export const CADENCES = { daily: 1, weekly: 7, biweekly: 14, monthly: 30 } as const;
