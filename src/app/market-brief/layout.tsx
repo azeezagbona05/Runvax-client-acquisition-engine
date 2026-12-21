@@ -4,8 +4,8 @@ import { authOptions } from '@/lib/auth';
 import { redirect } from 'next/navigation';
 import { SITE_URL, SITE_NAME } from '@/lib/seo';
 
-const TITLE = 'AI Market Brief — Find Web Design Opportunities in Any City';
-const DESC = 'Get an AI-generated market intelligence brief for any city and industry. Understand local business demand, web design opportunities, and lead volume before you prospect.';
+const TITLE = 'AI Market Brief | Local Business Opportunities in Any City | RUNVAX';
+const DESC = 'Get an AI-generated market brief for any city and industry. Understand local business demand, the opportunities and lead volume before you start prospecting.';
 
 export const metadata: Metadata = {
   title: { absolute: TITLE },

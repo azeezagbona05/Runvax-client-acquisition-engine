@@ -244,6 +244,12 @@ export default function VsClayPage() {
             <Link href="/for-web-developers" className="text-indigo-400 hover:text-indigo-300 underline underline-offset-2">For web developers</Link>
             {' · '}
             <Link href="/vs-apollo" className="text-indigo-400 hover:text-indigo-300 underline underline-offset-2">Runvax vs Apollo.io</Link>
+            {' · '}
+            <Link href="/ai-agents" className="text-indigo-400 hover:text-indigo-300 underline underline-offset-2">RUNVAX AI agents</Link>
+            {' · '}
+            <Link href="/ai-lead-generation" className="text-indigo-400 hover:text-indigo-300 underline underline-offset-2">AI lead generation</Link>
+            {' · '}
+            <Link href="/campaign-studio" className="text-indigo-400 hover:text-indigo-300 underline underline-offset-2">Campaign Studio</Link>
           </div>
 
           {/* CTA */}

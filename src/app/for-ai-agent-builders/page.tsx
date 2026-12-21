@@ -206,6 +206,10 @@ export default function ForAiAgentBuildersPage() {
           {/* Related reading */}
           <div className="mb-16 text-sm text-gray-400 leading-relaxed">
             <span className="font-semibold text-gray-300">Keep reading:</span>{' '}
+            <Link href="/ai-agents" className="text-indigo-400 hover:text-indigo-300 underline underline-offset-2">RUNVAX AI agents</Link>
+            {' · '}
+            <Link href="/ai-receptionist" className="text-indigo-400 hover:text-indigo-300 underline underline-offset-2">AI Receptionist</Link>
+            {' · '}
             <Link href="/blog/how-ai-automation-agencies-find-clients" className="text-indigo-400 hover:text-indigo-300 underline underline-offset-2">How AI automation agencies find clients</Link>
             {' · '}
             <Link href="/blog/lead-generation-for-ai-agencies" className="text-indigo-400 hover:text-indigo-300 underline underline-offset-2">Lead generation for AI agencies</Link>

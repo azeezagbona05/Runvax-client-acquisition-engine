@@ -221,6 +221,10 @@ export default function AiForClientAcquisitionPage() {
               <h3 className="font-bold text-lg mb-2 text-indigo-400">For web developers &rarr;</h3>
               <p className="text-gray-400 text-sm">Turn a build-anything skill set into a full client pipeline.</p>
             </Link>
+            <Link href="/ai-agents" className="block md:col-span-2 bg-gray-900 border border-gray-800 hover:border-indigo-700 rounded-2xl p-6 transition-colors">
+              <h3 className="font-bold text-lg mb-2 text-indigo-400">RUNVAX AI agents: find, attract, convert, grow &rarr;</h3>
+              <p className="text-gray-400 text-sm">See how the Prospecting Agent, Campaign Studio, AI Receptionist, CRM and Visibility Agent work together.</p>
+            </Link>
           </div>
 
           {/* FAQ */}

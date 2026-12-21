@@ -6,6 +6,7 @@ export const metadata: Metadata = {
   description:
     'Search by industry, location, reviews and online presence to discover businesses you can confidently approach. Works in 249 countries.',
   alternates: { canonical: '/' },
+  robots: { index: false, follow: true }, // a second copy of the home finder; the home page is the one to index
 };
 
 /**

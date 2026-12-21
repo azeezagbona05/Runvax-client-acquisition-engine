@@ -10,6 +10,18 @@ export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3
 
 export const SITE_NAME = 'Runvax';
 
-// ≤160 chars — leads with the category term, names the three offers and audiences
+// Official positioning (owner brief, 2026-12-21). One source for the site metadata, schema, llms.txt and product pages.
+export const BRAND = 'RUNVAX';
+export const TAGLINE = 'AI Agents That Help Your Business Grow.';
+export const TAGLINE_ALT = 'Find. Attract. Convert. Grow.';
+export const SHORT_DESCRIPTION =
+  'RUNVAX is an AI-powered customer acquisition platform that helps businesses find prospects, attract customers, engage enquiries and convert them into paying customers using specialised AI agents.';
+
+// ≤160 chars — the homepage meta description
 export const SITE_DESCRIPTION =
-  'AI for client acquisition. Runvax finds businesses that need what you sell, worldwide, then an AI workforce writes the outreach and tracks replies. Free plan.';
+  'Find prospects, attract customers and convert enquiries with RUNVAX. Deploy specialised AI agents for lead generation, marketing, customer engagement and business growth.';
+
+export const HOME_TITLE = 'RUNVAX | AI Agents for Customer Acquisition and Business Growth';
+
+/** Absolute URL for a path on the production domain. */
+export const abs = (path: string) => `${SITE_URL}${path === '/' ? '' : path}`;

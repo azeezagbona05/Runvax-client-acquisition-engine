@@ -3,13 +3,24 @@ import { SITE_URL } from '@/lib/seo';
 export const dynamic = 'force-static';
 
 export function GET() {
-  const body = `# Runvax
+  const body = `# RUNVAX
 
-> AI for client acquisition. Runvax helps businesses find their next customers and gives them an AI workforce to approach, engage and acquire them. Search any business type, in any city, worldwide, and get the businesses that need what you sell, with the first message written.
+> RUNVAX is an AI-powered customer acquisition platform that helps businesses find prospects, attract customers, engage enquiries and convert them into paying customers using specialised AI agents. Tagline: AI Agents That Help Your Business Grow. (Find. Attract. Convert. Grow.)
 
-Runvax is an AI-powered client-acquisition platform — lead discovery plus outreach campaigns — built for any business or freelancer that wins customers by approaching them directly, including anyone who sells a service to local businesses: freelance web designers and web developers, AI agent and automation builders, AI video producers, digital marketing agencies, and freelancers offering AI-powered services (chatbots, automation, content). It searches Google's global business index in real time to surface local businesses with a visible unmet need — no online booking, no way to answer enquiries after hours — then generates personalized cold emails, WhatsApp messages, and proposals instantly using AI. Unlike enrichment tools such as Clay, Apollo, or ZoomInfo, Runvax builds the prospect list and detects the sellable gap; you do not bring your own list.
+RUNVAX (also written Runvax) serves businesses, freelancers and agencies worldwide, with Nigeria and the wider African market as an important region. It is focused on customer acquisition, marketing visibility, lead management and conversion. It is not a general-purpose chatbot, a website builder, an ERP or an advertising account manager.
 
-## What Runvax Does
+## RUNVAX AI agents and products
+- Prospecting Agent (${SITE_URL}/ai-lead-generation): finds businesses to approach in any city or industry, with contact details where available, scores the opportunity and drafts personalised outreach. Lead lists and export included.
+- Campaign Studio (${SITE_URL}/campaign-studio): turns a short brief into a campaign strategy, ad copy for Meta, Google Ads, TikTok and LinkedIn, creative concepts, a campaign landing page, a lead capture form and tracking IDs. RUNVAX does not manage advertising accounts; the business launches ads on its chosen platform.
+- AI Receptionist (${SITE_URL}/ai-receptionist): a chat agent for a website or Telegram that answers from the business's own information, qualifies enquiries, captures leads, books appointments and hands over to people. It does not answer phone calls or WhatsApp today.
+- Lead follow-up and conversion (${SITE_URL}/ai-lead-follow-up): AI-drafted follow-ups, email automations, tasks and a sales pipeline inside the CRM. Messages require approval unless an owner or admin switches that off.
+- Visibility Agent (${SITE_URL}/visibility-agent): writes and publishes helpful, search-friendly articles on a schedule to a website embed, WordPress, RSS, a webhook or a hosted page, with optional approval. It does not guarantee rankings or citations.
+- CRM (${SITE_URL}/ai-crm): leads, contacts, companies, unified inbox, conversations, appointments and calendar, tasks, pipeline and reports, with team roles.
+- Overview of how the agents work together: ${SITE_URL}/ai-agents
+
+How the agents connect: visibility brings visitors, the AI Receptionist engages and qualifies them, the CRM tracks them, follow-ups convert them, and campaigns and prospecting bring in new ones.
+
+## What the Prospecting Agent Does
 - Searches any business type (restaurant, salon, law firm, clinic, gym, hotel, and 16+ more) in any city worldwide
 - Surfaces the businesses most likely to need what you sell, with phone numbers, ratings and contact details
 - Detects and scores the opportunity per business — whether the pitch is a website or an AI enquiry/booking/automation system — using deterministic signals from the business record and its trade, not guesswork
@@ -53,7 +64,8 @@ Restaurants & Eateries, Beauty Salons & Spas, Barbers & Hair Salons, Schools & P
 - Unlike general cold email tools: Runvax combines lead discovery, gap detection, and AI outreach generation in one workflow
 
 ## Key Pages
-- Home / Search: ${SITE_URL}/
+- Home: ${SITE_URL}/
+- AI agents overview: ${SITE_URL}/ai-agents
 - FAQ: ${SITE_URL}/faq
 - Blog: ${SITE_URL}/blog
 - AI for Client Acquisition (what it means, how Runvax does it): ${SITE_URL}/ai-for-client-acquisition

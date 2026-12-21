@@ -37,10 +37,11 @@ async function getDemo(slug: string) {
 
 export async function generateMetadata({ params }: { params: { slug: string } }): Promise<Metadata> {
   const data = await getDemo(params.slug);
-  if (!data) return { title: 'Site preview' };
+  if (!data) return { title: 'Site preview', robots: { index: false, follow: false } };
   return {
     title: `${data.business.name} — ${data.business.category}`,
     description: data.content.subheadline,
+    robots: { index: false, follow: false }, // a preview made for one prospect, not a public page
   };
 }
 

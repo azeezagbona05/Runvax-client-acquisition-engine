@@ -15,7 +15,7 @@ import { SiteStatusProvider } from '@/context/SiteStatusContext';
 import { MaintenanceScreen } from '@/components/SiteNotice';
 import Analytics from '@/components/Analytics';
 import GrowthTracker from '@/components/growth/GrowthTracker';
-import { SITE_URL, SITE_NAME, SITE_DESCRIPTION } from '@/lib/seo';
+import { SITE_URL, SITE_NAME, SITE_DESCRIPTION, HOME_TITLE } from '@/lib/seo';
 import SiteJsonLd from '@/components/SiteJsonLd';
 
 const inter = Inter({ subsets: ['latin'] });
@@ -30,46 +30,18 @@ export const viewport: Viewport = {
   ],
 };
 
-const TITLE = 'Find Businesses That Need Your Service';
+const TITLE = HOME_TITLE;
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: { default: TITLE, template: `%s — ${SITE_NAME}` },
   description: SITE_DESCRIPTION,
   keywords: [
-    // Core product
-    'Runvax', 'AI prospect finder', 'AI lead generation tool', 'business lead finder',
-    // Primary intent — finding clients
-    'find web design clients', 'how to find web design clients', 'get web design leads',
-    'find freelance web design clients', 'web design lead generation', 'web design client finder',
-    'web design client acquisition', 'find clients as a web designer',    // Local business discovery
-    'find local businesses to contact', 'local business lead finder',
-    'find customers in any city', 'local business leads by city',
-// Lead generation
-    'lead generation for web designers', 'lead generation for digital agencies',
-    'agency lead generation tool', 'local business lead generation',
-    'b2b lead generation platform', 'freelancer client finder',
-    'sales prospecting tool', 'prospect finder app', 'business prospecting software',
-    // Cold outreach & AI
-    'AI cold email generator', 'AI outreach message generator', 'cold email tool for agencies',
-    'AI WhatsApp message generator', 'AI proposal generator', 'cold outreach small businesses',
-    'personalized cold email web design', 'automated cold outreach',
-    // Industries
-    'restaurant leads', 'salon leads', 'law firm leads', 'clinic leads',
-    'real estate leads', 'gym leads', 'hotel leads', 'school leads',
-    // Locations — Africa
-    'business leads Nigeria', 'web design leads Lagos', 'business leads Ghana',
-    'business leads Accra', 'business leads Kenya', 'business leads Nairobi',
-    'business leads South Africa', 'business leads Johannesburg',
-    // Locations — International
-    'business leads UK', 'business leads USA', 'business leads Canada',
-    // Long-tail & questions
-    'how to find customers in any city', 'best lead generation tool for web designers',
-    'how to get web design clients fast', 'find clients for web development agency',
-    'tools for finding web design prospects', 'where to find small business leads',
-    // AI client acquisition — category & builder/developer audiences
-    'AI for client acquisition', 'find your next customers', 'AI workforce for sales outreach', 'find clients for AI automation agency',
-    'how web developers find clients', 'businesses that need AI automation',
+    'RUNVAX', 'RUNVAX AI', 'RUNVAX AI agents', 'AI customer acquisition platform', 'AI agents for business',
+    'AI business automation platform', 'AI marketing automation software', 'customer acquisition software',
+    'AI-powered CRM', 'AI lead generation software', 'business prospecting software', 'AI marketing campaign generator',
+    'AI receptionist for business', 'AI lead follow-up', 'AI appointment booking', 'AI visibility agent', 'AI SEO software',
+    'generative engine optimisation',
   ],
   alternates: { canonical: SITE_URL },
   manifest: '/manifest.json',
@@ -91,7 +63,7 @@ export const metadata: Metadata = {
     title: TITLE,
     description: SITE_DESCRIPTION,
     locale: 'en_US',
-    images: [{ url: '/og', width: 1200, height: 630, alt: 'Runvax — AI for client acquisition: find your next customers' }],
+    images: [{ url: '/og', width: 1200, height: 630, alt: 'RUNVAX — AI agents that help your business grow' }],
   },
   twitter: {
     card: 'summary_large_image',
