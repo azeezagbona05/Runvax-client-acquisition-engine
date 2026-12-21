@@ -159,3 +159,24 @@ The embed gets its own flag (`CAMPAIGN_EMBED`) so hosted pages can ship without 
 **Destination choice:** the owner chooses website form or landing page when creating a campaign and can add the other later. The screen is phase 3.
 
 **Rollout:** apply migration 44 before deploying this code. It is listed in `scripts/apply-v2-migration.js`. Applied to the local sample database and to production on 2026-12-20. Production still lacks CRM migrations 39–43.
+
+## 14. Progress (2026-12-21): phases 2 and 3 built locally
+
+**Built (uncommitted, no new migration):**
+- Public endpoints `GET /api/forms/[key]/config` and `POST /api/forms/[key]/submit` (CORS `*`, no domain restriction as decided). Guards: `CAMPAIGN_EMBED` flag, 8 KB body, 6 sends/min per IP and 120/min per form, hidden bot field, signed load token that must be at least 2 s old and under 24 h (`src/lib/studio/forms/guard.ts`; skipped only if the server has no secret), existing 300/hour per-form cap. "Last seen on" host is recorded from the config request.
+- `public/embed/form.js`: shadow-root form, text-only rendering, loading/error/success states, keeps typed values on failure, UTMs kept for the tab, re-mounts for pages that change without reloading, fires `runvax:lead` (event id `sub:<id>`, no visitor details) and pushes to `dataLayer`.
+- Management API under `/api/studio/campaigns/[id]/forms` and `/api/studio/forms/[formId]` (publish and switch off need manager).
+- Screen `/client-acquisition/campaign-studio/[id]/forms`: fields, wording, publish, switch off, copy snippet, optional ad-tag snippet, last-seen host. Campaign Studio list has "Only a form for my own website" (creates a campaign with a form and no page).
+- Tests: unit (token), integration (endpoints, CORS, bot field, switch-off), and a real-browser run with the host page on a different origin: form drew, errors shown, enquiry saved to the CRM with page URL and UTMs, page event fired.
+
+**Not built / known limits**
+- Per-address limit in the database and per-visitor email limits: the per-IP limiter is in memory (per server instance). The token only stops simple scripts; a determined bot can still fetch the config first.
+- `form_viewed` is announced on the host page only; no server-side view count, so results do not show form views yet (phase 5). Iframe fallback (phase 4) not built.
+- Not tried on real WordPress or Shopify sites. Flag: `CAMPAIGN_EMBED=1` needed in production.
+
+## 15. Progress (2026-12-21, later): phases 4 and 5 built locally
+
+- **Form views:** `POST /api/forms/[key]/event` accepts only `form_viewed` (a browser cannot claim a submission), once per event id, nothing stored for bots or Do Not Track / GPC, quiet 204 always. The script reports a view unless `data-measure="off"`.
+- **Results:** a "Form on your website" card (form views, people who saw it, enquiries, conversion = people who sent the form / people who saw it, and a per-page table). Kept apart from the landing-page figures. When enquiries exist but no view was counted it says "Not measured", not zero. The landing-page card is hidden for a campaign that only has a website form.
+- **Iframe fallback:** `/embed/frame/[key]` (plain HTML, no navigation or analytics, `frame-ancestors *`). Two ways: a plain `<iframe>` (fixed height, no events) or `data-mode="iframe"` on the normal snippet (the frame resizes itself and ad-tag events reach the host page). Messages go only to the exact origin the host page declared; the host script accepts messages only from its own frame and RUNVAX's origin. Verified in a browser: resize, lead event, forged messages ignored.
+- Limits: a plain frame does not know the host page address, so its enquiries have no page URL. Still not tried on real WordPress or Shopify sites.

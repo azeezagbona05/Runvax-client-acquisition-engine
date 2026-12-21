@@ -9,7 +9,7 @@ export const canEdit = (role: Role) => atLeast(role, 'agent');
 
 /** Every read and write is keyed by the server-resolved orgId, so another organization's id is simply "not found". */
 /** Landing pages, newest first, with their publish state and how many enquiries each has had. */
-export const listLandingPages = (orgId: string) => prisma.campaignStudio.findMany({ where: { orgId, status: { not: 'archived' } }, orderBy: { updatedAt: 'desc' }, take: 100, select: { id: true, name: true, updatedAt: true, outreachCampaignId: true, page: { select: { slug: true, status: true } }, _count: { select: { submissions: true } } } });
+export const listLandingPages = (orgId: string) => prisma.campaignStudio.findMany({ where: { orgId, status: { not: 'archived' } }, orderBy: { updatedAt: 'desc' }, take: 100, select: { id: true, name: true, updatedAt: true, outreachCampaignId: true, page: { select: { slug: true, status: true } }, forms: { where: { kind: 'embed' }, select: { status: true } }, _count: { select: { submissions: true } } } });
 
 /** Email campaigns this person may connect a page of this organization to: ones they can already open, never another organization's. */
 const linkable = (orgId: string, scope: Record<string, unknown>) => ({ AND: [scope, { OR: [{ orgId: null }, { orgId }] }] });

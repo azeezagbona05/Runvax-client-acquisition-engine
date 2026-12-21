@@ -45,3 +45,6 @@ export async function disableForm(orgId: string, id: string) {
   const cur = await mine(orgId, id); if (!cur) return null;
   return prisma.campaignForm.update({ where: { id: cur.id }, data: { status: 'disabled' } });
 }
+
+/** What the screen needs about a form. `changed` is true when the draft differs from what is live. */
+export const shapeForm = (f: NonNullable<Awaited<ReturnType<typeof mine>>>) => ({ id: f.id, name: f.name, publicKey: f.publicKey, status: f.status, config: sanitizeForm(f.config), published: !!f.publishedConfig, changed: f.status === 'published' && JSON.stringify(sanitizeForm(f.config)) !== JSON.stringify(sanitizeForm(f.publishedConfig)), destinationUrl: f.destinationUrl, lastSeenHost: f.lastSeenHost, lastSeenAt: f.lastSeenAt, publishedAt: f.publishedAt });
