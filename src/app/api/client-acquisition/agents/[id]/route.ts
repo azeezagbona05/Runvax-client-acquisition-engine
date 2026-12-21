@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireCampaignUser, type CampaignUser } from '@/lib/campaignAuth';
 import { configIssues, isKind, sanitizeConfig } from '@/lib/agents/kinds';
+import { workspaceScope } from '@/lib/org/scope';
 import { presentAgent } from '@/lib/agents/present';
 import { newSecret, openSecrets, sealSecrets } from '@/lib/agents/store';
 import { goLiveCheck } from '@/lib/knowledge/discovery/golive';
@@ -9,7 +10,7 @@ import type { AssistantConfig } from '@/lib/agents/kinds';
 
 export const dynamic = 'force-dynamic';
 type Ctx = { params: Promise<{ id: string }> };
-const own = async (id: string, u: CampaignUser) => prisma.customAgent.findFirst({ where: { id, ...(await u.scope()).where } });
+const own = async (id: string, u: CampaignUser) => prisma.customAgent.findFirst({ where: { id, ...(await u.scope()).agentWhere } });
 
 export async function GET(req: NextRequest, ctx: Ctx) {
   const u = await requireCampaignUser(req); if (!u.ok) return u.response;
@@ -25,6 +26,7 @@ export async function GET(req: NextRequest, ctx: Ctx) {
 /** PATCH { name?, status?, config?, secrets? }. Switching on needs a complete setup; secrets are write-only. */
 export async function PATCH(req: NextRequest, ctx: Ctx) {
   const u = await requireCampaignUser(req); if (!u.ok) return u.response;
+  if ((await u.scope()).agentReadOnly) return NextResponse.json({ error: 'Viewers can look at agents but not change them.' }, { status: 403 });
   const { id } = await ctx.params; const a = await own(id, u);
   if (!a || !isKind(a.kind)) return NextResponse.json({ error: 'Agent not found.' }, { status: 404 });
   const b = await req.json().catch(() => ({})) as { name?: unknown; status?: unknown; config?: unknown; secrets?: { wpPassword?: unknown; telegramToken?: unknown; rotateWebhookSecret?: unknown }; acknowledge?: unknown };
@@ -44,7 +46,7 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
       const issues = configIssues(a.kind, cfg); if (issues.length) return NextResponse.json({ error: issues[0], issues }, { status: 400 });
       // A receptionist learning from a website that is still being read, or could not be read, only goes live if the owner says so, with the limits shown.
       if (a.kind === 'assistant') {
-        const ac = cfg as AssistantConfig; const gl = await goLiveCheck(await u.scope(), ac.knowledgeIds, { hasNotes: ac.knowledge.trim().length > 80 }).catch(() => null);
+        const ac = cfg as AssistantConfig; const gl = await goLiveCheck(workspaceScope(await u.scope()), ac.knowledgeIds, { hasNotes: ac.knowledge.trim().length > 80 }).catch(() => null);
         if (gl?.blockers.length && b.acknowledge !== true) return NextResponse.json({ error: gl.blockers[0], needsAcknowledge: true, blockers: gl.blockers, limitations: gl.limitations }, { status: 409 });
       }
       data.nextRunAt = new Date();
@@ -57,6 +59,7 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
 
 export async function DELETE(req: NextRequest, ctx: Ctx) {
   const u = await requireCampaignUser(req); if (!u.ok) return u.response;
+  if ((await u.scope()).agentReadOnly) return NextResponse.json({ error: 'Viewers can look at agents but not change them.' }, { status: 403 });
   const { id } = await ctx.params; const a = await own(id, u);
   if (!a) return NextResponse.json({ error: 'Agent not found.' }, { status: 404 });
   await prisma.customAgent.delete({ where: { id: a.id } });

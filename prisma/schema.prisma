@@ -2686,6 +2686,8 @@ model CampaignStudio {
   outreachCampaignId String?
   // Where the campaign sends people: own_site | hosted. NULL = not chosen (migration 44).
   destination        String?      @db.VarChar(10)
+  // The receptionist(s) and follow-up sequence(s) that belong to this campaign: { agentIds: string[], automationIds: string[] } (migration 45).
+  funnel             Json?
   // User-reported advertising spend for this campaign (migration 38). RUNVAX has no access to ad accounts, so this is only ever what a person typed.
   adSpend            Decimal?     @db.Decimal(12, 2)
   adSpendCurrency    String?      @db.VarChar(3)

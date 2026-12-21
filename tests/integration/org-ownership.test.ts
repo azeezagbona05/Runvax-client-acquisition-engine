@@ -73,12 +73,13 @@ describe('agents: dual-write and organization-scoped reads', () => {
     expect(rows.map((r) => r.orgId).sort()).toEqual([personal, biz.id].sort());
   });
 
-  it('flag off: every organization shows the same agents (the old behaviour); flag on: a new business org starts empty', async () => {
+  it('a new business org starts empty, with the read flag off or on', async () => {
     const personal = (await ensurePersonalOrg(A))!.orgId;
     const biz = await prisma.organization.create({ data: { name: 'Biz', slug: 'biz-own2', kind: 'business', createdById: A } });
     await prisma.membership.create({ data: { orgId: biz.id, userId: A, role: 'owner' } });
     const mine = await mkAgent(A, personal, 'Personal bot');
-    expect(await names(await listAgents(agentReq(biz.id)))).toEqual([mine.id]); // flag off: leaks across orgs by design, until reads switch
+    expect(await names(await listAgents(agentReq(biz.id)))).toEqual([]); // agents do not wait for the read flag
+    expect(await names(await listAgents(agentReq(personal)))).toEqual([mine.id]);
 
     process.env.ORG_SCOPED_READS = '1';
     expect(await names(await listAgents(agentReq(biz.id)))).toEqual([]);

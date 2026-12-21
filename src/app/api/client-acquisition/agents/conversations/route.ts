@@ -10,7 +10,7 @@ export async function GET(req: NextRequest) {
   const q = new URL(req.url).searchParams;
   const status = q.get('status'); const agent = q.get('agent');
   const chats = await prisma.customAgentChat.findMany({
-    where: { agent: (await u.scope()).where, ...(status && ['open', 'lead', 'handoff', 'closed'].includes(status) ? { status } : {}), ...(agent ? { agentId: agent } : {}) },
+    where: { agent: (await u.scope()).agentWhere, ...(status && ['open', 'lead', 'handoff', 'closed'].includes(status) ? { status } : {}), ...(agent ? { agentId: agent } : {}) },
     orderBy: { updatedAt: 'desc' }, take: 100,
     select: { id: true, agentId: true, channel: true, visitor: true, status: true, messages: true, updatedAt: true, agent: { select: { name: true } } },
   });

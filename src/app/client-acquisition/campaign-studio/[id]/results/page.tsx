@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { api, useApi } from '@/components/crm/api';
 import { Card, Skeleton, fmtNum } from '@/components/acq/ui';
+import CampaignFunnel from '@/components/acq/CampaignFunnel';
 import type { CampaignResults } from '@/lib/studio/results/load';
 
 const RANGE = [['7', 'Last 7 days'], ['30', 'Last 30 days'], ['90', 'Last 90 days'], ['all', 'All time']];
@@ -87,6 +88,8 @@ export default function Results() {
         <p className="acq-sub" style={{ fontSize: 12 }}>Visitors whose browser asks not to be tracked, and automated visitors, are not counted here. Their enquiries are still counted above.</p>
         {data.daily.length > 0 && <Table head={['Day (UTC)', 'Views', '', 'Enquiries']} rows={data.daily.slice(-30).reverse().map((d) => [d.day, d.views, '▇'.repeat(Math.round((d.views / max) * 20)), d.enquiries])} />}
       </Card>}
+
+      <CampaignFunnel id={id} range={range} />
 
       <Card title="What happened next" pad><Grid>
         <Stat label="Appointment requests" value={o.appointmentRequests} note="Sent through the page. A request is not a booking." />

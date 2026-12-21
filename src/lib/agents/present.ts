@@ -6,7 +6,7 @@ import { openSecrets, secretFlags } from './store';
 export const MAX_AGENTS = 6;
 
 /** The JSON the builder pages get: settings and links, never a secret value. */
-export function presentAgent(a: CustomAgent, counts?: { posts?: number; drafts?: number; chats?: number; leads?: number; handoffs?: number }) {
+export function presentAgent(a: CustomAgent, counts?: { posts?: number; drafts?: number; chats?: number; leads?: number; handoffs?: number; reviews?: number }) {
   const app = getAppUrl().replace(/\/$/, ''); const kind = a.kind as AgentKind; const config = sanitizeConfig(kind, a.config);
   return {
     id: a.id, kind, label: agentLabel(kind, config), name: a.name, status: a.status, publicKey: a.publicKey, config, secrets: secretFlags(openSecrets(a.secret)),

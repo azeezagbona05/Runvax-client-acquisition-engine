@@ -10,8 +10,9 @@ export const maxDuration = 120;
 /** POST { count? }: write articles now (a visibility agent). New articles wait for approval unless the agent is set to publish by itself. */
 export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   const u = await requireCampaignUser(req); if (!u.ok) return u.response;
+  if ((await u.scope()).agentReadOnly) return NextResponse.json({ error: 'Viewers can look at agents but not change them.' }, { status: 403 });
   if (!rateLimit(`agent-run:${u.userId}`, { maxRequests: 6, windowMs: 60_000 }).ok) return NextResponse.json({ error: 'Slow down: try again in a minute.' }, { status: 429 });
-  const { id } = await ctx.params; const a = await prisma.customAgent.findFirst({ where: { id, ...(await u.scope()).where } });
+  const { id } = await ctx.params; const a = await prisma.customAgent.findFirst({ where: { id, ...(await u.scope()).agentWhere } });
   if (!a || a.kind !== 'visibility') return NextResponse.json({ error: 'Agent not found.' }, { status: 404 });
   const user = await prisma.user.findUnique({ where: { id: u.userId }, select: { id: true, plan: true } });
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });

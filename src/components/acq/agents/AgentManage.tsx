@@ -2,13 +2,14 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { Check, Copy, ExternalLink, Loader2, Pause, Play, Trash2 } from 'lucide-react';
 import { configIssues, type AgentConfig, type AssistantConfig, type VisibilityConfig } from '@/lib/agents/kinds';
 import type { presentAgent } from '@/lib/agents/present';
 import { Pill } from '../ui';
 import AgentForm from './AgentForm';
 import AgentPreview from './AgentPreview';
+import { CATEGORY } from './CategoryPages';
 import { TEMPLATES } from '@/lib/agents/templates';
 
 type Agent = ReturnType<typeof presentAgent>;
@@ -31,7 +32,7 @@ function CopyBox({ text, label }: { text: string; label: string }) {
 }
 
 export default function AgentManage({ id }: { id: string }) {
-  const router = useRouter();
+  const router = useRouter(); const pathname = usePathname();
   const [agent, setAgent] = useState<Agent | null>(null); const [posts, setPosts] = useState<Post[]>([]); const [chats, setChats] = useState<Chat[]>([]);
   const [missing, setMissing] = useState(false); const [tab, setTab] = useState<'work' | 'try' | 'settings' | 'deploy'>('work');
   const [cfg, setCfg] = useState<AgentConfig | null>(null); const [name, setName] = useState(''); const [dirty, setDirty] = useState(false);
@@ -48,7 +49,11 @@ export default function AgentManage({ id }: { id: string }) {
   // Deep links from the Studio (Deployments, Conversations) open the right tab: ?tab=deploy | try | settings | work.
   useEffect(() => { try { const t = new URLSearchParams(window.location.search).get('tab'); if (t === 'work' || t === 'try' || t === 'settings' || t === 'deploy') setTab(t); } catch { /* default tab */ } }, []);
 
-  if (missing) return <p className="acq-sub">That agent was not found. <Link className="acq-link" href="/client-acquisition/agents">Back to agents</Link></p>;
+  // Every agent lives under its category's address, so the right menu is open. Earlier links (/agents/<id>) are moved there.
+  const home = agent ? `${CATEGORY[agent.kind].base}/agents` : '';
+  useEffect(() => { if (home && pathname !== `${home}/${id}`) router.replace(`${home}/${id}${window.location.search}`); }, [home, pathname, id, router]);
+
+  if (missing) return <p className="acq-sub">That agent was not found. <Link className="acq-link" href="/client-acquisition">Back to the dashboard</Link></p>;
   if (!agent || !cfg) return <p className="acq-sub"><Loader2 size={16} className="animate-spin" style={{ display: 'inline' }} /> Loading…</p>;
   const vis = agent.kind === 'visibility'; const tplInfo = vis ? TEMPLATES.visibility : TEMPLATES[(agent.config as AssistantConfig).template];
   const flash = (ok: boolean, t: string) => setMsg({ ok, t });
@@ -91,7 +96,7 @@ export default function AgentManage({ id }: { id: string }) {
     if (!(await save(tg ? { secrets: { telegramToken: tg } } : {}))) return;
     setBusy('tg'); const { j } = await api(`/${id}/telegram`, 'POST', { action }); setBusy(''); flash(!!j.ok, j.detail || j.error || 'No answer.'); await load();
   }
-  async function remove() { if (!confirm(`Delete "${agent!.name}"? Its reviews and conversations are deleted too.`)) return; await api(`/${id}`, 'DELETE'); router.push('/client-acquisition/agents'); }
+  async function remove() { if (!confirm(`Delete "${agent!.name}"? Its reviews and conversations are deleted too.`)) return; await api(`/${id}`, 'DELETE'); router.push(home); }
 
   const v = cfg as VisibilityConfig, a = cfg as AssistantConfig;
   const setDest = (p: Partial<VisibilityConfig['destinations']>) => { setCfg({ ...v, destinations: { ...v.destinations, ...p } }); setDirty(true); };
@@ -102,7 +107,7 @@ export default function AgentManage({ id }: { id: string }) {
     <div className="acq-stack">
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', alignItems: 'flex-start', paddingTop: 4 }}>
         <div style={{ minWidth: 0 }}>
-          <Link className="acq-link" href="/client-acquisition/agents">← AI Agents</Link>
+          <Link className="acq-link" href={home}>← {CATEGORY[agent.kind].many}</Link>
           <h1 className="acq-page-title" style={{ marginTop: 4 }}>{agent.name} <Pill label={STATUS_PILL[agent.status] ?? agent.status} /></h1>
           <p className="acq-sub" style={{ marginTop: 2 }}>{tplInfo.label} · {tplInfo.tagline}</p>
         </div>

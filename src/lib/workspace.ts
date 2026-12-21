@@ -6,7 +6,7 @@ export type Workspace = 'prospecting' | 'studio';
 
 export const STUDIO_HOME = '/client-acquisition/studio';
 export const STUDIO_BUILD = '/client-acquisition/agents/new';
-const STUDIO_PREFIXES = ['/client-acquisition/studio', '/client-acquisition/agents', '/client-acquisition/career'];
+const STUDIO_PREFIXES = ['/client-acquisition/studio', '/client-acquisition/agents', '/client-acquisition/visibility', '/client-acquisition/receptionist', '/client-acquisition/career'];
 const SHARED_PREFIXES = ['/client-acquisition/integrations', '/client-acquisition/settings', '/client-acquisition/help'];
 
 const under = (path: string, prefix: string) => path === prefix || path.startsWith(`${prefix}/`);

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireCampaignUser } from '@/lib/campaignAuth';
+import { workspaceScope } from '@/lib/org/scope';
 import { rateLimit } from '@/lib/rateLimiter';
 import { addPdf, addQa, addTable, addText, addWebsite } from '@/lib/knowledge/ingest';
 import { LIMITS } from '@/lib/knowledge/text';
@@ -15,7 +16,7 @@ const present = (s: { id: string; kind: string; name: string; status: string; er
 /** GET: the organization's knowledge sources. */
 export async function GET(req: NextRequest) {
   const u = await requireCampaignUser(req); if (!u.ok) return u.response;
-  const scope = await u.scope();
+  const scope = workspaceScope(await u.scope());
   const rows = await prisma.knowledgeSource.findMany({ where: scope.where, orderBy: { createdAt: 'desc' }, take: 50 });
   const counts = await prisma.knowledgeChunk.groupBy({ by: ['sourceId'], where: scope.where, _count: true });
   const n = new Map(counts.map((c) => [c.sourceId, c._count]));
@@ -30,7 +31,7 @@ export async function POST(req: NextRequest) {
   const u = await requireCampaignUser(req); if (!u.ok) return u.response;
   if (!rateLimit(`knowledge-add:${u.userId}`, { maxRequests: 8, windowMs: 60_000 }).ok) return NextResponse.json({ error: 'Slow down: try again in a minute.' }, { status: 429 });
   try {
-    const scope = await u.scope(); need(scope, 'knowledge.manage'); const { orgId } = scope.create;
+    const scope = workspaceScope(await u.scope()); need(scope, 'knowledge.manage'); const { orgId } = scope.create;
     const ct = req.headers.get('content-type') ?? '';
     if (ct.includes('multipart/form-data')) {
       const f = await req.formData(); const kind = String(f.get('kind') ?? ''); const file = f.get('file');

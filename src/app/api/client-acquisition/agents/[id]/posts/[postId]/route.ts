@@ -9,8 +9,9 @@ export const dynamic = 'force-dynamic';
 /** PATCH { action: 'publish' | 'reject' | 'unpublish' | 'edit', title?, summary?, body? } */
 export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: string; postId: string }> }) {
   const u = await requireCampaignUser(req); if (!u.ok) return u.response;
+  if ((await u.scope()).agentReadOnly) return NextResponse.json({ error: 'Viewers can look at agents but not change them.' }, { status: 403 });
   const { id, postId } = await ctx.params;
-  const agent = await prisma.customAgent.findFirst({ where: { id, ...(await u.scope()).where } });
+  const agent = await prisma.customAgent.findFirst({ where: { id, ...(await u.scope()).agentWhere } });
   const post = agent ? await prisma.customAgentPost.findFirst({ where: { id: postId, agentId: agent.id } }) : null;
   if (!agent || !post) return NextResponse.json({ error: 'Article not found.' }, { status: 404 });
   const b = await req.json().catch(() => ({})) as { action?: unknown; title?: unknown; summary?: unknown; body?: unknown };
