@@ -33,8 +33,8 @@ export default function CampaignFunnel({ id, range }: { id: string; range: strin
       </ol>
       <p style={{ margin: '12px 0 0', fontSize: 14 }}>
         Enquirers who became customers: <strong>{pct(data.enquiryToCustomer)}</strong>. Visitors who became customers: <strong>{pct(data.visitorToCustomer)}</strong>.
-        {data.revenue.amount !== null && <> Won in the CRM: <strong>{data.revenue.currency ?? ''} {data.revenue.amount.toLocaleString('en-US')}</strong> across {data.revenue.won} deal{data.revenue.won === 1 ? '' : 's'}.</>}
-        {data.costPerCustomer !== null && <> Cost per customer: <strong>{data.revenue.currency ?? ''} {data.costPerCustomer.toLocaleString('en-US')}</strong>.</>}
+        {data.revenue.byCurrency.length > 0 && <> Won in the CRM: {data.revenue.byCurrency.map((r, i) => <span key={r.currency}>{i > 0 && ' and '}<strong>{r.currency} {r.amount.toLocaleString('en-US')}</strong> ({r.deals} deal{r.deals === 1 ? '' : 's'})</span>)}.</>}
+        {data.costPerCustomer !== null && <> Cost per customer: <strong>{data.spendCurrency ?? ''} {data.costPerCustomer.toLocaleString('en-US')}</strong> <span className="acq-sub" style={{ fontSize: 12 }}>(in the currency you entered for ad spend)</span>.</>}
       </p>
       <p className="acq-sub" style={{ fontSize: 12 }}>A step counts only people who reached it after they first enquired through this campaign. {data.revenue.note}</p>
       {data.articles.linked && (

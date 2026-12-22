@@ -73,11 +73,13 @@ export async function campaignFunnel(orgId: string, studioId: string, range: Ran
     has ? prisma.crmAutomationSend.findMany({ where: { orgId, status: 'sent', contactId: { in: contactIds }, ...(links.automationIds.length ? { run: { automationId: { in: links.automationIds } } } : {}) }, select: { contactId: true, sentAt: true } }) : [],
     has ? prisma.crmAppointment.findMany({ where: { orgId, contactId: { in: contactIds } }, select: { contactId: true, createdAt: true, status: true } }) : [],
     has ? prisma.crmContact.findMany({ where: { orgId, id: { in: contactIds }, status: 'customer', deletedAt: null }, select: { id: true, convertedAt: true } }) : [],
-    has ? prisma.crmOpportunity.findMany({ where: { orgId, contactId: { in: contactIds }, status: 'won', deletedAt: null }, select: { contactId: true, value: true, closedAt: true } }) : [],
+    has ? prisma.crmOpportunity.findMany({ where: { orgId, contactId: { in: contactIds }, status: 'won', deletedAt: null }, select: { contactId: true, value: true, closedAt: true, pipeline: { select: { currency: true } } } }) : [],
   ]);
   const people = (rows: Array<{ contactId: string | null }>, at: (r: never) => Date | null | undefined) => new Set(rows.filter((r) => r.contactId && after(r.contactId, at(r as never))).map((r) => r.contactId as string)).size;
   const wonAfter = won.filter((o) => after(o.contactId, o.closedAt));
-  const revenue = wonAfter.reduce((t, o) => t + n(o.value), 0);
+  // Each pipeline has one currency. Amounts in different currencies are never added together.
+  const byCurrency = new Map<string, { currency: string; amount: number; deals: number }>();
+  for (const o of wonAfter) { if (o.value === null) continue; const c = o.pipeline.currency; const r = byCurrency.get(c) ?? byCurrency.set(c, { currency: c, amount: 0, deals: 0 }).get(c)!; r.amount += n(o.value); r.deals += 1; }
   const customerIds = new Set([...customers.filter((c) => after(c.id, c.convertedAt)).map((c) => c.id), ...wonAfter.map((o) => o.contactId)]);
 
   const visitors = n(seen[0]?.c);
@@ -99,7 +101,8 @@ export async function campaignFunnel(orgId: string, studioId: string, range: Ran
     name: studio.name, range, links, steps, articles,
     // Share of visitors who reach the last step, and of enquirers who become customers. Null when it cannot be worked out honestly.
     visitorToCustomer: rate(customerIds.size, first ?? 0), enquiryToCustomer: rate(customerIds.size, enquiries),
-    revenue: { won: wonAfter.length, amount: wonAfter.length ? revenue : null, currency: cur, note: 'Sum of opportunities marked Won in the CRM for these people. Customers marked without an opportunity add no amount.' },
+    revenue: { won: wonAfter.length, byCurrency: Array.from(byCurrency.values()).map((r) => ({ ...r, amount: Math.round(r.amount * 100) / 100 })).sort((a, b) => b.amount - a.amount), note: 'Opportunities marked Won in the CRM for these people, in each pipeline\'s own currency. Customers marked without a priced opportunity add no amount.' },
+    spendCurrency: cur,
     costPerCustomer: range === 'all' && studio.adSpend !== null && customerIds.size ? Math.round((Number(studio.adSpend) / customerIds.size) * 100) / 100 : null,
   };
 }
