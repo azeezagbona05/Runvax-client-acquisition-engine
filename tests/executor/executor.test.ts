@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { runExecutor, type ExecInput } from '@/lib/career/submit/executor';
@@ -8,6 +8,10 @@ import { sanitizeProfile } from '@/lib/career/types';
  * Real Chromium against LOCAL fixture pages that imitate Greenhouse- and Lever-style forms. No employer site is ever contacted.
  * The server records every POST, so the tests can prove what was (and was not) sent.
  */
+// Every test starts a real Chromium (some start two). In the full suite they share the CPU with the other 160+ files,
+// so the default 5 s limit fails at random; a generous limit costs nothing when the machine is idle.
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
+
 const page = (title: string, inner: string) => `<!doctype html><html><head><title>${title}</title></head><body><h1>${title}</h1>${inner}</body></html>`;
 const input = (label: string, name: string, attrs = '') => `<div class="field"><label for="${name}">${label}</label><input id="${name}" name="${name}" ${attrs}></div>`;
 const SUBMIT = '<button type="submit">Submit application</button>';
