@@ -24,7 +24,7 @@ describe('public product pages', () => {
 
     const html = renderToStaticMarkup(<ProductPageView path={path} />);
     expect(html.match(/<h1[ >]/g)).toHaveLength(1);
-    const ld = [...html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g)].map((m) => JSON.parse(m[1].replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&amp;/g, '&')));
+    const ld = Array.from(html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g)).map((m) => JSON.parse(m[1].replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&amp;/g, '&')));
     expect(ld).toHaveLength(1);
     const types = ld[0]['@graph'].map((n: any) => n['@type']);
     expect(types).toEqual(['WebPage', 'BreadcrumbList', 'FAQPage']);
