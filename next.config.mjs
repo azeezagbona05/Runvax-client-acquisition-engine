@@ -2,6 +2,8 @@ import { withSentryConfig } from '@sentry/nextjs';
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // A second dev server needs its own build folder (NEXT_DIST_DIR=.next-3001), otherwise two servers corrupt one another's cache. Unset = normal.
+  distDir: process.env.NEXT_DIST_DIR || '.next',
   compress: true,
   poweredByHeader: false,
   images: {

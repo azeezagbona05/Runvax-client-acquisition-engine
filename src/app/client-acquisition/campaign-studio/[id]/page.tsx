@@ -59,6 +59,7 @@ export default function StudioCampaign() {
       <Card title="Your page" pad>
         <ul style={{ margin: '0 0 12px', paddingLeft: 18, lineHeight: 1.9 }}>
           <li><Link href={`/client-acquisition/campaign-studio/${id}/landing`} style={{ textDecoration: 'underline', fontWeight: 600 }}>Edit and publish the landing page</Link></li>
+          <li><Link href={`/client-acquisition/campaign-studio/${id}/forms`} style={{ textDecoration: 'underline', fontWeight: 600 }}>Website form</Link>: a form to paste into your own website instead of, or as well as, this page.</li>
           <li><Link href={`/client-acquisition/campaign-studio/${id}/results`} style={{ textDecoration: 'underline' }}>Results</Link>: visits, enquiries and what happened next.</li>
           <li><Link href={`/client-acquisition/campaign-studio/${id}/tracking`} style={{ textDecoration: 'underline' }}>Tracking</Link>: your Meta, Google, TikTok or LinkedIn IDs.</li>
         </ul>

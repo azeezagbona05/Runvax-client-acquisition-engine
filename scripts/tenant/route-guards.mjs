@@ -20,6 +20,7 @@ export const PUBLIC_ALLOWLIST = [
   [/^src\/app\/api\/unsubscribe/, 'tokenised unsubscribe link'],
   [/^src\/app\/api\/oc\//, 'email open/click tracking pixels (tokenised)'],
   [/^src\/app\/api\/site-agent\//, 'public widget protocol (agent key in the URL)'],
+  [/^src\/app\/api\/forms\//, 'public website-form protocol (form key in the URL; feature flag, signed load token, rate limits, organization taken from the form row)'],
   [/^src\/app\/api\/agent-channel\//, 'Telegram webhook (secret in the URL/header)'],
   [/^src\/app\/api\/whatsapp\/webhook\//, 'WhatsApp webhook (verify token / signature)'],
   [/^src\/app\/api\/payments\/verify/, 'checkout redirect; verifies with Paystack and applies nothing itself'],

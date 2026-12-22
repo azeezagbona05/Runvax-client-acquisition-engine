@@ -6,11 +6,33 @@
 import { AREAS, STATES } from '@/lib/areas';
 
 export const FINDER_INDUSTRIES = [
+  // Everyday local businesses
   'Restaurants & Eateries', 'Beauty Salons & Spas', 'Barbers & Hair Salons', 'Schools & Private Tutors', 'Clinics & Hospitals',
   'Dental Clinics', 'Pharmacies & Chemists', 'Pharmaceutical Companies', 'Real Estate Agencies', 'Hotels & Guesthouses',
   'Event Centers & Halls', 'Law Firms', 'Auto Workshops & Mechanics', 'Fashion & Boutiques', 'Photography Studios',
   'Gyms & Fitness Centers', 'Construction & Contractors', 'Catering Services', 'Churches & Ministries', 'Travel & Tour Agencies',
   'Supermarkets & Stores', 'Laundry & Dry Cleaning', 'Printing & Design Shops', 'Accounting & Tax Firms',
+  // Industrial, energy and trade
+  'Manufacturing Companies', 'Factories & Industrial Plants', 'Oil & Gas Companies', 'Oil & Gas Service Companies', 'Petroleum & Fuel Stations',
+  'Engineering Companies', 'Electrical Contractors', 'Mining & Quarry Companies', 'Chemical Companies', 'Plastics & Packaging Manufacturers',
+  'Steel & Metal Fabrication', 'Building Materials Suppliers', 'Cement & Concrete Companies', 'Furniture Makers & Carpenters',
+  'Textile & Garment Factories', 'Food & Beverage Manufacturers', 'Bakeries', 'Water & Bottling Companies', 'Breweries & Distilleries',
+  'Solar & Renewable Energy Companies', 'Generator & Power Equipment Dealers', 'Machinery & Equipment Dealers', 'Industrial Suppliers & Hardware',
+  'Waste Management & Recycling', 'Environmental Services', 'Safety & Security Companies', 'Cleaning & Facility Management',
+  // Agriculture, logistics and transport
+  'Farms & Agribusiness', 'Fisheries & Poultry Farms', 'Agro-Processing Companies', 'Logistics & Freight Companies', 'Courier & Delivery Services',
+  'Shipping & Maritime Companies', 'Clearing & Forwarding Agents', 'Transport & Haulage Companies', 'Car Dealerships', 'Car Rental Services',
+  'Aviation & Charter Companies', 'Warehouses & Storage',
+  // Business and professional services
+  'Banks & Microfinance', 'Insurance Agencies', 'Investment & Finance Companies', 'Consulting Firms', 'Recruitment & Staffing Agencies',
+  'Marketing & Advertising Agencies', 'Software & IT Companies', 'Telecom & Internet Providers', 'Architecture & Interior Design Firms',
+  'Surveying & Engineering Consultants', 'Import & Export Companies', 'Wholesalers & Distributors', 'Trading Companies',
+  'Media & Production Houses', 'Event Planners', 'NGOs & Non-Profits', 'Training Centers & Institutes', 'Universities & Colleges',
+  // Health, home and lifestyle
+  'Hospitals & Medical Centers', 'Diagnostic Labs', 'Medical Equipment Suppliers', 'Opticians & Eye Clinics', 'Physiotherapy & Wellness Centers',
+  'Veterinary Clinics', 'Daycare & Nursery Schools', 'Electronics & Phone Shops', 'Home Appliance Stores', 'Interior Decor & Furnishing Shops',
+  'Jewelry Stores', 'Cosmetics & Beauty Suppliers', 'Bookshops & Stationery', 'Florists & Gift Shops', 'Cinemas & Entertainment Centers',
+  'Nightclubs & Lounges', 'Sports Clubs & Fields', 'Pest Control Services', 'Plumbing & HVAC Services', 'Security Guard Companies',
 ];
 
 export const FINDER_COUNTRIES = [

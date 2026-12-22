@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { openSecret } from '@/lib/integrations/crypto';
+import { isPublicMailHost, openSecret } from '@/lib/integrations/crypto';
 import { getServerSession } from 'next-auth';
 import nodemailer from 'nodemailer';
 import { authOptions } from '@/lib/auth';
@@ -15,15 +15,20 @@ export async function POST() {
     where: { userId: session.user.id },
   });
 
-  const host = settings?.smtpHost ?? process.env.SMTP_HOST;
-  const port = Number(settings?.smtpPort ?? process.env.SMTP_PORT ?? 587);
-  const user = settings?.smtpUser ?? process.env.SMTP_USER;
-  const pass = openSecret(settings?.smtpPass) ?? process.env.SMTP_PASS;
+  // Only the person's OWN complete settings. Never fill a gap from the platform's SMTP_* values: the server is chosen by the person,
+  // so that would send the platform's password to whatever host they typed.
+  const host = settings?.smtpHost;
+  const port = settings?.smtpPort ?? 587;
+  const user = settings?.smtpUser;
+  const pass = openSecret(settings?.smtpPass);
   const senderName = settings?.businessName ?? settings?.senderName ?? settings?.smtpFrom ?? 'AI Prospect Finder';
   const toEmail = session.user.email!;
 
   if (!host || !user || !pass) {
-    return NextResponse.json({ error: 'No SMTP credentials configured' }, { status: 400 });
+    return NextResponse.json({ error: 'Save your SMTP server, login and password first.' }, { status: 400 });
+  }
+  if (!isPublicMailHost(host)) {
+    return NextResponse.json({ error: 'That mail server address is not allowed. Use your provider\'s public SMTP address.' }, { status: 400 });
   }
 
   try {

@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { api, useApi } from '@/components/crm/api';
 import { Card, Skeleton, fmtNum } from '@/components/acq/ui';
+import CampaignFunnel from '@/components/acq/CampaignFunnel';
 import type { CampaignResults } from '@/lib/studio/results/load';
 
 const RANGE = [['7', 'Last 7 days'], ['30', 'Last 30 days'], ['90', 'Last 90 days'], ['all', 'All time']];
@@ -38,7 +39,8 @@ export default function Results() {
   useEffect(() => { if (data) { setAmount(data.spend.amount === null ? '' : String(data.spend.amount)); if (data.spend.currency) setCurrency(data.spend.currency); } }, [data]);
   if (error) return <p role="alert" style={{ color: '#b91c1c' }}>{error}</p>;
   if (!data || data.range !== range) return <Skeleton h={240} />;
-  const t = data.traffic, e = data.enquiries, o = data.outcomes, m = data.email;
+  const t = data.traffic, e = data.enquiries, o = data.outcomes, m = data.email, w = data.website;
+  const hasPage = !!data.page; const hasSite = w.submissions > 0 || (w.formViews ?? 1) > 0;
   const max = Math.max(1, ...data.daily.map((d) => d.views));
   const saveSpend = async () => { setMsg(''); const r = await api(`/api/studio/campaigns/${id}/spend`, { method: 'PUT', body: { amount, currency } }); setMsg(r.ok ? 'Saved.' : r.error); if (r.ok) reload(); };
 
@@ -47,11 +49,11 @@ export default function Results() {
       <div style={{ paddingTop: 4 }}>
         <Link href={`/client-acquisition/campaign-studio/${id}`} className="acq-sub" style={{ fontSize: 13 }}>← Back to the campaign</Link>
         <h1 className="acq-page-title">{data.name}: results</h1>
-        <p className="acq-sub">Counted from your landing page and your CRM. RUNVAX cannot see your advertising accounts, so impressions, reach, ad clicks and cost per click are not shown.</p>
+        <p className="acq-sub">Counted from your landing page, your website form and your CRM. RUNVAX cannot see your advertising accounts, so impressions, reach, ad clicks and cost per click are not shown.</p>
         <select className="acq-input" aria-label="Period" value={range} onChange={(ev) => setRange(ev.target.value)} style={{ width: 'auto' }}>{RANGE.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
       </div>
-      {(!data.page || data.page.status !== 'published') && <p role="note" style={{ background: '#faf5ff', border: '1px solid #e9d5ff', borderRadius: 12, padding: '10px 14px' }}>The landing page is not published, so nothing new is being counted.</p>}
-      {t.views === 0 && e.submissions === 0 && <p className="acq-sub">No activity recorded in this period yet.</p>}
+      {data.page && data.page.status !== 'published' && <p role="note" style={{ background: '#faf5ff', border: '1px solid #e9d5ff', borderRadius: 12, padding: '10px 14px' }}>The landing page is not published, so nothing new is being counted.</p>}
+      {t.views === 0 && e.submissions === 0 && !hasSite && <p className="acq-sub">No activity recorded in this period yet.</p>}
 
       <Card title="Enquiries" pad><Grid>
         <Stat label="Form submissions" value={e.submissions} />
@@ -60,7 +62,20 @@ export default function Results() {
         <Stat label="Conversion rate" value={pct(e.conversionRate)} note="Daily visitors who sent the form" />
       </Grid></Card>
 
-      <Card title="Landing page" pad>
+      {hasSite && (
+        <Card title="Form on your website" pad>
+          <Grid>
+            <Stat label="Form views" value={w.formViews ?? 'Not measured'} note={w.formViews === null ? 'Visitors asked not to be tracked' : 'Times the form was shown'} />
+            <Stat label="People who saw the form" value={w.formViewers ?? 'Not measured'} note="Counted per day" />
+            <Stat label="Enquiries" value={w.submissions} />
+            <Stat label="Conversion rate" value={pct(w.conversionRate)} note="People who sent the form ÷ people who saw it. Not the same as the landing page rate." />
+          </Grid>
+          {w.pages.length > 0 && <Table head={['Page the form was on', 'Form views', 'Enquiries']} rows={w.pages.map((p) => [p.url, p.views, p.enquiries])} />}
+          <p className="acq-sub" style={{ fontSize: 12 }}>Page views of your own website are not counted: RUNVAX only sees the form. Visitors whose browser asks not to be tracked are not counted in views, but their enquiries are.</p>
+        </Card>
+      )}
+
+      {(hasPage || !hasSite) && <Card title="Landing page" pad>
         <Grid>
           <Stat label="Page views" value={t.views} />
           <Stat label="Daily unique visitors" value={t.dailyVisitors} note="The same person on two days counts twice" />
@@ -72,7 +87,9 @@ export default function Results() {
         </Grid>
         <p className="acq-sub" style={{ fontSize: 12 }}>Visitors whose browser asks not to be tracked, and automated visitors, are not counted here. Their enquiries are still counted above.</p>
         {data.daily.length > 0 && <Table head={['Day (UTC)', 'Views', '', 'Enquiries']} rows={data.daily.slice(-30).reverse().map((d) => [d.day, d.views, '▇'.repeat(Math.round((d.views / max) * 20)), d.enquiries])} />}
-      </Card>
+      </Card>}
+
+      <CampaignFunnel id={id} range={range} />
 
       <Card title="What happened next" pad><Grid>
         <Stat label="Appointment requests" value={o.appointmentRequests} note="Sent through the page. A request is not a booking." />

@@ -3,6 +3,7 @@ import { checkAndIncrementAIForUser } from '@/lib/usage';
 import type { CustomAgent, CustomAgentPost } from '@prisma/client';
 import { slugify } from './html';
 import { nextRunFrom, sanitizeConfig, type VisibilityConfig } from './kinds';
+import { articleCampaignLink, withArticleCta } from '@/lib/studio/articleLink';
 import { pushAll, type PostOut, type PushResult } from './publish';
 import { openSecrets } from './store';
 import { runReview } from './seoReview';
@@ -21,7 +22,9 @@ async function uniqueSlug(agentId: string, title: string): Promise<string> {
 export async function publishPost(agent: CustomAgent, post: CustomAgentPost): Promise<PushResult[]> {
   const cfg = sanitizeConfig('visibility', agent.config) as VisibilityConfig;
   const publishedAt = post.publishedAt ?? new Date();
-  const pushed = await pushAll({ id: agent.id, name: agent.name }, cfg, openSecrets(agent.secret), toPostOut({ ...post, publishedAt }));
+  const link = await articleCampaignLink(agent.id);
+  const out = toPostOut({ ...post, publishedAt });
+  const pushed = await pushAll({ id: agent.id, name: agent.name }, cfg, openSecrets(agent.secret), link ? { ...out, body: withArticleCta(out.body, link, post.slug) } : out);
   await prisma.customAgentPost.update({ where: { id: post.id }, data: { status: 'published', publishedAt, pushed: pushed as unknown as object } });
   return pushed;
 }

@@ -1,6 +1,7 @@
 import { MetadataRoute } from 'next';
 import { SITE_URL } from '@/lib/seo';
 import { getAllPosts } from '@/lib/blog';
+import { PRODUCT_PAGES } from '@/lib/productPages';
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const posts = getAllPosts();
@@ -22,6 +23,9 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${SITE_URL}/`,             lastModified: newest,                 changeFrequency: 'weekly',  priority: 1   },
     { url: `${SITE_URL}/faq`,          lastModified: new Date('2026-07-01'), changeFrequency: 'monthly', priority: 0.8 },
     { url: `${SITE_URL}/blog`,         lastModified: newest,                 changeFrequency: 'weekly',  priority: 0.8 },
+
+    // Product pages: the RUNVAX AI agents and how they work together
+    ...PRODUCT_PAGES.map((p) => ({ url: `${SITE_URL}${p.path}`, lastModified: new Date(p.lastModified), changeFrequency: 'monthly' as const, priority: p.path === '/ai-agents' ? 0.95 : 0.9 })),
 
     // Comparison pages — high commercial intent
     { url: `${SITE_URL}/vs-fiverr`,    lastModified: new Date('2026-07-01'), changeFrequency: 'monthly', priority: 0.9 },

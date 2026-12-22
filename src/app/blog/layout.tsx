@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 import { SITE_URL, SITE_NAME } from '@/lib/seo';
 
-const TITLE = 'Blog — Web Design Client Tips, Lead Gen Guides | Runvax';
-const DESC = 'Practical guides for freelance web designers and agencies: how to find clients, write cold emails, and grow your web design business in Nigeria, Ghana, Kenya, UK, and beyond.';
+const TITLE = 'RUNVAX Blog | Lead Generation, Outreach and AI Customer Acquisition Guides';
+const DESC = 'Practical guides on finding prospects, writing outreach, following up leads and using AI agents to win customers, for businesses, freelancers and agencies worldwide.';
 
 export const metadata: Metadata = {
   title: { absolute: TITLE },

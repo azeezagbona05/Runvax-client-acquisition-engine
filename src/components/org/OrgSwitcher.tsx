@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Building2, Check, ChevronDown, Plus, User, X } from 'lucide-react';
 import { ROLE_LABEL, useOrg, type OrgSummary } from '@/context/OrgContext';
 
@@ -31,7 +32,9 @@ function CreateOrgModal({ onClose }: { onClose: () => void }) {
     setBusy(false);
     if (r.ok) onClose(); else setErr(r.error);
   };
-  return (
+  // Rendered outside the top bar: its backdrop-filter would otherwise trap this fixed popup underneath the sidebar.
+  // .acq-root rather than body, so the popup keeps the app's colours and button styles.
+  return createPortal(
     <div className="acq-modal-scrim" role="dialog" aria-modal="true" aria-label="Create organization" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <form className="acq-modal" style={{ maxWidth: 440, padding: 24 }} onSubmit={submit}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
@@ -49,7 +52,8 @@ function CreateOrgModal({ onClose }: { onClose: () => void }) {
           <button type="submit" className="acq-btn acq-btn-primary" disabled={busy}>{busy ? 'Creating…' : 'Create organization'}</button>
         </div>
       </form>
-    </div>
+    </div>,
+    document.querySelector('.acq-root') ?? document.body,
   );
 }
 

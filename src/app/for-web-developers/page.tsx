@@ -168,6 +168,12 @@ export default function ForWebDevelopersPage() {
             <Link href="/web-design-clients-lagos" className="text-indigo-400 hover:text-indigo-300 underline underline-offset-2">Web design clients in Lagos</Link>
             {' · '}
             <Link href="/vs-clay" className="text-indigo-400 hover:text-indigo-300 underline underline-offset-2">Runvax vs Clay</Link>
+            {' · '}
+            <Link href="/ai-agents" className="text-indigo-400 hover:text-indigo-300 underline underline-offset-2">RUNVAX AI agents</Link>
+            {' · '}
+            <Link href="/ai-lead-generation" className="text-indigo-400 hover:text-indigo-300 underline underline-offset-2">AI lead generation</Link>
+            {' · '}
+            <Link href="/campaign-studio" className="text-indigo-400 hover:text-indigo-300 underline underline-offset-2">Campaign Studio</Link>
           </div>
 
           {/* FAQ */}

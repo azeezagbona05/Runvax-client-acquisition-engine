@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import { prisma } from '@/lib/prisma';
 import { livePublicAgent } from '@/lib/agents/publicFeed';
 import { SITE_URL } from '@/lib/seo';
+import { articleCampaignLink, withArticleCta } from '@/lib/studio/articleLink';
 
 export const dynamic = 'force-dynamic';
 type P = { params: Promise<{ key: string; slug: string }> };
@@ -11,7 +12,9 @@ type P = { params: Promise<{ key: string; slug: string }> };
 async function load(key: string, slug: string) {
   const live = await livePublicAgent(key); if (!live || !live.cfg.destinations.hosted) return null;
   const post = await prisma.customAgentPost.findFirst({ where: { agentId: live.agent.id, slug, status: 'published' } });
-  return post ? { live, post } : null;
+  if (!post) return null;
+  const link = await articleCampaignLink(live.agent.id);
+  return { live, post: link ? { ...post, body: withArticleCta(post.body, link, post.slug) } : post };
 }
 
 export async function generateMetadata({ params }: P): Promise<Metadata> {

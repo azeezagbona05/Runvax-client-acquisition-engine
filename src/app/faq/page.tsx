@@ -1,15 +1,15 @@
 import type { Metadata } from 'next';
-import { SITE_URL, SITE_NAME } from '@/lib/seo';
+import { SITE_URL } from '@/lib/seo';
 
 export const metadata: Metadata = {
-  title: 'Frequently Asked Questions',
+  title: { absolute: 'RUNVAX FAQ | Questions About AI Agents for Customer Acquisition' },
   description:
-    'Everything you need to know about Runvax — how to find web design clients, generate cold outreach, manage a prospect pipeline, and grow your agency in Nigeria, Ghana, Kenya, and beyond.',
+    'Answers about RUNVAX: how the AI agents find prospects, write outreach, track leads and win customers, which countries are supported, and how the free plan works.',
   alternates: { canonical: `${SITE_URL}/faq` },
   openGraph: {
-    title: `FAQ — ${SITE_NAME}`,
+    title: 'RUNVAX FAQ | Questions About AI Agents for Customer Acquisition',
     description:
-      'Answers to every common question about Runvax: pricing, features, countries supported, cold email generation, pipeline management, and more.',
+      'Answers about RUNVAX: how the AI agents find prospects, write outreach, track leads and win customers, which countries are supported, and how the free plan works.',
     url: `${SITE_URL}/faq`,
   },
 };
@@ -17,7 +17,7 @@ export const metadata: Metadata = {
 const faqs: { q: string; a: string }[] = [
   {
     q: 'What is Runvax?',
-    a: 'Runvax is an AI client-acquisition tool for freelancers, agencies and businesses. It searches any business type in any city worldwide and surfaces local businesses that could be your next customers, so you can find them in seconds.',
+    a: 'RUNVAX is an AI-powered customer acquisition platform that helps businesses find prospects, attract customers, engage enquiries and convert them into paying customers using specialised AI agents. Its Prospecting Agent searches any business type in any city worldwide and surfaces businesses that could be your next customers.',
   },
   {
     q: 'How do I find local businesses to approach?',

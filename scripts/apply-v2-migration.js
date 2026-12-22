@@ -23,6 +23,7 @@
 //   27_org_team_crm        -> new nullable column orgId (+ index) on LeadAssignment, CrmTask, CrmNote (multi-tenant phase 2, tranche 2a)
 //   28_org_integrations_prospects -> Prospect.orgId, OutreachCampaign.senderKind (default 'personal'), new tables OrgIntegration, OrgBrief (multi-tenant phase 2, tranche 2b)
 //   30,31,33,34,35        -> CRM: new Crm* tables, plus columns on those tables only
+//   45_campaign_funnel -> CampaignStudio.funnel (JSON, nullable: receptionist + sequences attached to a campaign)
 //   29_prospect_org_unique_wa_sender -> Prospect: unique key becomes (orgId, businessId) instead of (userId, businessId), soft-delete columns; OutreachCampaign.waSenderKind (multi-tenant phase 2)
 // Additive only. Each migration is skipped if it is already applied, so it is safe to run twice.
 // It never touches migrations 0-3 or any existing RUNVAX 1.0 table. Pass --yes to skip the confirmation prompt.
@@ -79,6 +80,7 @@ const MIGRATIONS = [
   { dir: '42_crm_task_details', tables: [], columns: [], extraColumns: ['CrmContactTask.description', 'CrmContactTask.priority', 'CrmContactTask.source'] },
   { dir: '43_crm_pipeline', tables: ['CrmPipeline', 'CrmStage', 'CrmOpportunity'], columns: [], extraColumns: ['CrmContactTask.opportunityId'] },
   { dir: '44_campaign_forms', tables: ['CampaignForm'], columns: [], extraColumns: ['CampaignStudio.destination', 'CampaignSubmission.formId', 'CampaignSubmission.pageUrl', 'CampaignEvent.formId', 'CampaignEvent.pageUrl'] },
+  { dir: '45_campaign_funnel', tables: [], columns: [], extraColumns: ['CampaignStudio.funnel'] },
 ];
 
 (async () => {
