@@ -47,7 +47,7 @@ const CHAPTERS: Array<{ id: string; n: string; title: string; body: string; feat
     id: 'discover-stage', n: '01', title: 'Discover businesses that match what you sell.',
     body: 'Choose a kind of business and a place, from a neighbourhood in Lagos to a whole country. RUNVAX searches live business listings and ranks what it finds by opportunity.',
     feats: [['Any country', 'Search 249 countries and territories, with neighbourhood-level areas in key African markets.'], ['Ranked by opportunity', 'Missing websites, slow sites, few reviews and AI fit bring the best prospects to the top.'], ['Keep going', 'Load more from nearby areas until you reach the number you need.']],
-    modules: ['Find Prospects', 'Discover by industry'], shot: 'discover',
+    modules: ['Find Prospects'], shot: 'discover',
   },
   {
     id: 'identify', n: '02', title: 'Identify who runs the business.',
