@@ -17,6 +17,8 @@ process.env.DATABASE_URL = url;
 // secret store (docs/suppression-keys.md) and are never committed.
 process.env.IA_SUPPRESSION_KEY ??= 'test-only-suppression-key-not-a-secret-0000';
 process.env.IA_SUPPRESSION_KEY_ID ??= 'kt';
+// Signs unsubscribe links and seals stored integration secrets. Without it these suites only passed where a .env happened to supply one.
+process.env.NEXTAUTH_SECRET ??= 'test-only-nextauth-secret-not-a-secret-0000';
 for (const key of ['OPENAI_API_KEY', 'GEMINI_API_KEY', 'GROQ_API_KEY', 'APOLLO_API_KEY', 'RESEND_API_KEY', 'SMTP_PASS']) delete process.env[key];
 
 // The guard above deletes the AI keys, but Prisma re-reads .env when it loads and puts them back. So AI is switched off here by name:

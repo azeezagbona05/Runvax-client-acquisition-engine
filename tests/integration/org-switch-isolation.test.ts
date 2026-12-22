@@ -23,6 +23,8 @@ import * as knowledge from '@/app/api/client-acquisition/knowledge/route';
 import * as source from '@/app/api/client-acquisition/knowledge/[id]/route';
 import * as drafts from '@/app/api/outreach-drafts/route';
 import * as summary from '@/app/api/dashboard/summary/route';
+import * as myAgents from '@/app/api/client-acquisition/agents/route';
+import * as oneAgent from '@/app/api/client-acquisition/agents/[id]/route';
 
 const U = { o: 'sw_owner', mate: 'sw_mate', vw: 'sw_viewer' };
 let A = '', B = '';
@@ -98,6 +100,39 @@ describe('the other organization-owned reads', () => {
       expect((await (await drafts.GET(req(org))).json()).drafts.map((d: { prospect: { businessName: string } }) => d.prospect.businessName)).toEqual([`Biz ${key}`]);
       expect((await (await summary.GET(req(org))).json()).metrics).toMatchObject({ dealsInProgress: 1, pitchesReady: 1 });
     }
+  });
+
+  it('the agent list: each workspace shows only its own, with the read flag on or off', async () => {
+    const P = (await prisma.organization.create({ data: { name: 'P', slug: 'sw-p', kind: 'personal', legacyOwnerUserId: U.o } })).id;
+    await prisma.membership.create({ data: { userId: U.o, orgId: P, role: 'owner' } });
+    await prisma.customAgent.create({ data: { userId: U.o, orgId: P, kind: 'assistant', name: 'Agent mine', publicKey: 'sw_mine', config: {} } });
+    const names = async (org: string) => (await (await myAgents.GET(req(org))).json()).agents.map((a: { name: string }) => a.name).sort();
+    for (const flag of ['1', '0']) {
+      process.env.ORG_SCOPED_READS = flag; st.uid = U.o;
+      expect(await names(A)).toEqual(['Agent one']);
+      expect(await names(B)).toEqual(['Agent two']);
+      expect(await names(P)).toEqual(['Agent mine']); // never an organization's
+    }
+    process.env.ORG_SCOPED_READS = '1';
+    const id = (await prisma.customAgent.findFirstOrThrow({ where: { publicKey: 'sw_one' } })).id;
+    const ctx = { params: Promise.resolve({ id }) };
+    st.uid = U.vw;
+    expect((await oneAgent.DELETE(req(A), ctx)).status).toBe(403);
+    st.uid = U.o;
+    expect((await oneAgent.GET(req(B), ctx)).status).toBe(404);
+    expect((await oneAgent.GET(req(P), ctx)).status).toBe(404);
+    // Knowledge follows the same rule, with the read flag off too.
+    process.env.ORG_SCOPED_READS = '0';
+    const added = await knowledge.POST(req(A, { kind: 'text', name: 'A only', text: 'We deliver across Lagos from Monday to Saturday.' }));
+    expect(added.status).toBe(201);
+    const sourceNames = async (org: string) => (await (await knowledge.GET(req(org))).json()).sources.map((s: { name: string }) => s.name);
+    expect(await sourceNames(P)).toEqual([]);
+    expect(await sourceNames(A)).toEqual(['A only']);
+    st.uid = U.vw;
+    expect((await knowledge.POST(req(A, { kind: 'text', name: 'no', text: 'A viewer cannot add knowledge here.' }))).status).toBe(403);
+    process.env.ORG_SCOPED_READS = '1';
+    await prisma.knowledgeChunk.deleteMany({ where: { orgId: A } });
+    await prisma.knowledgeSource.deleteMany({ where: { orgId: A } });
   });
 
   it('account-only agent log rows stay out of a business organization', async () => {
