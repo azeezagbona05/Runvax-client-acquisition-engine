@@ -35,7 +35,8 @@ export function summarise(plan: string, onTrial: boolean, used: number, wallet: 
   return { plan, onTrial, allowance, used, remainingAllowance, wallet: Math.max(0, wallet), total: remainingAllowance + Math.max(0, wallet) };
 }
 
-export async function loadCredits(userId: string): Promise<CreditSummary> {
+export async function loadCredits(userId: string, orgId?: string | null): Promise<CreditSummary> {
+  if (orgCreditsOn() && orgId) return loadOrgCredits(orgId);
   const [user, trial, paid, wallet] = await Promise.all([
     prisma.user.findUnique({ where: { id: userId }, select: { plan: true } }),
     prisma.payment.findUnique({ where: { reference: `trial_${userId}` }, select: { paidAt: true } }),
@@ -53,8 +54,8 @@ export async function loadCredits(userId: string): Promise<CreditSummary> {
 }
 
 /** How many of `want` reveals this account may attempt right now. Zero means refuse the request. */
-export async function reserve(userId: string, want: number): Promise<{ allowed: number; summary: CreditSummary }> {
-  const summary = await loadCredits(userId);
+export async function reserve(userId: string, want: number, orgId?: string | null): Promise<{ allowed: number; summary: CreditSummary }> {
+  const summary = await loadCredits(userId, orgId);
   return { allowed: Math.max(0, Math.min(want, summary.total)), summary };
 }
 
@@ -64,7 +65,8 @@ export const NO_CREDITS_MESSAGE = 'You have no email reveals left. Your plan\'s 
  * Charges one credit for each distinct email that was actually found. Already-revealed emails are free. Stops when the
  * balance runs out (the remaining emails are returned as `unaffordable`). Safe to call twice with the same emails.
  */
-export async function chargeReveals(userId: string, emails: string[]): Promise<{ charged: number; alreadyRevealed: number; unaffordable: string[]; summary: CreditSummary }> {
+export async function chargeReveals(userId: string, emails: string[], orgId?: string | null): Promise<{ charged: number; alreadyRevealed: number; unaffordable: string[]; summary: CreditSummary }> {
+  if (orgCreditsOn() && orgId) return chargeOrgReveals(orgId, userId, emails);
   const unique = Array.from(new Set(emails.map((e) => e.trim().toLowerCase()).filter(Boolean)));
   let summary = await loadCredits(userId);
   let remaining = summary.remainingAllowance;
@@ -101,9 +103,83 @@ export async function chargeReveals(userId: string, emails: string[]): Promise<{
 }
 
 /** Adds credits to a wallet (a purchase, once checkout exists, or a grant by an administrator) and records it. */
-export async function addToWallet(userId: string, credits: number, kind: 'topup' | 'grant', note?: string): Promise<number> {
+export async function addToWallet(userId: string, credits: number, kind: 'topup' | 'grant', note?: string, orgId?: string | null): Promise<number> {
+  if (orgCreditsOn() && orgId) return addToOrgWallet(orgId, userId, credits, kind, note);
   if (!Number.isInteger(credits) || credits <= 0 || credits > 100_000) throw new Error('Credits must be a positive whole number.');
   const w = await prisma.emailWallet.upsert({ where: { userId }, create: { userId, balance: credits }, update: { balance: { increment: credits } }, select: { balance: true } });
   await prisma.emailCreditLedger.create({ data: { userId, kind, source: 'wallet', credits, note: note?.slice(0, 190) ?? null } });
+  return w.balance;
+}
+
+// ── Organization pool (ORG_CREDITS=1) ───────────────────────────────────────
+// One pool per organization, shared by every member: the monthly allowance comes from the organization OWNER's plan (once, not per
+// member), and the wallet belongs to the organization. Every charge records the member who caused it (`userId`), and a revealed email is
+// free for the whole organization afterwards (ledger key `[orgId, revealKey]`). Off by default; with it off the per-user code above is
+// exactly what runs. Needs migration 49.
+
+export const orgCreditsOn = (): boolean => process.env.ORG_CREDITS === '1';
+
+/** The member whose plan funds the organization's monthly allowance: its active owner. */
+async function poolOwnerId(orgId: string): Promise<string | null> {
+  const m = await prisma.membership.findFirst({ where: { orgId, role: 'owner', status: 'active' }, orderBy: { joinedAt: 'asc' }, select: { userId: true } });
+  return m?.userId ?? null;
+}
+
+export async function loadOrgCredits(orgId: string): Promise<CreditSummary> {
+  const ownerId = await poolOwnerId(orgId);
+  const [user, trial, paid, wallet] = await Promise.all([
+    ownerId ? prisma.user.findUnique({ where: { id: ownerId }, select: { plan: true } }) : null,
+    ownerId ? prisma.payment.findUnique({ where: { reference: `trial_${ownerId}` }, select: { paidAt: true } }) : null,
+    ownerId ? prisma.payment.count({ where: { userId: ownerId, status: 'success', amount: { gt: 0 } } }) : 0,
+    prisma.orgEmailWallet.findUnique({ where: { orgId }, select: { balance: true } }),
+  ]);
+  const plan = user?.plan ?? 'free';
+  const onTrial = plan === 'pro' && !!trial && paid === 0;
+  const used = await prisma.emailCreditLedger.aggregate({
+    _sum: { credits: true },
+    where: { orgId, kind: 'reveal', source: 'allowance', ...(onTrial ? { createdAt: { gte: trial!.paidAt } } : { period: periodOf() }) },
+  });
+  return summarise(plan, onTrial, used._sum.credits ?? 0, wallet?.balance ?? 0);
+}
+
+/** Same rules as `chargeReveals`, against the organization's pool. Safe to retry: an email already revealed by anyone in the organization is never charged again. */
+export async function chargeOrgReveals(orgId: string, actorId: string, emails: string[]): Promise<{ charged: number; alreadyRevealed: number; unaffordable: string[]; summary: CreditSummary }> {
+  const unique = Array.from(new Set(emails.map((e) => e.trim().toLowerCase()).filter(Boolean)));
+  let remaining = (await loadOrgCredits(orgId)).remainingAllowance;
+  const period = periodOf();
+  let charged = 0, already = 0;
+  const unaffordable: string[] = [];
+  const dup = (e: unknown) => (e as { code?: string }).code === 'P2002';
+
+  for (const email of unique) {
+    const key = revealKeyOf(email);
+    if (await prisma.emailCreditLedger.findFirst({ where: { orgId, revealKey: key }, select: { id: true } })) { already++; continue; }
+    try {
+      if (remaining > 0) {
+        await prisma.emailCreditLedger.create({ data: { userId: actorId, orgId, kind: 'reveal', source: 'allowance', credits: 1, revealKey: key, period } });
+        remaining--; charged++;
+        continue;
+      }
+      const took = await prisma.orgEmailWallet.updateMany({ where: { orgId, balance: { gte: 1 } }, data: { balance: { decrement: 1 } } });
+      if (took.count === 0) { unaffordable.push(email); continue; }
+      try {
+        await prisma.emailCreditLedger.create({ data: { userId: actorId, orgId, kind: 'reveal', source: 'wallet', credits: 1, revealKey: key, period } });
+        charged++;
+      } catch (e) {
+        await prisma.orgEmailWallet.update({ where: { orgId }, data: { balance: { increment: 1 } } });
+        if (dup(e)) already++; else throw e;
+      }
+    } catch (e) {
+      if (dup(e)) { already++; continue; }
+      throw e;
+    }
+  }
+  return { charged, alreadyRevealed: already, unaffordable, summary: await loadOrgCredits(orgId) };
+}
+
+export async function addToOrgWallet(orgId: string, actorId: string, credits: number, kind: 'topup' | 'grant', note?: string): Promise<number> {
+  if (!Number.isInteger(credits) || credits <= 0 || credits > 100_000) throw new Error('Credits must be a positive whole number.');
+  const w = await prisma.orgEmailWallet.upsert({ where: { orgId }, create: { orgId, balance: credits }, update: { balance: { increment: credits } }, select: { balance: true } });
+  await prisma.emailCreditLedger.create({ data: { userId: actorId, orgId, kind, source: 'wallet', credits, note: note?.slice(0, 190) ?? null } });
   return w.balance;
 }
