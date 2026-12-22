@@ -131,7 +131,7 @@ describe('public landing-page enquiries', () => {
     expect((await post('sc-page-a', ok, { origin: 'https://evil.test' })).status).toBe(403);
     expect((await post('sc-page-a', ok, { origin: null })).status).toBe(403);
     expect((await post('sc-page-a', null, { raw: '{not json' })).status).toBe(400);
-    expect((await post('sc-page-a', null, { raw: JSON.stringify({ message: 'x'.repeat(9000) }) })).status).toBe(413);
+    expect((await post('sc-page-a', null, { raw: JSON.stringify({ message: 'x'.repeat(17000) }) })).status).toBe(413);
   });
   it('rate limits one visitor', async () => {
     const h = () => ({ 'content-type': 'application/json', host: 'app.test', origin: 'http://app.test', 'x-forwarded-for': '203.0.113.9' });

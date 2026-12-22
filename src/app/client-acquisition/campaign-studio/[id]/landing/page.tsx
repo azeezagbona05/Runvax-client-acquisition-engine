@@ -8,7 +8,8 @@ import { api, useApi } from '@/components/crm/api';
 import { Card, Skeleton } from '@/components/acq/ui';
 import PageView from '@/components/studio/PageView';
 import SeoSettings from '@/components/studio/SeoSettings';
-import { FORM_FIELDS, LAYOUTS, LAYOUT_LABEL, SECTIONS, sanitizePageContent, type FormFieldKey, type Layout, type PageContent, type SectionKey } from '@/lib/studio/page/content';
+import FormBuilder from '@/components/studio/FormBuilder';
+import { LAYOUTS, LAYOUT_LABEL, SECTIONS, sanitizePageContent, type Layout, type PageContent, type SectionKey } from '@/lib/studio/page/content';
 
 interface Page { id: string; slug: string; layout: Layout; status: string; content: PageContent; url: string; problems: string[]; hasUnpublishedChanges: boolean; publishedAt: string | null }
 const SECTION_LABEL: Record<SectionKey, string> = { hero: 'Top banner', service: 'What you offer', benefits: 'Benefits', trust: 'Testimonials', form: 'Enquiry form', contact: 'Contact details' };
@@ -78,14 +79,8 @@ export default function Landing() {
             {text('Real customer testimonials (one per line: "Quote | Name")', c.testimonials.map((t) => `${t.quote} | ${t.author}`).join('\n'), (s) => up((x) => ({ ...x, testimonials: s.split('\n').map((l) => l.split('|')).filter((p) => p.length >= 2).map((p) => ({ quote: p[0].trim(), author: p.slice(1).join('|').trim() })) })), 3, 'Only add testimonials from real customers who agreed to be quoted.')}
           </Card>
           <Card title="Form and contact" pad>
-            {FORM_FIELDS.map((k: FormFieldKey) => { const f = c.form.fields.find((x) => x.key === k); return (
-              <div key={k} style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 6, fontSize: 14, flexWrap: 'wrap' }}>
-                <label><input type="checkbox" checked={!!f} onChange={(e) => up((x) => ({ ...x, form: { ...x.form, fields: e.target.checked ? [...x.form.fields, { key: k, label: k === 'name' ? 'Your name' : k[0].toUpperCase() + k.slice(1), required: false }] : x.form.fields.filter((y) => y.key !== k) } }))} /> {k}</label>
-                {f && <label><input type="checkbox" checked={f.required} onChange={(e) => up((x) => ({ ...x, form: { ...x.form, fields: x.form.fields.map((y) => (y.key === k ? { ...y, required: e.target.checked } : y)) } }))} /> required</label>}
-              </div>); })}
-            {text('Form button', c.form.buttonText, (s) => up((x) => ({ ...x, form: { ...x.form, buttonText: s } })))}
-            {text('Thank-you message', c.form.successMessage, (s) => up((x) => ({ ...x, form: { ...x.form, successMessage: s } })))}
-            {text('Consent tick-box wording', c.form.consentText, (s) => up((x) => ({ ...x, form: { ...x.form, consentText: s } })))}
+            <p className="acq-sub" style={{ fontSize: 12, margin: '0 0 6px' }}>The preview on the right updates as you change the form.</p>
+            <FormBuilder form={c.form} onChange={(f) => up((x) => ({ ...x, form: f }))} />
             {text('Privacy note under the form', c.privacyNote, (s) => up((x) => ({ ...x, privacyNote: s })), 2)}
             {text('Phone', c.contact.phone, (s) => up((x) => ({ ...x, contact: { ...x.contact, phone: s } })))}
             {text('WhatsApp number (with country code)', c.contact.whatsapp, (s) => up((x) => ({ ...x, contact: { ...x.contact, whatsapp: s } })))}

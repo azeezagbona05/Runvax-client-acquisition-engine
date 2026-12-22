@@ -23,8 +23,8 @@
 .cp blockquote footer{font-weight:700;margin-top:4px;font-size:14px}
 .cp-form{display:grid;gap:12px;text-align:left;border:1px solid var(--line);border-radius:16px;padding:18px;background:#fff}
 .cp-field{display:grid;gap:4px;font-weight:600;font-size:14px}
-.cp-field input,.cp-field textarea{font:inherit;font-weight:400;padding:11px 12px;border:1px solid #cbd5e1;border-radius:10px;width:100%;background:#fff;color:var(--ink)}
-.cp-field input:focus,.cp-field textarea:focus{outline:3px solid color-mix(in srgb,var(--brand) 35%,transparent);border-color:var(--brand)}
+.cp-field input,.cp-field textarea,.cp-field select{font:inherit;font-weight:400;padding:11px 12px;border:1px solid #cbd5e1;border-radius:10px;width:100%;background:#fff;color:var(--ink)}
+.cp-field input:focus,.cp-field textarea:focus,.cp-field select:focus{outline:3px solid color-mix(in srgb,var(--brand) 35%,transparent);border-color:var(--brand)}
 .cp-consent{display:flex;gap:8px;align-items:flex-start;font-size:14px}
 .cp-consent input{margin-top:4px}
 .cp-note{font-size:13px;color:var(--muted);margin:0}
@@ -44,7 +44,7 @@
 @media(prefers-reduced-motion:no-preference){.cp-btn{transition:transform .12s}.cp-btn:hover{transform:translateY(-1px)}}
 
 .cp-err{color:#b91c1c;font-size:14px;margin:0;font-weight:600}
-.cp-field input[aria-invalid=true],.cp-field textarea[aria-invalid=true]{border-color:#b91c1c}
+.cp-field input[aria-invalid=true],.cp-field textarea[aria-invalid=true],.cp-field select[aria-invalid=true]{border-color:#b91c1c}
 .cp-form{position:relative}
 .cp-consentbar{position:fixed;left:12px;right:12px;bottom:12px;z-index:50;max-width:640px;margin:0 auto;background:#111827;color:#fff;border-radius:14px;padding:14px 16px;font:14px/1.5 system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.25)}
 .cp-consentbar p{margin:0 0 10px}

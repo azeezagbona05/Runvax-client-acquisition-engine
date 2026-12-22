@@ -6,7 +6,7 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const clean = (s: string | null | undefined) => (s ?? '').replace(/[\r\n]+/g, ' ').slice(0, 300);
 
 /** Tells the organization's owners that a new enquiry arrived, from the platform's mail server. Best effort: the caller ignores a failure and the lead is already in the CRM. */
-export async function notifyNewCampaignLead(n: { orgId: string; campaign: string; via?: 'landing page' | 'website form'; name: string | null; email: string | null; phone: string | null; message: string | null }): Promise<void> {
+export async function notifyNewCampaignLead(n: { orgId: string; campaign: string; via?: 'landing page' | 'website form'; name: string | null; email: string | null; phone: string | null; message: string | null; answers?: Array<{ label: string; value: string }> }): Promise<void> {
   const from = process.env.SMTP_FROM || process.env.SMTP_USER;
   if (!from) return;
   const owners = await prisma.membership.findMany({ where: { orgId: n.orgId, role: 'owner', status: 'active' }, select: { user: { select: { email: true } } } });
@@ -15,7 +15,7 @@ export async function notifyNewCampaignLead(n: { orgId: string; campaign: string
   const who = clean(n.name) || clean(n.email) || clean(n.phone) || 'Someone';
   const via = n.via ?? 'landing page';
   const link = `${getAppUrl()}/crm/leads`;
-  const rows: Array<[string, string]> = [['Name', clean(n.name)], ['Email', clean(n.email)], ['Phone', clean(n.phone)], ['Message', clean(n.message)]];
+  const rows: Array<[string, string]> = [['Name', clean(n.name)], ['Email', clean(n.email)], ['Phone', clean(n.phone)], ['Message', clean(n.message)], ...(n.answers ?? []).slice(0, 12).map((a): [string, string] => [clean(a.label), clean(a.value)])];
   const subject = `New enquiry from "${clean(n.campaign)}": ${who}`.slice(0, 200).replace(/[\r\n]/g, ' ');
   await createTransporter().sendMail({
     from, to, subject,

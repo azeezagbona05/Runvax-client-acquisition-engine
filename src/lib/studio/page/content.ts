@@ -6,6 +6,17 @@ export type Layout = (typeof LAYOUTS)[number];
 export const LAYOUT_LABEL: Record<Layout, string> = { classic: 'Classic: centred hero, form below', split: 'Split: text on the left, form on the right', minimal: 'Minimal: short and focused' };
 export const FORM_FIELDS = ['name', 'email', 'phone', 'message'] as const;
 export type FormFieldKey = (typeof FORM_FIELDS)[number];
+/** Questions a business adds itself. Standard fields (name, email, phone, message) keep their fixed meaning because the CRM contact is built from them. */
+export const CUSTOM_TYPES = ['text', 'textarea', 'select', 'checkbox', 'number', 'date'] as const;
+export type CustomType = (typeof CUSTOM_TYPES)[number];
+export type FieldType = 'email' | 'phone' | CustomType;
+export const TYPE_LABEL: Record<CustomType, string> = { text: 'Short answer', textarea: 'Long answer', select: 'Dropdown choice', checkbox: 'Tick box (yes/no)', number: 'Number', date: 'Date' };
+export const STANDARD_TYPE: Record<FormFieldKey, FieldType> = { name: 'text', email: 'email', phone: 'phone', message: 'textarea' };
+export const MAX_FORM_FIELDS = 12;
+export const MAX_OPTIONS = 12;
+export const isCustomKey = (k: unknown): k is string => typeof k === 'string' && /^q_[a-z0-9]{4,12}$/.test(k);
+export const newFieldKey = () => `q_${Math.random().toString(36).slice(2, 8).padEnd(6, '0')}`;
+export interface FormField { key: string; label: string; required: boolean; type: FieldType; options: string[]; placeholder: string }
 export const SECTIONS = ['hero', 'service', 'benefits', 'trust', 'form', 'contact'] as const;
 export type SectionKey = (typeof SECTIONS)[number];
 
@@ -20,7 +31,7 @@ export interface PageContent {
   benefits: Array<{ title: string; text: string }>;
   /** Only what the business supplied. Nothing is ever written for them. */
   testimonials: Array<{ quote: string; author: string }>;
-  form: { fields: Array<{ key: FormFieldKey; label: string; required: boolean }>; buttonText: string; successMessage: string; consentText: string };
+  form: { fields: FormField[]; buttonText: string; successMessage: string; consentText: string };
   contact: { phone: string; whatsapp: string; email: string; address: string };
   privacyNote: string;
   logoUrl: string;
@@ -48,7 +59,7 @@ export const whatsappHref = (p: string, text = '') => { const d = p.replace(/\D/
 
 export function defaultForm(): PageContent['form'] {
   return {
-    fields: [{ key: 'name', label: FIELD_LABEL.name, required: true }, { key: 'email', label: FIELD_LABEL.email, required: true }, { key: 'phone', label: FIELD_LABEL.phone, required: false }, { key: 'message', label: FIELD_LABEL.message, required: false }],
+    fields: (['name', 'email', 'phone', 'message'] as const).map((k) => ({ key: k, label: FIELD_LABEL[k], required: k === 'name' || k === 'email', type: STANDARD_TYPE[k], options: [], placeholder: '' })),
     buttonText: 'Send enquiry', successMessage: 'Thank you. We have your details and will be in touch.', consentText: 'I agree to be contacted about my enquiry.',
   };
 }
@@ -57,12 +68,26 @@ export function defaultForm(): PageContent['form'] {
 export function sanitizeForm(raw: unknown): PageContent['form'] {
   const form = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>; const d = defaultForm();
   const seen = new Set<string>();
-  const fields = (Array.isArray(form.fields) ? form.fields.slice(0, 4) : []).map((f) => (f && typeof f === 'object' ? f : {}) as Record<string, unknown>)
-    .filter((f) => (FORM_FIELDS as readonly string[]).includes(f.key as string) && !seen.has(f.key as string) && !!seen.add(f.key as string))
-    .map((f) => ({ key: f.key as FormFieldKey, label: cleanLine(f.label, 60) || FIELD_LABEL[f.key as FormFieldKey], required: f.required === true }));
+  const fields: FormField[] = [];
+  for (const raw of Array.isArray(form.fields) ? form.fields.slice(0, MAX_FORM_FIELDS * 2) : []) {
+    if (fields.length >= MAX_FORM_FIELDS) break;
+    const f = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+    if (typeof f.key !== 'string' || seen.has(f.key)) continue;
+    const placeholder = cleanLine(f.placeholder, 80); const required = f.required === true;
+    if ((FORM_FIELDS as readonly string[]).includes(f.key)) {
+      const k = f.key as FormFieldKey; seen.add(k);
+      fields.push({ key: k, label: cleanLine(f.label, 60) || FIELD_LABEL[k], required, type: STANDARD_TYPE[k], options: [], placeholder });
+    } else if (isCustomKey(f.key)) {
+      seen.add(f.key);
+      let type: CustomType = (CUSTOM_TYPES as readonly string[]).includes(f.type as string) ? (f.type as CustomType) : 'text';
+      const options = type === 'select' ? Array.from(new Set((Array.isArray(f.options) ? f.options : []).map((o) => cleanLine(o, 60)).filter(Boolean))).slice(0, MAX_OPTIONS) : [];
+      if (type === 'select' && options.length < 2) type = 'text'; // a choice needs at least two answers to choose from
+      fields.push({ key: f.key, label: cleanLine(f.label, 80) || 'Question', required, type, options, placeholder: type === 'text' || type === 'textarea' || type === 'number' ? placeholder : '' });
+    }
+  }
   // A form someone can submit needs a way to reply: at least one of email or phone is always collected, and required if it is the only one.
   const list = fields.length ? fields : d.fields;
-  if (!list.some((f) => f.key === 'email' || f.key === 'phone')) list.push({ key: 'email', label: FIELD_LABEL.email, required: true });
+  if (!list.some((f) => f.key === 'email' || f.key === 'phone')) list.push({ key: 'email', label: FIELD_LABEL.email, required: true, type: 'email', options: [], placeholder: '' });
   return { fields: list, buttonText: cleanLine(form.buttonText, 40) || d.buttonText, successMessage: cleanLine(form.successMessage, 200) || d.successMessage, consentText: cleanLine(form.consentText, 200) || d.consentText };
 }
 
