@@ -10,7 +10,7 @@ import * as ev from '@/app/api/forms/[key]/event/route';
 import * as frame from '@/app/embed/frame/[key]/route';
 import { campaignResults } from '@/lib/studio/results/load';
 import { visitorHash } from '@/lib/studio/tracking/record';
-import { createForm, disableForm, publishForm } from '@/lib/studio/forms/store';
+import { createForm, disableForm, publishForm, updateForm } from '@/lib/studio/forms/store';
 
 let ORG = '', STUDIO = '', KEY = '';
 const ctx = (key: string) => ({ params: Promise.resolve({ key }) });
@@ -96,6 +96,27 @@ describe('website form endpoints', () => {
     const evil = await frame.GET(req('http://app.test/embed/frame/x?c=red'), ctx('"><script>alert(1)</script>'));
     expect(evil.status).toBe(404);
     expect(await (await frame.GET(req('http://app.test/x?c=%22%3E%3Cscript%3E'), ctx(KEY))).text()).not.toContain('<script>alert');
+  });
+  it('records answers to the business\'s own questions with the enquiry, and refuses answers the question does not allow', async () => {
+    const f2 = (await createForm(ORG, STUDIO, 'With questions'))!;
+    await updateForm(ORG, f2.id, { config: { fields: [{ key: 'name', required: true }, { key: 'email', required: true },
+      { key: 'q_svc001', label: 'Service wanted', type: 'select', options: ['Whitening', 'Braces'], required: true },
+      { key: 'q_age001', label: 'Age', type: 'number' }, { key: 'q_opt001', label: 'Happy to get offers', type: 'checkbox' }] } });
+    const k = (await publishForm(ORG, f2.id))!.publicKey;
+    const { loadToken } = await import('@/lib/studio/forms/guard');
+    const go = (body: Record<string, unknown>) => sub.POST(req(`http://app.test/api/forms/${k}/submit`, { ...person(), token: loadToken(k, Date.now() - 5000), ...body }), ctx(k));
+    const cfgJson = await (await cfg.GET(req(`http://app.test/api/forms/${k}/config`), ctx(k))).json();
+    expect(cfgJson.form.fields.map((x: { key: string; type: string }) => `${x.key}:${x.type}`)).toEqual(['name:text', 'email:email', 'q_svc001:select', 'q_age001:number', 'q_opt001:checkbox']);
+    const bad = await go({ q_svc001: 'Haircut' }); expect(bad.status).toBe(400); expect((await bad.json()).fields).toContain('q_svc001');
+    expect((await go({})).status).toBe(400); // a required question left blank
+    expect((await go({ q_svc001: 'Braces', q_age001: 'abc' })).status).toBe(400);
+    const email = `ans${Math.random().toString(36).slice(2)}@example.test`;
+    const ok = await go({ email, q_svc001: 'Braces', q_age001: '34', q_opt001: true, q_ghost1: 'ignored', ssn: '123' });
+    expect(ok.status).toBe(200);
+    const contact = await prisma.crmContact.findFirstOrThrow({ where: { orgId: ORG, email } });
+    const note = await prisma.crmInteraction.findFirstOrThrow({ where: { orgId: ORG, contactId: contact.id, kind: 'system' } });
+    expect(note.body).toContain('Answers:'); expect(note.body).toContain('- Service wanted: Braces'); expect(note.body).toContain('- Age: 34'); expect(note.body).toContain('- Happy to get offers: Yes');
+    expect(note.body).not.toContain('ignored'); expect(note.body).not.toContain('123');
   });
   it('shows nothing once the form is switched off, and for unknown keys', async () => {
     expect((await getCfg('rvf_does-not-exist-000000000')).status).toBe(404);

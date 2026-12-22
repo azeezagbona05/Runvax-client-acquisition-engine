@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
 import LeadForm from './LeadForm';
+import FormFields from './FormFields';
 import { phoneHref, visibleSections, whatsappHref, type Layout, type PageContent } from '@/lib/studio/page/content';
 
 /** Readable text colour on the brand colour (WCAG relative luminance). */
@@ -17,11 +18,7 @@ export default function PageView({ content: c, layout, form, slug = '' }: { cont
   const previewForm = (
     <form className="cp-form" id="enquire" aria-label="Enquiry form">
       <p className="cp-ribbon" role="note">Preview: this form is not connected in previews, so nothing you type is sent.</p>
-      {c.form.fields.map((f) => (
-        <label key={f.key} className="cp-field"><span>{f.label}{f.required ? ' *' : ''}</span>
-          {f.key === 'message' ? <textarea name={f.key} rows={3} disabled /> : <input name={f.key} type={f.key === 'email' ? 'email' : f.key === 'phone' ? 'tel' : 'text'} disabled />}
-        </label>
-      ))}
+      <FormFields fields={c.form.fields} disabled />
       <label className="cp-consent"><input type="checkbox" name="consent" disabled /> <span>{c.form.consentText}</span></label>
       <button type="submit" className="cp-btn" disabled>{c.form.buttonText}</button>
       {c.privacyNote && <p className="cp-note">{c.privacyNote}</p>}
