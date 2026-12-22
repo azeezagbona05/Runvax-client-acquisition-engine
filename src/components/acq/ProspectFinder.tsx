@@ -5,14 +5,18 @@ import CountUp from './CountUp';
 import { NO_AUTOFILL } from '@/lib/noAutofill';
 import { useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from 'react';
 import { getCoreRowModel, getSortedRowModel, useReactTable, type ColumnDef, type SortingState, type VisibilityState } from '@tanstack/react-table';
-import { Check, Loader2, Search, Square, Star, Zap } from 'lucide-react';
+import { Check, ListFilter, Loader2, Search, Square, Star, Zap } from 'lucide-react';
 import { AREAS, STATES } from '@/lib/areas';
 import SearchSelect, { MultiSearchSelect, type SearchOption } from './SearchSelect';
 import { ACTION_LABEL, CONTACT_ACTION, CONTACT_LABEL, contactState, isVerifiedStatus, toCsv, FINDER_COUNTRIES, FINDER_INDUSTRIES, MAX_PAIRS, MAX_RUN_SEARCHES, advanceMulti, finderErrorMulti, finderPairs, finderQuery, multiStep, multiStepsLeft, multiStopReason, startFinder, startMulti, type FinderBusiness, type FinderCtx, type MultiCtx, type ContactAction, type ContactState, type Verdict } from '@/lib/acqFinder';
 import { EMAIL_BASIS_HINT, EMAIL_BASIS_LABEL } from '@/lib/emailIntel';
 import { EMAIL_STATUS_BADGE, effectiveStatus, isEmailStatus, type EmailStatus } from '@/lib/emailStatus';
-import { EMPTY_GROUP, applyGroup, makeRecord, searchRecords, type FilterGroup, type ProspectRecord } from '@/lib/prospectQuery';
+import { EMPTY_GROUP, activeRuleCount, applyGroup, makeRecord, searchRecords, type FilterGroup, type ProspectRecord } from '@/lib/prospectQuery';
 import ProspectToolbar from './ProspectToolbar';
+import ProspectFilterSidebar from './ProspectFilterSidebar';
+import CampaignEligibility from './CampaignEligibility';
+import SaveToList from './SaveToList';
+import type { Eligibility } from '@/lib/prospecting/eligibility';
 import { BizLogo, Card, EmptyState } from './ui';
 import ContactEmail from './ContactEmail';
 import { isDecisionTitle } from '@/lib/decisionMaker';
@@ -52,7 +56,7 @@ const TABLE_COLUMNS: ColumnDef<ProspectRecord>[] = [
 ];
 
 /** Finds businesses with the same search RUNVAX 1.0 uses, lists them, finds their emails and adds them to a campaign. */
-export default function ProspectFinder({ onAdded }: { onAdded: (msg: string) => void }) {
+export default function ProspectFinder({ onAdded, seed }: { onAdded: (msg: string) => void; seed?: { nonce: number; industry?: string; locality?: string } }) {
   const { data, guest } = useAcq();
   const [prompt, setPrompt] = useState('');
   const [guestHidden, setGuestHidden] = useState(0);
@@ -99,6 +103,9 @@ export default function ProspectFinder({ onAdded }: { onAdded: (msg: string) => 
   const wasWorking = useRef(false);
   const [group, setGroup] = useState<FilterGroup>(EMPTY_GROUP);
   const [sorting, setSorting] = useState<SortingState>([]);
+  const [sidebar, setSidebar] = useState(false);
+  const [elig, setElig] = useState<Eligibility | null>(null);
+  const [checking, setChecking] = useState(false);
   const [colVis, setColVis] = useState<VisibilityState>({ reviews: false });
   const seen = useRef(new Set<string>());
   const stop = useRef(false);
@@ -155,6 +162,13 @@ export default function ProspectFinder({ onAdded }: { onAdded: (msg: string) => 
     setPrompt(why);
     return true;
   };
+
+  // Filters the AI search box proposed and the user approved: fill the form, which stays editable. Nothing runs until they press Find.
+  useEffect(() => {
+    if (!seed?.nonce) return;
+    if (seed.industry) setIndustries([seed.industry]);
+    if (seed.locality) setLocations([seed.locality]);
+  }, [seed?.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Coming back from sign-up: put the search form back the way they left it.
   useEffect(() => {
@@ -482,6 +496,37 @@ export default function ProspectFinder({ onAdded }: { onAdded: (msg: string) => 
     URL.revokeObjectURL(url);
   };
 
+  /** The selected businesses (and the people found at them) as lead-list records. Found and verified are kept apart: only a checked address is "verified". */
+  const listItems = (): unknown[] => (results ?? []).filter((b) => picked.has(b.id)).flatMap((b) => {
+    const general = generalEmailOf(b);
+    const st = emails[b.id];
+    const generalVerified = st?.state === 'done' && st.email === general && isVerifiedStatus(st.status);
+    const biz = { kind: 'business', name: b.name, website: b.website, phone: b.phone, address: b.address, source: 'places', sourceRef: b.id, ...(general ? { email: general, emailStatus: generalVerified ? 'verified' : 'unverified', emailBasis: 'published' } : {}) };
+    const ppl = (peopleOf(b) ?? []).map((p) => ({
+      kind: 'person', name: p.name, title: p.title, company: b.name, website: b.website, email: p.email, linkedinUrl: p.linkedin, source: 'engine',
+      emailStatus: p.email ? (verdicts[p.email.toLowerCase()] === 'invalid' ? 'invalid' : personOk(p) && (verdicts[p.email.toLowerCase()] === 'valid' || isVerifiedStatus(p.emailStatus)) ? 'verified' : 'unverified') : undefined,
+      emailBasis: p.emailBasis,
+    }));
+    return [biz, ...ppl];
+  });
+
+  /** Dry run: who among the selected prospects could be added to the chosen campaign, and from which mailbox it would send. */
+  const checkEligibility = async () => {
+    if (needAccount('Checking a campaign needs an account.') || !target) return;
+    setChecking(true); setElig(null);
+    try {
+      const picked_ = (results ?? []).filter((b) => picked.has(b.id));
+      const res = await fetch('/api/client-acquisition/prospecting/preflight', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+        campaignId: target, leads: ready.flatMap(leadsFor), selected: picked_.length,
+        withoutEmail: picked_.filter((b) => !emailOf(b) && !(peopleOf(b) ?? []).some((p) => p.email)).length,
+        heldUnverified: Math.max(0, notReady - picked_.filter((b) => !emailOf(b) && !(peopleOf(b) ?? []).some((p) => p.email)).length),
+      }) });
+      const j = await res.json().catch(() => ({})) as Eligibility & { error?: string };
+      if (!res.ok) { setError(j.error ?? 'Could not check the campaign.'); return; }
+      setElig(j);
+    } catch { setError('Could not check the campaign.'); } finally { setChecking(false); }
+  };
+
   const add = async () => {
     if (needAccount('Adding prospects to a campaign needs an account.')) return;
     if (!target || !ready.length) return;
@@ -630,6 +675,7 @@ export default function ProspectFinder({ onAdded }: { onAdded: (msg: string) => 
                 <button className="acq-btn acq-btn-primary acq-btn-sm" disabled={!picked.size || findingDm} onClick={() => void findPeopleForSelected()}>{findingDm ? <Loader2 size={14} className="animate-spin" /> : null} Find contacts for {picked.size || 'selected'}</button>
                 <button className="acq-btn acq-btn-sm" disabled={!picked.size || verifyingAll} onClick={() => void verifySelected()}>{verifyingAll ? <Loader2 size={14} className="animate-spin" /> : null} Verify emails for {picked.size || 'selected'}</button>
                 <button className="acq-btn acq-btn-sm" onClick={exportCsv} title="Download the rows on screen as a CSV">Export CSV</button>
+                {!guest && <SaveToList count={picked.size} build={listItems} onError={setError} onDone={(m) => onAdded(m)} />}
                 <button className="acq-btn acq-btn-sm" onClick={() => { if (!needAccount('Messaging businesses needs an account.')) setQuickFire(picked.size ? shown.filter((b) => picked.has(b.id)).map(toBusiness) : shown.map(toBusiness)); }} title="WhatsApp businesses with no website, one after another"><Zap size={14} /> Quick-fire WhatsApp</button>
                 <span role="group" aria-label="View" style={{ display: 'inline-flex', gap: 4 }}>
                   <button type="button" className={`acq-btn acq-btn-sm${view === 'list' ? ' acq-btn-primary' : ''}`} aria-pressed={view === 'list'} onClick={() => chooseView('list')}><List size={14} /> List</button>
@@ -638,14 +684,20 @@ export default function ProspectFinder({ onAdded }: { onAdded: (msg: string) => 
                 <select className="acq-select" aria-label="Add to campaign" style={{ width: 'auto', minWidth: 200, height: 36, marginLeft: 'auto' }} value={target} onChange={(e) => setTarget(e.target.value)}>
                   <option value="">Choose a campaign…</option>{campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </select>
+                <button className="acq-btn acq-btn-sm" disabled={!target || !picked.size || checking} onClick={() => void checkEligibility()}>{checking ? <Loader2 size={14} className="animate-spin" /> : null} Check who can be added</button>
                 <button className="acq-btn acq-btn-primary acq-btn-sm" disabled={!target || !ready.length || adding} onClick={() => void add()}>{adding ? <Loader2 size={14} className="animate-spin" /> : null} Add {ready.length} ready to campaign</button>
               </div>
+              {elig && <CampaignEligibility result={elig} onClose={() => setElig(null)} />}
               {credits?.on && (
                 <div className="acq-sub" style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap', fontSize: 12.5, marginBottom: 8 }}>
                   <span><b>{credits.balance ?? '—'}</b> email reveals left. Each email found uses 1; nothing is charged when none is found.</span>
                   <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={autoCredits} onChange={(e) => toggleAuto(e.target.checked)} style={{ accentColor: '#9333ea' }} /> Use credits automatically</label>
                 </div>
               )}
+              <div style={{ margin: '0 0 8px' }}><button type="button" className="acq-btn acq-btn-sm" aria-expanded={sidebar} onClick={() => setSidebar((v) => !v)}><ListFilter size={14} /> {sidebar ? 'Hide filter panel' : 'Filter panel'}{activeRuleCount(group) > 0 ? ` (${activeRuleCount(group)})` : ''}</button></div>
+              <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start', flexWrap: 'wrap' }}>
+              {sidebar && <ProspectFilterSidebar group={group} onGroup={setGroup} />}
+              <div style={{ flex: '1 1 480px', minWidth: 0 }}>
               <ProspectToolbar query={query} onQuery={setQuery} searching={searching} group={group} onGroup={setGroup} sorting={sorting} onSorting={setSorting}
                 columns={COLUMN_PICKER} visibility={colVis} onVisibility={setColVis} shown={shown.length} total={results.length} />
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', margin: '4px 0 10px', padding: 10, background: '#faf5ff', border: '1px solid #f3e8ff', borderRadius: 12 }}>
@@ -727,6 +779,8 @@ export default function ProspectFinder({ onAdded }: { onAdded: (msg: string) => 
               </div>
               )}
               {shown.length > 10 && pager}
+              </div>
+              </div>
             </>
           )}
         </div>

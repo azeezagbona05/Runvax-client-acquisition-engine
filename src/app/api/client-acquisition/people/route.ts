@@ -47,7 +47,7 @@ export async function GET(req: NextRequest) {
   if (!user.ok) return user.response;
   await useUserKeys(user.userId);
   const on = snovEnabled() && (await paid(user.userId));
-  return NextResponse.json({ credits: on, balance: on ? (await loadCredits(user.userId)).total : null });
+  return NextResponse.json({ credits: on, balance: on ? (await loadCredits(user.userId, (await user.scope()).orgId)).total : null });
 }
 
 /**
@@ -67,14 +67,14 @@ export async function POST(req: NextRequest) {
   const max = Math.max(1, Math.min(MAX_PEOPLE, Math.floor(Number(b?.max)) || 5));
 
   // The email lookup needs a paid plan and at least one reveal in hand; with none, the free contact search still runs.
-  const before = await loadCredits(user.userId);
+  const before = await loadCredits(user.userId, (await user.scope()).orgId);
   const creditsOk = b?.useCredits !== false && snovEnabled() && (await paid(user.userId)) && before.total > 0 && rateLimit(`acq-people-credits:${user.userId}`, { maxRequests: 100, windowMs: 3_600_000 }).ok;
   const result = await findPeople(
     { name, address: str(b?.address, 300), website: str(b?.website, 300), category: str(b?.category, 80), max: creditsOk ? Math.min(max, before.total) : max },
     { primary: creditsOk ? { enabled: () => true, contacts: (domain, n) => domainContacts(domain, { max: n }) } : null, fallback: (ctx) => findDecisionMakers(ctx, { deep: false }), engine: enginePeople },
   );
   // Charge only for emails the paid lookup actually found (never for the free search, a failed lookup, or an address revealed before).
-  const charge = result.via === 'primary' ? await chargeReveals(user.userId, result.people.map((p) => p.email).filter((e): e is string => !!e)) : null;
+  const charge = result.via === 'primary' ? await chargeReveals(user.userId, result.people.map((p) => p.email).filter((e): e is string => !!e), (await user.scope()).orgId) : null;
   // Emails the account could not pay for are not shown.
   const hide = new Set((charge?.unaffordable ?? []).map((e) => e.toLowerCase()));
   const people = hide.size ? result.people.map((p) => (p.email && hide.has(p.email.toLowerCase()) ? { ...p, email: undefined, emailState: undefined } : p)) : result.people;

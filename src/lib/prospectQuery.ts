@@ -37,7 +37,7 @@ export function searchRecords(recs: ProspectRecord[], query: string): ProspectRe
 // ── Advanced filter: rules joined by "all" or "any" ─────────────────────────
 export type FieldId = 'name' | 'category' | 'address' | 'phone' | 'website' | 'email' | 'area' | 'rating' | 'reviews' | 'contact' | 'verified' | 'decision';
 export type FieldKind = 'text' | 'number' | 'enum';
-export type Op = 'contains' | 'not_contains' | 'is' | 'is_not' | 'starts' | 'empty' | 'not_empty' | 'eq' | 'gt' | 'gte' | 'lt' | 'lte' | 'between';
+export type Op = 'contains' | 'contains_any' | 'not_contains' | 'is' | 'is_not' | 'starts' | 'empty' | 'not_empty' | 'eq' | 'gt' | 'gte' | 'lt' | 'lte' | 'between';
 
 export const FIELDS: ReadonlyArray<{ id: FieldId; label: string; kind: FieldKind }> = [
   { id: 'name', label: 'Business name', kind: 'text' },
@@ -54,11 +54,11 @@ export const FIELDS: ReadonlyArray<{ id: FieldId; label: string; kind: FieldKind
   { id: 'decision', label: 'Decision maker found', kind: 'enum' },
 ];
 export const OP_LABEL: Record<Op, string> = {
-  contains: 'contains', not_contains: 'does not contain', is: 'is', is_not: 'is not', starts: 'starts with', empty: 'is empty', not_empty: 'is not empty',
+  contains: 'contains', contains_any: 'contains any of', not_contains: 'does not contain', is: 'is', is_not: 'is not', starts: 'starts with', empty: 'is empty', not_empty: 'is not empty',
   eq: '=', gt: '>', gte: '≥', lt: '<', lte: '≤', between: 'is between',
 };
 export const OPS_BY_KIND: Record<FieldKind, Op[]> = {
-  text: ['contains', 'not_contains', 'is', 'starts', 'empty', 'not_empty'],
+  text: ['contains', 'contains_any', 'not_contains', 'is', 'starts', 'empty', 'not_empty'],
   number: ['gte', 'gt', 'lte', 'lt', 'eq', 'between', 'empty', 'not_empty'],
   enum: ['is', 'is_not'],
 };
@@ -112,6 +112,8 @@ export function evalRule(rec: ProspectRecord, r: Rule): boolean {
   const s = String(v ?? '').toLowerCase(), w = r.value.trim().toLowerCase();
   switch (r.op) {
     case 'contains': return s.includes(w);
+    // Several values at once, separated by commas: any one of them matches.
+    case 'contains_any': return w.split(',').map((x) => x.trim()).filter(Boolean).some((x) => s.includes(x));
     case 'not_contains': return !s.includes(w);
     case 'is': return s === w;
     case 'is_not': return s !== w;

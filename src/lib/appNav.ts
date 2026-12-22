@@ -15,7 +15,7 @@ export function sections(crm: boolean, opts: { career?: boolean } = {}): Section
       { label: 'Campaign AI agents', href: `${AC}/campaign-agents`, quiet: true },
     ] },
     { id: 'find', group: 'Acquire customers', label: 'Find Prospects', href: `${AC}/find`, tabs: [] },
-    { id: 'lists', group: 'Acquire customers', label: 'Lead Lists', href: `${AC}/leads`, tabs: [] },
+    { id: 'lists', group: 'Acquire customers', label: 'Lead Lists', href: `${AC}/leads`, tabs: [{ label: 'Campaign leads', href: `${AC}/leads` }, { label: 'Saved lists', href: `${AC}/lists` }] },
     { id: 'crm', group: 'Convert customers', label: 'CRM', href: crm ? '/crm' : `${AC}/crm`, menu: true, tabs: crm ? [
       { label: 'Overview', href: '/crm' },
       { label: 'Leads', href: '/crm/leads' },

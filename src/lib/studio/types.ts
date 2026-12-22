@@ -42,4 +42,11 @@ export interface StudioAdContent {
 
 export interface StudioPlan { brief: StudioBrief; strategy: StudioStrategy; adContent: StudioAdContent; missing: string[]; source: 'ai' | 'rules'; notice?: string }
 
-export const LIMITS = { googleHeadline: 30, googleDescription: 90, metaHeadline: 40, metaPrimary: 125, tiktokCaption: 150 } as const;
+/**
+ * Checked against the vendors' own pages on 2026-12-22.
+ * Google responsive search ads: headline 30, description 90 (hard limits).
+ * Meta publishes recommendations, not caps: headline about 27 before truncation, primary text about 125 to 150. `metaHeadline` is what we aim for;
+ * `metaHeadlineMax` is only the point past which a headline is clearly too long and the variant is dropped.
+ * TikTok: Meta's and Google's pages were readable, TikTok's specification page was not. 100 is the stricter of the figures found (a longer caption is never rejected for being short), so confirm it in TikTok Ads Manager.
+ */
+export const LIMITS = { googleHeadline: 30, googleDescription: 90, metaHeadline: 27, metaHeadlineMax: 40, metaPrimary: 125, tiktokCaption: 100 } as const;

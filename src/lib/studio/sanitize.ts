@@ -50,7 +50,7 @@ function variant(raw: unknown, ch: Channel): PlatformVariant | null {
   const v = { primaryText: str(o.primaryText, 600), headline: str(o.headline, 120), description: str(o.description, 200), cta: str(o.cta, 40) };
   if (!v.headline && !v.primaryText) return null;
   if (ch === 'google' && (v.headline.length > LIMITS.googleHeadline || v.description.length > LIMITS.googleDescription)) return null;
-  if (ch === 'meta' && v.headline.length > LIMITS.metaHeadline) return null;
+  if (ch === 'meta' && v.headline.length > LIMITS.metaHeadlineMax) return null;
   return v;
 }
 

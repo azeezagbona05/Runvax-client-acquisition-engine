@@ -15,16 +15,8 @@ export interface AddLeadsResult {
   overLimit: number;
 }
 
-/**
- * Adds uploaded leads to a campaign. Anyone who has ever unsubscribed from one of this
- * account's campaigns is skipped, so a re-uploaded list can't email them again.
- */
-export async function addLeads(campaignId: string, userId: string, raw: unknown): Promise<AddLeadsResult> {
-  const { leads, invalid } = sanitizeLeads(raw);
-  const result: AddLeadsResult = { added: 0, duplicates: 0, optedOut: 0, invalid, bounced: 0, overLimit: 0 };
-  if (!leads.length) return result;
-
-  const emails = leads.map((l) => l.email);
+/** What is already known about these addresses for this campaign and account: shared by the real add and the dry run, so they cannot disagree. */
+async function lookups(campaignId: string, userId: string, emails: string[]) {
   const [existing, unsubscribed, bouncedRows, count] = await Promise.all([
     prisma.outreachLead.findMany({ where: { campaignId, email: { in: emails } }, select: { email: true } }),
     prisma.outreachLead.findMany({
@@ -34,9 +26,37 @@ export async function addLeads(campaignId: string, userId: string, raw: unknown)
     prisma.outreachLead.findMany({ where: { userId, email: { in: emails }, status: { in: ['failed', 'skipped'] }, error: { startsWith: 'Bounced' } }, select: { email: true } }),
     prisma.outreachLead.count({ where: { campaignId } }),
   ]);
-  const have = new Set(existing.map((e) => e.email));
-  const optedOut = new Set(unsubscribed.map((e) => e.email));
-  const bounced = new Set(bouncedRows.map((e) => e.email));
+  return { have: new Set(existing.map((e) => e.email)), optedOut: new Set(unsubscribed.map((e) => e.email)), bounced: new Set(bouncedRows.map((e) => e.email)), count };
+}
+
+/** What adding these leads WOULD do, without writing anything. Same rules and order as `addLeads`. */
+export async function previewLeads(campaignId: string, userId: string, raw: unknown): Promise<AddLeadsResult & { wouldAdd: number }> {
+  const { leads, invalid } = sanitizeLeads(raw);
+  const r: AddLeadsResult = { added: 0, duplicates: 0, optedOut: 0, invalid, bounced: 0, overLimit: 0 };
+  if (!leads.length) return { ...r, wouldAdd: 0 };
+  const { have, optedOut, bounced, count } = await lookups(campaignId, userId, leads.map((l) => l.email));
+  let fresh = 0;
+  for (const l of leads) {
+    if (have.has(l.email)) r.duplicates++;
+    else if (optedOut.has(l.email)) r.optedOut++;
+    else if (bounced.has(l.email)) r.bounced = (r.bounced ?? 0) + 1;
+    else fresh++;
+  }
+  const room = Math.max(0, MAX_LEADS_PER_CAMPAIGN - count);
+  r.overLimit = Math.max(0, fresh - room);
+  return { ...r, wouldAdd: Math.min(fresh, room) };
+}
+
+/**
+ * Adds uploaded leads to a campaign. Anyone who has ever unsubscribed from one of this
+ * account's campaigns is skipped, so a re-uploaded list can't email them again.
+ */
+export async function addLeads(campaignId: string, userId: string, raw: unknown): Promise<AddLeadsResult> {
+  const { leads, invalid } = sanitizeLeads(raw);
+  const result: AddLeadsResult = { added: 0, duplicates: 0, optedOut: 0, invalid, bounced: 0, overLimit: 0 };
+  if (!leads.length) return result;
+
+  const { have, optedOut, bounced, count } = await lookups(campaignId, userId, leads.map((l) => l.email));
 
   const fresh = [];
   for (const l of leads) {

@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic';
 async function handleGet(req: NextRequest) {
   const user = await requireCampaignUser(req);
   if (!user.ok) return user.response;
-  return NextResponse.json({ ...(await loadCredits(user.userId)), packs: (await getSiteSettings()).pricingVisible ? TOPUP_PACKS : [] });
+  return NextResponse.json({ ...(await loadCredits(user.userId, (await user.scope()).orgId)), packs: (await getSiteSettings()).pricingVisible ? TOPUP_PACKS : [] });
 }
 
 export const GET = (req: NextRequest) => guardInstalled(() => handleGet(req));
