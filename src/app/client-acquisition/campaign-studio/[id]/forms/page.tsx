@@ -5,9 +5,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { api, useApi } from '@/components/crm/api';
 import { Card, Skeleton } from '@/components/acq/ui';
-import FormBuilder from '@/components/studio/FormBuilder';
-import FormPreview from '@/components/studio/FormPreview';
-import type { PageContent } from '@/lib/studio/page/content';
+import { FORM_FIELDS, type FormFieldKey, type PageContent } from '@/lib/studio/page/content';
 import { SITE_URL } from '@/lib/seo';
 
 interface F { id: string; name: string; publicKey: string; status: string; config: PageContent['form']; published: boolean; changed: boolean; destinationUrl: string | null; lastSeenHost: string | null; lastSeenAt: string | null }
@@ -39,6 +37,7 @@ export default function WebsiteForms() {
 function FormCard({ f, reload }: { f: F; reload: () => void }) {
   const [name, setName] = useState(f.name); const [c, setC] = useState(f.config); const [dest, setDest] = useState(f.destinationUrl ?? '');
   const [dirty, setDirty] = useState(false); const [busy, setBusy] = useState(false); const [msg, setMsg] = useState('');
+  const up = (fn: (x: PageContent['form']) => PageContent['form']) => { setC(fn(c)); setDirty(true); };
   const text = (label: string, v: string, on: (s: string) => void, hint = '') => (
     <label style={{ display: 'block', marginBottom: 10 }}><span className="acq-sub" style={{ fontSize: 12 }}>{label}</span>
       <input className="acq-input" value={v} onChange={(e) => { on(e.target.value); setDirty(true); }} style={{ width: '100%' }} />{hint && <span className="acq-sub" style={{ fontSize: 11 }}>{hint}</span>}</label>
@@ -52,10 +51,17 @@ function FormCard({ f, reload }: { f: F; reload: () => void }) {
   const copy = (t: string, what: string) => { void navigator.clipboard?.writeText(t); setMsg(`${what} copied.`); };
   return (
     <>
-      <div style={{ display: 'grid', gap: 16, gridTemplateColumns: 'repeat(auto-fit,minmax(320px,1fr))', alignItems: 'start' }}>
       <Card title={`${f.name} · ${STATUS[f.status] ?? f.status}${f.status === 'published' && f.changed ? ' · changes not live yet' : ''}`} pad>
         {text('Form name (only you see this)', name, setName)}
-        <FormBuilder form={c} onChange={(x) => { setC(x); setDirty(true); }} />
+        {FORM_FIELDS.map((k: FormFieldKey) => { const fd = c.fields.find((x) => x.key === k); return (
+          <div key={k} style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 6, fontSize: 14, flexWrap: 'wrap' }}>
+            <label><input type="checkbox" checked={!!fd} onChange={(e) => up((x) => ({ ...x, fields: e.target.checked ? [...x.fields, { key: k, label: k === 'name' ? 'Your name' : k[0].toUpperCase() + k.slice(1), required: false }] : x.fields.filter((y) => y.key !== k) }))} /> {k}</label>
+            {fd && <><label><input type="checkbox" checked={fd.required} onChange={(e) => up((x) => ({ ...x, fields: x.fields.map((y) => (y.key === k ? { ...y, required: e.target.checked } : y)) }))} /> required</label>
+              <input className="acq-input" aria-label={`${k} label`} value={fd.label} onChange={(e) => up((x) => ({ ...x, fields: x.fields.map((y) => (y.key === k ? { ...y, label: e.target.value } : y)) }))} style={{ maxWidth: 220 }} /></>}
+          </div>); })}
+        {text('Button text', c.buttonText, (s) => up((x) => ({ ...x, buttonText: s })))}
+        {text('Thank-you message', c.successMessage, (s) => up((x) => ({ ...x, successMessage: s })))}
+        {text('Consent tick-box wording', c.consentText, (s) => up((x) => ({ ...x, consentText: s })))}
         {text('Where will you put it? (optional note for you)', dest, setDest, 'For example https://yoursite.com/contact. It does not restrict where the form works.')}
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
           <button className="acq-btn acq-btn-primary" disabled={busy || !dirty} onClick={() => void save()}>Save</button>
@@ -64,8 +70,6 @@ function FormCard({ f, reload }: { f: F; reload: () => void }) {
           {msg && <span role="status" style={{ fontSize: 13 }}>{msg}</span>}
         </div>
       </Card>
-      <div style={{ position: 'sticky', top: 8 }}><Card title="Preview" pad><FormPreview form={c} /></Card></div>
-      </div>
       <Card title="Put it on your website" pad>
         {f.status !== 'published' && <p role="note" className="acq-sub" style={{ marginTop: 0 }}>Publish the form first. Until then the code below shows nothing on your site.</p>}
         <pre style={{ background: '#faf5ff', border: '1px solid #e9d5ff', borderRadius: 8, padding: 10, overflow: 'auto', fontSize: 13 }}>{snippet(f.publicKey)}</pre>
