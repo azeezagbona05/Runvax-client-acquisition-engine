@@ -7,6 +7,7 @@ import { articleCampaignLink, withArticleCta } from '@/lib/studio/articleLink';
 import { pushAll, type PostOut, type PushResult } from './publish';
 import { openSecrets } from './store';
 import { runReview } from './seoReview';
+import { syncLegacyPost } from '@/lib/content/backfill';
 
 export const toPostOut = (p: Pick<CustomAgentPost, 'id' | 'slug' | 'title' | 'summary' | 'body' | 'keywords' | 'publishedAt'>): PostOut => ({
   id: p.id, slug: p.slug, title: p.title, summary: p.summary, body: p.body, keywords: Array.isArray(p.keywords) ? (p.keywords as string[]) : [], publishedAt: (p.publishedAt ?? new Date()).toISOString(),
@@ -26,6 +27,7 @@ export async function publishPost(agent: CustomAgent, post: CustomAgentPost): Pr
   const out = toPostOut({ ...post, publishedAt });
   const pushed = await pushAll({ id: agent.id, name: agent.name }, cfg, openSecrets(agent.secret), link ? { ...out, body: withArticleCta(out.body, link, post.slug) } : out);
   await prisma.customAgentPost.update({ where: { id: post.id }, data: { status: 'published', publishedAt, pushed: pushed as unknown as object } });
+  await syncLegacyPost(post.id);
   return pushed;
 }
 

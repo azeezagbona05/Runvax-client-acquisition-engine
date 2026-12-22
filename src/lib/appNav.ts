@@ -35,7 +35,7 @@ export function sections(crm: boolean, opts: { career?: boolean } = {}): Section
     { id: 'inbox', group: 'Convert customers', label: 'Inbox', href: `${AC}/inbox`, tabs: crm ? [{ label: 'Email replies', href: `${AC}/inbox` }, { label: 'Website & chat conversations', href: '/crm/conversations' }] : [] },
     { id: 'visibility', group: 'AI Agents', label: 'Visibility Agent', href: `${AC}/visibility`, menu: true, tabs: [
       { label: 'Overview', href: `${AC}/visibility` }, { label: 'My Visibility Agents', href: `${AC}/visibility/agents` }, { label: 'Knowledge & Sources', href: `${AC}/visibility/knowledge` },
-      { label: 'Content & Publishing', href: `${AC}/visibility/content` }, { label: 'SEO & GEO Performance', href: `${AC}/visibility/performance` }, { label: 'Settings', href: `${AC}/visibility/settings` },
+      { label: 'Content Studio', href: `${AC}/visibility/studio` }, { label: 'Content & Publishing', href: `${AC}/visibility/content` }, { label: 'SEO & GEO Performance', href: `${AC}/visibility/performance` }, { label: 'Settings', href: `${AC}/visibility/settings` },
       ...(opts.career ? [{ label: 'Career Agent (just you)', href: `${AC}/career`, quiet: true }] : []),
     ] },
     { id: 'receptionist', group: 'AI Agents', label: 'AI Receptionist', href: `${AC}/receptionist`, menu: true, tabs: [
