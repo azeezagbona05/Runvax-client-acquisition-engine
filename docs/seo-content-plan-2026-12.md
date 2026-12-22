@@ -1,6 +1,8 @@
 # RUNVAX content plan: customer acquisition, not AI trends
 
-Written 2026-12-22 to go with the SEO/GEO repositioning (`043ea00`). Nothing here is published. It needs approval before any post is written.
+Written 2026-12-22 to go with the SEO/GEO repositioning (`043ea00`). Nothing here is published.
+
+**Status (2026-12-22): all twelve topics approved by the owner.** Still open: who generates the product examples, whether Nova's topic list changes, and the author name. No post is written yet.
 
 ## Why this plan, and why only 12 posts
 
@@ -83,7 +85,7 @@ Google Search Console and Bing Webmaster Tools are not connected yet, so there i
 
 ## Needs your decision
 
-1. Approve, cut or change the twelve topics.
+1. ~~Approve, cut or change the twelve topics.~~ Approved as listed.
 2. Who writes the worked examples. They need product access, so either you or me running the product locally.
 3. Whether Nova's list changes as described above.
 4. Author name to show on the posts.
