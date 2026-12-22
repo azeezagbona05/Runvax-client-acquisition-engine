@@ -4,13 +4,35 @@ import type { DbProspect, ManagementLevel } from '@/lib/snov';
 
 /** Industry names Snov.io accepts (checked against its API). It has no "dental"; "Medical Practice" is the nearest. */
 export const SNOV_INDUSTRIES = [
-  'Medical Practice', 'Hospital & Health Care', 'Health, Wellness & Fitness', 'Mental Health Care', 'Pharmaceuticals', 'Veterinary',
-  'Law Practice', 'Legal Services', 'Accounting', 'Financial Services', 'Banking', 'Insurance', 'Real Estate', 'Construction', 'Building Materials',
-  'Architecture & Planning', 'Design', 'Photography', 'Marketing & Advertising', 'Information Technology & Services', 'Telecommunications',
-  'Restaurants', 'Food & Beverages', 'Hospitality', 'Events Services', 'Entertainment', 'Sports', 'Retail', 'Apparel & Fashion', 'Cosmetics',
-  'Consumer Services', 'Automotive', 'Logistics & Supply Chain', 'Wholesale', 'Oil & Energy', 'Furniture',
-  'Education Management', 'Primary/Secondary Education', 'Higher Education', 'Staffing & Recruiting', 'Management Consulting',
-  'Security & Investigations', 'Religious Institutions', 'Civic & Social Organization', 'Non-Profit Organization Management', 'Airlines/Aviation',
+  // Health
+  'Medical Practice', 'Hospital & Health Care', 'Health, Wellness & Fitness', 'Mental Health Care', 'Alternative Medicine', 'Pharmaceuticals',
+  'Medical Device', 'Biotechnology', 'Veterinary',
+  // Professional and financial services
+  'Law Practice', 'Legal Services', 'Accounting', 'Financial Services', 'Banking', 'Insurance', 'Capital Markets', 'Investment Management',
+  'Venture Capital & Private Equity', 'Management Consulting', 'Human Resources', 'Staffing & Recruiting', 'Outsourcing/Offshoring',
+  'Executive Office', 'Professional Training & Coaching', 'Market Research', 'Research', 'Security & Investigations', 'Public Safety',
+  // Real estate, building and engineering
+  'Real Estate', 'Commercial Real Estate', 'Construction', 'Civil Engineering', 'Building Materials', 'Architecture & Planning',
+  'Mechanical Or Industrial Engineering', 'Facilities Services', 'Glass, Ceramics & Concrete',
+  // Manufacturing (Snov has no single "Manufacturing" industry: these are its manufacturing categories)
+  'Machinery', 'Industrial Automation', 'Electrical & Electronic Manufacturing', 'Electrical Equipment Manufacturing', 'Computer Hardware',
+  'Consumer Electronics', 'Semiconductors', 'Chemicals', 'Plastics', 'Packaging & Containers', 'Paper & Forest Products', 'Textiles',
+  'Consumer Goods', 'Furniture', 'Printing', 'Shipbuilding', 'Defense & Space', 'Aviation & Aerospace', 'Automotive',
+  // Energy, mining and utilities
+  'Oil & Energy', 'Oil, Gas, and Mining', 'Mining & Metals', 'Utilities', 'Renewables & Environment', 'Environmental Services',
+  // Agriculture and food
+  'Farming', 'Ranching', 'Fishery', 'Dairy', 'Food Production', 'Food & Beverages', 'Wine & Spirits', 'Tobacco',
+  // Trade, transport and logistics
+  'Wholesale', 'Import & Export', 'Retail', 'Logistics & Supply Chain', 'Warehousing', 'Transportation/Trucking/Railroad', 'Maritime', 'Airlines/Aviation',
+  // Technology, media and marketing
+  'Information Technology & Services', 'Computer Software', 'Internet', 'Telecommunications', 'Marketing & Advertising', 'Public Relations & Communications',
+  'Graphic Design', 'Design', 'Photography', 'Online Media', 'Broadcast Media', 'Publishing', 'Newspapers', 'Animation', 'Music', 'Performing Arts', 'Fine Art',
+  // Hospitality, consumer and leisure
+  'Restaurants', 'Hospitality', 'Events Services', 'Entertainment', 'Gambling & Casinos', 'Sports', 'Apparel & Fashion', 'Cosmetics', 'Consumer Services',
+  'Individual & Family Services',
+  // Education, public and community
+  'Education Management', 'Primary/Secondary Education', 'Higher Education', 'E-learning', 'Libraries', 'Government Administration',
+  'Religious Institutions', 'Civic & Social Organization', 'Non-Profit Organization Management',
 ] as const;
 
 export const LEVELS: Array<{ id: ManagementLevel; label: string }> = [
