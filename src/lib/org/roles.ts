@@ -26,6 +26,14 @@ export const ACTIONS = {
   'knowledge.read': 'viewer',     // see the organization's knowledge sources and what was learned
   'knowledge.rescan': 'manager',  // ask for a website to be read again, retry failed pages
   'knowledge.manage': 'admin',    // add / remove websites, exclude pages, change scan settings, resolve conflicts
+  'content.read': 'viewer',       // see articles, API keys' labels and activity in the Visibility Agent
+  'content.edit': 'manager',      // create, edit, approve, schedule and archive articles
+  'content.publish': 'manager',   // approve, schedule, publish and unpublish articles
+  'content.settings': 'admin',    // publishing mode, pause or resume autopilot
+  'content.keys': 'admin',        // create, rotate and revoke content API keys; configure webhooks
+  'apikey.read': 'admin',         // see API keys (prefix, scopes, usage) and their request log
+  'apikey.manage': 'admin',       // create, rotate and revoke API keys
+  'webhook.manage': 'admin',      // register, test, retry and delete webhook endpoints
 } as const satisfies Record<string, Role>;
 export type Action = keyof typeof ACTIONS;
 export const can = (role: Role, action: Action): boolean => atLeast(role, ACTIONS[action]);

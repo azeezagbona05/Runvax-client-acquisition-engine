@@ -31,7 +31,7 @@ const AC = '/client-acquisition';
 const PAGE_ICON: Record<string, typeof Home> = {
   [`${AC}/automation`]: PlusCircle, [`${AC}/campaigns`]: Send, [`${AC}/campaign-studio`]: PanelsTopLeft, [`${AC}/templates`]: LayoutTemplate,
   [`${AC}/activity`]: Activity, [`${AC}/results`]: BarChart3, [`${AC}/campaign-agents`]: Bot, [`${AC}/crm`]: Contact, [`${AC}/appointments`]: Calendar,
-  [`${AC}/visibility`]: LayoutDashboard, [`${AC}/visibility/agents`]: Search, [`${AC}/visibility/knowledge`]: BookOpen, [`${AC}/visibility/content`]: FileText, [`${AC}/visibility/performance`]: BarChart3, [`${AC}/visibility/settings`]: SlidersHorizontal,
+  [`${AC}/visibility`]: LayoutDashboard, [`${AC}/visibility/agents`]: Search, [`${AC}/visibility/knowledge`]: BookOpen, [`${AC}/visibility/content`]: FileText, [`${AC}/visibility/studio`]: FileText, [`${AC}/visibility/performance`]: BarChart3, [`${AC}/visibility/settings`]: SlidersHorizontal,
   [`${AC}/receptionist`]: LayoutDashboard, [`${AC}/receptionist/agents`]: Bot, [`${AC}/receptionist/knowledge`]: BookOpen, [`${AC}/receptionist/deployments`]: Code2, [`${AC}/receptionist/analytics`]: BarChart3, [`${AC}/receptionist/settings`]: SlidersHorizontal,
   '/crm': LayoutDashboard, '/crm/leads': UserPlus, '/crm/contacts': Users, '/crm/companies': Building2, '/crm/conversations': MessagesSquare,
   '/crm/appointments': Calendar, '/crm/tasks': CheckSquare, '/crm/pipeline': Filter, '/crm/email': Mail, '/crm/reports': FileText, '/crm/settings': SlidersHorizontal,

@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { requireCampaignUser } from '@/lib/campaignAuth';
 import { htmlToText, sanitizeHtml } from '@/lib/agents/html';
 import { publishPost } from '@/lib/agents/run';
+import { syncLegacyPost } from '@/lib/content/backfill';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,7 +26,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
   }
   if (post.status === 'report' && b.action !== 'reject') return NextResponse.json({ error: 'Visibility reviews are private to you. They are not published anywhere.' }, { status: 400 });
   if (b.action === 'publish') { const pushed = await publishPost(agent, post); return NextResponse.json({ ok: true, pushed }); }
-  if (b.action === 'unpublish') { await prisma.customAgentPost.update({ where: { id: post.id }, data: { status: 'draft' } }); return NextResponse.json({ ok: true }); }
-  if (b.action === 'reject') { await prisma.customAgentPost.update({ where: { id: post.id }, data: { status: 'rejected' } }); return NextResponse.json({ ok: true }); }
+  if (b.action === 'unpublish') { await prisma.customAgentPost.update({ where: { id: post.id }, data: { status: 'draft' } }); await syncLegacyPost(post.id); return NextResponse.json({ ok: true }); }
+  if (b.action === 'reject') { await prisma.customAgentPost.update({ where: { id: post.id }, data: { status: 'rejected' } }); await syncLegacyPost(post.id); return NextResponse.json({ ok: true }); }
   return NextResponse.json({ error: 'Unknown action.' }, { status: 400 });
 }
