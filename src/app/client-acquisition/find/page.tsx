@@ -8,6 +8,9 @@ import ProspectFinder from '@/components/acq/ProspectFinder';
 import IndustryDiscover from '@/components/acq/SnovDiscover';
 import SignupPrompt from '@/components/acq/SignupPrompt';
 
+/** "Discover by industry" (Snov) is switched off: the provider is no longer used. Set true to bring the tab back. */
+const SHOW_DISCOVER_BY_INDUSTRY = false;
+
 /** The default page: find businesses, find their decision-makers, and add the verified ones to a campaign. */
 export default function FindProspectsPage() {
   const { gate, guest } = useAcq();
@@ -34,11 +37,11 @@ export default function FindProspectsPage() {
       {prompt && <SignupPrompt reason="Discovering people by industry and seniority needs an account." onClose={() => setPrompt(false)} />}
       {gateNote && <div className="acq-notice" role="status">{gateNote}</div>}
       {notice && <div className="acq-notice" role="status">{notice}</div>}
-      <div role="tablist" aria-label="How to find prospects" style={{ display: 'flex', gap: 8 }}>
+      {SHOW_DISCOVER_BY_INDUSTRY && <div role="tablist" aria-label="How to find prospects" style={{ display: 'flex', gap: 8 }}>
         <button role="tab" aria-selected={mode === 'maps'} className={`acq-btn${mode === 'maps' ? ' acq-btn-primary' : ''}`} onClick={() => setMode('maps')}>Search by location</button>
         <button role="tab" aria-selected={mode === 'people'} className={`acq-btn${mode === 'people' ? ' acq-btn-primary' : ''}`} onClick={() => { if (guest) { setPrompt(true); return; } setMode('people'); }}>Discover by industry</button>
-      </div>
-      {mode === 'maps' ? <ProspectFinder onAdded={(m) => setNotice(m)} /> : <IndustryDiscover onAdded={(m) => setNotice(m)} />}
+      </div>}
+      {mode === 'maps' || !SHOW_DISCOVER_BY_INDUSTRY ? <ProspectFinder onAdded={(m) => setNotice(m)} /> : <IndustryDiscover onAdded={(m) => setNotice(m)} />}
     </div>
   );
 }
