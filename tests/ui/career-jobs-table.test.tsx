@@ -1,7 +1,12 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, cleanup, within, configure } from '@testing-library/react';
 import { MatchesPanel } from '@/components/acq/career/Jobs';
+
+// These tests render a 25-row table and wait on several fetches. In the full suite they share the CPU with real-Chromium
+// tests, so the default 5 s test timeout and 1 s findBy wait are too tight and they fail at random.
+vi.setConfig({ testTimeout: 30_000 });
+configure({ asyncUtilTimeout: 10_000 });
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
