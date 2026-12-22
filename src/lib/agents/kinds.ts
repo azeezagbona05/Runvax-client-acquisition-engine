@@ -31,10 +31,16 @@ export const CADENCES = { daily: 1, weekly: 7, biweekly: 14, monthly: 30 } as co
 export type Cadence = keyof typeof CADENCES;
 export const LENGTHS = { short: 350, medium: 650, long: 1000 } as const;
 export type Length = keyof typeof LENGTHS;
+export const PUBLISH_MODES = ['manual', 'scheduled', 'autopilot'] as const;
+export type PublishMode = (typeof PUBLISH_MODES)[number];
 
 export interface Business { name: string; url: string; about: string; audience: string }
 export interface VisibilityConfig {
   business: Business; tone: Tone; topics: string[]; keywords: string[]; cadence: Cadence; postsPerRun: number; approval: 'review' | 'auto'; length: Length;
+  /** manual = approve each article, then publish; scheduled = approve, then schedule or publish; autopilot = quality-checked articles publish themselves within the weekly cap. */
+  publishMode: PublishMode; autopilotPaused: boolean; weeklyCap: number;
+  /** Where the business operates, who it competes with (context only: nothing is claimed about them), and the content language. */
+  locations: string[]; competitors: string[]; country: string; language: string;
   destinations: { embed: boolean; hosted: boolean; rss: boolean; webhookUrl: string; wordpress: { siteUrl: string; username: string; status: 'draft' | 'publish' } | null };
   allowedDomains: string[];
 }
@@ -73,6 +79,8 @@ export function sanitizeConfig(kind: AgentKind, raw: unknown): AgentConfig {
     return {
       business: b, tone, topics: list(c.topics, 20, 140), keywords: list(c.keywords, 12, 60), cadence: pick(c.cadence, Object.keys(CADENCES) as Cadence[], 'weekly'),
       postsPerRun: Math.min(3, Math.max(1, Math.floor(Number(c.postsPerRun) || 1))), approval: c.approval === 'auto' ? 'auto' : 'review', length: pick(c.length, Object.keys(LENGTHS) as Length[], 'medium'),
+      publishMode: pick(c.publishMode, PUBLISH_MODES, c.approval === 'auto' ? 'autopilot' : 'manual'), autopilotPaused: c.autopilotPaused === true, weeklyCap: Math.min(14, Math.max(1, Math.floor(Number(c.weeklyCap) || 3))),
+      locations: list(c.locations, 10, 80), competitors: list(c.competitors, 10, 80), country: /^[A-Za-z]{2}$/.test(String(c.country ?? '')) ? String(c.country).toUpperCase() : '', language: str(c.language, 30),
       destinations: { embed: d.embed !== false, hosted: d.hosted !== false, rss: d.rss !== false, webhookUrl: cleanUrl(d.webhookUrl, true), wordpress: wp && wp.siteUrl && wp.username ? wp : null },
       allowedDomains: domains(c.allowedDomains),
     };

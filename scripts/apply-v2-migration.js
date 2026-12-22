@@ -24,6 +24,11 @@
 //   28_org_integrations_prospects -> Prospect.orgId, OutreachCampaign.senderKind (default 'personal'), new tables OrgIntegration, OrgBrief (multi-tenant phase 2, tranche 2b)
 //   30,31,33,34,35        -> CRM: new Crm* tables, plus columns on those tables only
 //   45_campaign_funnel -> CampaignStudio.funnel (JSON, nullable: receptionist + sequences attached to a campaign)
+//   50_visibility_webhooks -> ContentWebhook, ContentWebhookDelivery (new tables)
+//   48_visibility_seo_keywords -> SeoAudit, SeoPage, SeoIssue, Keyword (new tables)
+//   47_visibility_content_pipeline -> ContentOpportunity, ContentJob (new tables)
+//   51_api_key_scopes -> ContentApiKey.scopes, ContentApiKey.expiresAt (nullable columns)
+//   46_visibility_content_api -> BlogPost, BlogCategory, BlogTag (+ joins), ContentApiKey, ContentApiRequestLog (new tables)
 //   29_prospect_org_unique_wa_sender -> Prospect: unique key becomes (orgId, businessId) instead of (userId, businessId), soft-delete columns; OutreachCampaign.waSenderKind (multi-tenant phase 2)
 // Additive only. Each migration is skipped if it is already applied, so it is safe to run twice.
 // It never touches migrations 0-3 or any existing RUNVAX 1.0 table. Pass --yes to skip the confirmation prompt.
@@ -81,6 +86,11 @@ const MIGRATIONS = [
   { dir: '43_crm_pipeline', tables: ['CrmPipeline', 'CrmStage', 'CrmOpportunity'], columns: [], extraColumns: ['CrmContactTask.opportunityId'] },
   { dir: '44_campaign_forms', tables: ['CampaignForm'], columns: [], extraColumns: ['CampaignStudio.destination', 'CampaignSubmission.formId', 'CampaignSubmission.pageUrl', 'CampaignEvent.formId', 'CampaignEvent.pageUrl'] },
   { dir: '45_campaign_funnel', tables: [], columns: [], extraColumns: ['CampaignStudio.funnel'] },
+  { dir: '46_visibility_content_api', tables: ['BlogPost', 'BlogCategory', 'BlogTag', 'BlogPostCategory', 'BlogPostTag', 'ContentApiKey', 'ContentApiRequestLog'], columns: [] },
+  { dir: '47_visibility_content_pipeline', tables: ['ContentOpportunity', 'ContentJob'], columns: [] },
+  { dir: '48_visibility_seo_keywords', tables: ['SeoAudit', 'SeoPage', 'SeoIssue', 'Keyword'], columns: [] },
+  { dir: '51_api_key_scopes', tables: [], columns: [], extraColumns: ['ContentApiKey.scopes', 'ContentApiKey.expiresAt'] },
+  { dir: '50_visibility_webhooks', tables: ['ContentWebhook', 'ContentWebhookDelivery'], columns: [] },
 ];
 
 (async () => {

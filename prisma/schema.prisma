@@ -2154,6 +2154,19 @@ model Organization {
   crmAutomationRuns CrmAutomationRun[]
   crmAutomationSends CrmAutomationSend[]
   crmContactTasks CrmContactTask[]
+  blogPosts        BlogPost[]
+  blogCategories   BlogCategory[]
+  blogTags         BlogTag[]
+  contentApiKeys   ContentApiKey[]
+  contentApiLogs   ContentApiRequestLog[]
+  contentOpportunities ContentOpportunity[]
+  contentJobs      ContentJob[]
+  seoAudits        SeoAudit[]
+  contentWebhooks  ContentWebhook[]
+  contentWebhookDeliveries ContentWebhookDelivery[]
+  seoPages         SeoPage[]
+  seoIssues        SeoIssue[]
+  keywords         Keyword[]
 }
 
 model Membership {
@@ -3039,4 +3052,320 @@ model CrmOpportunity {
   @@index([contactId])
   @@index([companyId])
   @@index([stageId])
+}
+
+// ───── Visibility Agent: central content library + organization content API (migration 46) ─────────────────────────
+// Everything here belongs to an ORGANIZATION (orgId, real foreign key). Only status = published AND publishedAt <= now is ever served by the public API.
+
+model BlogPost {
+  id              String       @id @default(cuid())
+  orgId           String
+  org             Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  agentId         String?      @db.VarChar(40) // the Visibility Agent (CustomAgent) that produced it, if any
+  legacyPostId    String?      @unique @db.VarChar(40) // CustomAgentPost this row was copied from (backfill idempotency)
+  title           String       @db.VarChar(200)
+  slug            String       @db.VarChar(160)
+  excerpt         String       @db.VarChar(400)
+  contentHtml     String       @db.MediumText // sanitised HTML
+  contentMarkdown String?      @db.MediumText
+  seoTitle        String?      @db.VarChar(120)
+  metaDescription String?      @db.VarChar(300)
+  canonicalUrl    String?      @db.VarChar(500)
+  primaryKeyword  String?      @db.VarChar(120)
+  secondaryKeywords Json?
+  searchIntent    String?      @db.VarChar(20) // informational | commercial | transactional | navigational | local
+  featuredImageUrl String?     @db.VarChar(500)
+  featuredImageAlt String?     @db.VarChar(200)
+  authorName      String?      @db.VarChar(120)
+  schemaJson      Json?
+  readingMinutes  Int          @default(1)
+  featured        Boolean      @default(false)
+  // researching | generating | draft | in_review | approved | scheduled | published | failed | archived
+  status          String       @default("draft") @db.VarChar(12)
+  scheduledFor    DateTime?
+  publishedAt     DateTime?
+  source          String       @default("ai") @db.VarChar(8) // ai | rules | manual
+  qualityReport   Json?        // internal
+  internalNotes   String?      @db.Text // internal, never served
+  createdById     String?      @db.VarChar(40)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  categories      BlogPostCategory[]
+  tags            BlogPostTag[]
+
+  @@unique([orgId, slug])
+  @@index([orgId, status, publishedAt])
+  @@index([orgId, status, scheduledFor])
+  @@index([agentId])
+}
+
+model BlogCategory {
+  id    String       @id @default(cuid())
+  orgId String
+  org   Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  slug  String       @db.VarChar(80)
+  name  String       @db.VarChar(80)
+  posts BlogPostCategory[]
+
+  @@unique([orgId, slug])
+}
+
+model BlogTag {
+  id    String       @id @default(cuid())
+  orgId String
+  org   Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  slug  String       @db.VarChar(80)
+  name  String       @db.VarChar(80)
+  posts BlogPostTag[]
+
+  @@unique([orgId, slug])
+}
+
+model BlogPostCategory {
+  postId     String
+  categoryId String
+  post       BlogPost     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  category   BlogCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@id([postId, categoryId])
+  @@index([categoryId])
+}
+
+model BlogPostTag {
+  postId String
+  tagId  String
+  post   BlogPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  tag    BlogTag  @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([postId, tagId])
+  @@index([tagId])
+}
+
+/// A private key a website uses to read its organization's published articles. Only a sha256 hash is stored; the key is shown once.
+model ContentApiKey {
+  id          String       @id @default(cuid())
+  orgId       String
+  org         Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  label       String       @db.VarChar(80)
+  prefix      String       @db.VarChar(16) // first characters, to recognise a key in the list
+  keyHash     String       @unique @db.VarChar(64)
+  createdById String       @db.VarChar(40)
+  createdAt   DateTime     @default(now())
+  lastUsedAt  DateTime?
+  revokedAt   DateTime?
+  replacedById String?     @db.VarChar(40) // set when a rotation replaced this key
+  scopes      Json?        // granted scopes; NULL = legacy key (content:read only)
+  expiresAt   DateTime?    // the key stops working at this time; NULL = no expiry
+  logs        ContentApiRequestLog[]
+
+  @@index([orgId, revokedAt])
+}
+
+model ContentApiRequestLog {
+  id        String        @id @default(cuid())
+  orgId     String
+  org       Organization  @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  keyId     String
+  key       ContentApiKey @relation(fields: [keyId], references: [id], onDelete: Cascade)
+  method    String        @db.VarChar(8)
+  path      String        @db.VarChar(200)
+  status    Int
+  ms        Int
+  at        DateTime      @default(now())
+
+  @@index([keyId, at])
+  @@index([orgId, at])
+}
+
+// ───── Visibility Agent: content research and generation pipeline (migration 47) ─────────────────────────────────
+/// A topic worth writing about for one organization, and (once built) the brief the article is written from.
+model ContentOpportunity {
+  id        String       @id @default(cuid())
+  orgId     String
+  org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  agentId   String?      @db.VarChar(40)
+  topic     String       @db.VarChar(200)
+  keyword   String       @db.VarChar(120)
+  intent    String       @default("informational") @db.VarChar(20)
+  rationale String       @db.VarChar(400)
+  source    String       @db.VarChar(12) // ai | rules | manual
+  brief     Json?
+  // new | briefed | queued | written | dismissed
+  status    String       @default("new") @db.VarChar(12)
+  postId    String?      @db.VarChar(40)
+  dedupeKey String       @db.VarChar(64) // normalised topic: the same idea is never stored twice for an organization
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  @@unique([orgId, dedupeKey])
+  @@index([orgId, status])
+}
+
+/// Background work for the content pipeline. One OPEN job per openKey (the key is cleared when the job ends), so the same work is never queued twice.
+model ContentJob {
+  id          String       @id @default(cuid())
+  orgId       String
+  org         Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  type        String       @db.VarChar(12) // discover | generate
+  openKey     String?      @unique @db.VarChar(120)
+  // queued | running | done | failed
+  status      String       @default("queued") @db.VarChar(8)
+  attempts    Int          @default(0)
+  runAfter    DateTime     @default(now())
+  lockedUntil DateTime?
+  payload     Json?
+  result      Json?
+  error       String?      @db.VarChar(300)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@index([status, runAfter])
+  @@index([orgId, status])
+}
+
+// ───── Visibility Agent: SEO intelligence and keywords (migration 48) ──────────────────────────────────────────────
+/// One read of an organization's public website. Progress is stored page by page (SeoPage), so a run that stops resumes where it left off.
+model SeoAudit {
+  id          String       @id @default(cuid())
+  orgId       String
+  org         Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  siteUrl     String       @db.VarChar(255)
+  // running | done | failed
+  status      String       @default("running") @db.VarChar(8)
+  // discover | pages | links | finalize | done
+  stage       String       @default("discover") @db.VarChar(10)
+  trigger     String       @default("manual") @db.VarChar(10) // manual | scheduled
+  maxPages    Int          @default(60)
+  pagesFound  Int          @default(0)
+  pagesChecked Int         @default(0)
+  pagesFailed Int          @default(0)
+  score       Int?
+  summary     Json?        // robots, sitemap, link checks, internal-link opportunities, what this audit cannot see
+  error       String?      @db.VarChar(300)
+  startedAt   DateTime     @default(now())
+  finishedAt  DateTime?
+  updatedAt   DateTime     @updatedAt
+  pages       SeoPage[]
+
+  @@index([orgId, startedAt])
+}
+
+model SeoPage {
+  id         String       @id @default(cuid())
+  orgId      String
+  org        Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  auditId    String
+  audit      SeoAudit     @relation(fields: [auditId], references: [id], onDelete: Cascade)
+  url        String       @db.VarChar(1000)
+  urlHash    String       @db.VarChar(64)
+  inSitemap  Boolean      @default(false)
+  // queued | ok | failed | blocked
+  status     String       @default("queued") @db.VarChar(8)
+  httpStatus Int?
+  facts      Json?
+  error      String?      @db.VarChar(200)
+  fetchedAt  DateTime?
+
+  @@unique([auditId, urlHash])
+  @@index([auditId, status])
+  @@index([orgId])
+}
+
+/// A problem found on the website. The same problem keeps one row across audits: it is "fixed" when a later audit no longer finds it,
+/// and a person can dismiss one they accept.
+model SeoIssue {
+  id          String       @id @default(cuid())
+  orgId       String
+  org         Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  fingerprint String       @db.VarChar(40)
+  code        String       @db.VarChar(32)
+  severity    String       @db.VarChar(8) // high | medium | low
+  url         String?      @db.VarChar(1000)
+  detail      String       @db.VarChar(500)
+  fix         String       @db.VarChar(500)
+  status      String       @default("open") @db.VarChar(10) // open | dismissed | fixed
+  firstSeenAt DateTime     @default(now())
+  lastSeenAt  DateTime     @default(now())
+  fixedAt     DateTime?
+  lastAuditId String?      @db.VarChar(40)
+
+  @@unique([orgId, fingerprint])
+  @@index([orgId, status, severity])
+}
+
+model Keyword {
+  id          String       @id @default(cuid())
+  orgId       String
+  org         Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  phrase      String       @db.VarChar(120)
+  phraseKey   String       @db.VarChar(40)
+  intent      String       @default("informational") @db.VarChar(14)
+  kind        String       @default("head") @db.VarChar(8) // head | longtail | question | local
+  source      String       @db.VarChar(8) // config | site | ai | rules | manual
+  // suggested | tracked | dismissed
+  status      String       @default("suggested") @db.VarChar(10)
+  // page | article | gap | unknown: does something on the site already target it?
+  coverage    String       @default("unknown") @db.VarChar(8)
+  mappedUrl   String?      @db.VarChar(1000)
+  mappedPostId String?     @db.VarChar(40)
+  note        String?      @db.VarChar(300)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@unique([orgId, phraseKey])
+  @@index([orgId, status, coverage])
+}
+
+// ───── Visibility Agent: signed webhooks (migration 50) ─────────────────────────────────────────────────────────────
+/// An address on the customer's side that RUNVAX tells when a published article changes. The signing secret is stored encrypted and shown once.
+model ContentWebhook {
+  id          String       @id @default(cuid())
+  orgId       String
+  org         Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  url         String       @db.VarChar(500)
+  events      Json         // list of event types; empty = all
+  secret      String       @db.Text // sealed (aes-256-gcm)
+  prevSecret  String?      @db.Text // the previous secret, still accepted while a rotation settles
+  prevSecretUntil DateTime?
+  // active | paused | disabled (disabled = switched off after repeated failures)
+  status      String       @default("active") @db.VarChar(10)
+  failureStreak Int        @default(0)
+  disabledReason String?   @db.VarChar(200)
+  lastDeliveryAt DateTime?
+  lastStatus  Int?
+  createdById String       @db.VarChar(40)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  deliveries  ContentWebhookDelivery[]
+
+  @@index([orgId, status])
+}
+
+/// One event for one webhook. The row id is the event id sent to the customer (stable across retries, so they can ignore repeats).
+model ContentWebhookDelivery {
+  id          String         @id
+  orgId       String
+  org         Organization   @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  webhookId   String
+  webhook     ContentWebhook @relation(fields: [webhookId], references: [id], onDelete: Cascade)
+  eventKey    String         @db.VarChar(120) // the same occurrence is never queued twice for a webhook
+  type        String         @db.VarChar(24)
+  postId      String?        @db.VarChar(40)
+  payload     Json
+  // pending | delivered | dead
+  status      String         @default("pending") @db.VarChar(10)
+  attempts    Int            @default(0)
+  nextAttemptAt DateTime     @default(now())
+  lockedUntil DateTime?
+  lastAttemptAt DateTime?
+  responseStatus Int?
+  error       String?        @db.VarChar(300)
+  durationMs  Int?
+  createdAt   DateTime       @default(now())
+  deliveredAt DateTime?
+
+  @@unique([webhookId, eventKey])
+  @@index([status, nextAttemptAt])
+  @@index([webhookId, createdAt])
+  @@index([orgId, createdAt])
 }
