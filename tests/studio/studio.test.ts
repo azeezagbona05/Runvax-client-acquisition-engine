@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { briefFromPrompt, planCampaign, rulesPlan } from '@/lib/studio/generate';
+import { LIMITS } from '@/lib/studio/types';
 import { sanitizeAdContent, sanitizeBrief, unsupportedClaim, missingFromBrief } from '@/lib/studio/sanitize';
 
 const PROMPT = "I want to promote my dental clinic's teeth whitening service in Lagos. My target customers are adults who want brighter teeth. I want to generate appointment enquiries.";
@@ -38,6 +39,11 @@ describe('claim filter', () => {
     expect(dropped).toBe(1);
     expect(content.platforms.google?.variants).toHaveLength(1);
     expect(content.platforms.meta).toBeUndefined();
+  });
+  it('limits match what the platforms publish; Meta is a recommendation, so a slightly long headline is kept and a clearly long one is dropped', () => {
+    expect(LIMITS).toMatchObject({ googleHeadline: 30, googleDescription: 90, metaHeadline: 27, metaHeadlineMax: 40, tiktokCaption: 100 });
+    const { content } = sanitizeAdContent({ platforms: { meta: { variants: [{ headline: 'Teeth whitening in Lagos now', primaryText: 'a' }, { headline: 'y'.repeat(41), primaryText: 'b' }] } } }, PROMPT);
+    expect(content.platforms.meta?.variants.map((v) => v.primaryText)).toEqual(['a']);
   });
 });
 
