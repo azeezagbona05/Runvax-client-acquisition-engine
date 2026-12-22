@@ -11,9 +11,11 @@ describe('prospect finder form', () => {
     expect(finderError('dental clinics', '')).toMatch(/location/i);
     expect(finderError('dental clinics', 'Lekki')).toBeNull();
   });
-  it('offers the V1 categories', () => {
-    expect(FINDER_INDUSTRIES).toContain('Dental Clinics');
-    expect(FINDER_INDUSTRIES).toHaveLength(24);
+  it('still offers the V1 categories, now inside a wider list with no duplicates', () => {
+    for (const v1 of ['Restaurants & Eateries', 'Dental Clinics', 'Law Firms', 'Gyms & Fitness Centers', 'Travel & Tour Agencies']) expect(FINDER_INDUSTRIES).toContain(v1);
+    expect(FINDER_INDUSTRIES.length).toBeGreaterThanOrEqual(24);
+    const lower = FINDER_INDUSTRIES.map((i) => i.toLowerCase());
+    expect(new Set(lower).size).toBe(lower.length);
   });
 });
 
