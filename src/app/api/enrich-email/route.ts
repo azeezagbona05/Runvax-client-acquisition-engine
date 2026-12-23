@@ -3,11 +3,7 @@ import { requireUser } from '@/lib/requireUser';
 import { rateLimit } from '@/lib/rateLimiter';
 import { safeFetch } from '@/lib/safeFetch';
 import { pickEmail, pickSiteEmail } from '@/lib/siteEmail';
-import { prisma } from '@/lib/prisma';
-import { useUserKeys } from '@/lib/integrations/keys';
-import { domainContacts, snovEnabled } from '@/lib/snov';
-import { chargeReveals, loadCredits } from '@/lib/emailCredits';
-import { emailStatusOf, engineDomain as normalizeDomain, runEngine } from '@/lib/emailEngineApp';
+import { emailStatusOf, runEngine } from '@/lib/emailEngineApp';
 
 type Found = { email: string; source: string; status?: string; statusNote?: string; [k: string]: unknown };
 /** Every returned email carries a status badge. Checks are DNS-level only (no mailbox probing, nothing sent). */
@@ -258,24 +254,6 @@ async function tryEngine(website: string): Promise<{ email: string; source: stri
   return best ? { email: best.email, source: 'website', sourceUrl: best.sources[0]?.url, status: best.verification.status } : null;
 }
 
-// ── Snov fallback: only when the site publishes no email, the account is on a paid plan, the user agreed to spend
-// reveals, and a reveal is in hand. Charged 1 reveal only when an email is actually returned. ──
-async function trySnov(userId: string, website: string): Promise<{ email: string; source: string; person?: string; title?: string; balance: number | null; status?: string; statusNote?: string } | null> {
-  const domain = normalizeDomain(website);
-  if (!domain || !snovEnabled()) return null;
-  const u = await prisma.user.findUnique({ where: { id: userId }, select: { plan: true } });
-  if (!u || u.plan === 'free') return null;
-  if ((await loadCredits(userId)).total <= 0) return null;
-  if (!rateLimit(`enrich-email-snov:${userId}`, { maxRequests: 100, windowMs: 3_600_000 }).ok) return null;
-  let contacts;
-  try { contacts = await domainContacts(domain, { max: 1 }); } catch (e) { console.error('[enrich-email] snov', e instanceof Error ? e.message : e); return null; }
-  const c = contacts.find((x) => x.email);
-  if (!c?.email) return null;
-  const charge = await chargeReveals(userId, [c.email]);
-  if (charge.unaffordable.length) return null;
-  return { email: c.email, source: 'snov', person: c.name, title: c.position, balance: charge.summary.total, ...(c.smtpStatus === 'valid' ? { status: 'VERIFIED', statusNote: 'Snov confirmed the mailbox.' } : {}) };
-}
-
 // ── Facebook About page ──
 async function tryFacebook(url: string): Promise<{ email: string; source: string } | null> {
   const base = url.replace(/\/$/, '').split('?')[0];
@@ -378,17 +356,14 @@ export async function POST(req: NextRequest) {
   const user = await requireUser(req);
   if (!user.ok) return user.response;
   if (!rateLimit(`enrich-email:${user.userId}`, { maxRequests: 120, windowMs: 60_000 }).ok) return NextResponse.json({ error: 'Too many requests' }, { status: 429 });
-  const { website, name, location, phone, useCredits, skipEngine } = await req.json() as {
+  const { website, name, location, phone, skipEngine } = await req.json() as {
     website?: string;
     name?: string;
     location?: string;
     phone?: string;
-    /** The user agreed to spend email reveals on a Snov lookup when nothing free finds an email. */
-    useCredits?: boolean;
     /** Admin Prospect Lab: run the old sources only, to compare them with the engine. */
     skipEngine?: boolean;
   };
-  const isSite = !!website && !/facebook\.com|instagram\.com/i.test(website) && /^https?:\/\/|\./.test(website);
 
   if (!website && !name) return NextResponse.json({ email: null, source: null });
 
@@ -411,14 +386,7 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  // Last resort for a business with a website: Snov (paid, only with the user's consent).
-  const snovLast = async () => {
-    if (useCredits !== true || !isSite || skipEngine === true) return null;
-    await useUserKeys(user.userId);
-    return trySnov(user.userId, website!);
-  };
-
-  if (!name) { const sv = await snovLast(); return NextResponse.json(sv ? await withStatus(sv) : { email: null, source: null }); }
+  if (!name) return NextResponse.json({ email: null, source: null });
 
   // ── 2. Nigerian directories ──
   // Phone number is the key link: the number they registered with Google is the
@@ -463,7 +431,5 @@ export async function POST(req: NextRequest) {
     if (r.status === 'fulfilled' && r.value) return NextResponse.json(await withStatus(r.value));
   }
 
-  const sv = await snovLast();
-  if (sv) return NextResponse.json(await withStatus(sv));
   return NextResponse.json({ email: null, source: null });
 }
