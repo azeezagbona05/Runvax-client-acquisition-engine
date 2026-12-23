@@ -1,16 +1,27 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getToken } from 'next-auth/jwt';
-import { homeRedirect } from '@/lib/v2Preference';
+import { APP_MATCHERS, realPath, shortPath, touchesApp } from '@/lib/appPaths';
 import { adminTokenValid } from '@/lib/adminSessionShared';
 
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
-  // RUNVAX 2.0 is the default for everyone: signed in, the classic home page and classic finder hand on to it before they are drawn.
-  if (pathname === '/' || pathname === '/find') {
-    const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
-    const to = homeRedirect({ pathname, signedIn: !!token });
-    if (to) return NextResponse.redirect(new URL(to, req.url));
+  // RUNVAX 2.0 has no /client-acquisition in its address: a signed-in person's `/` and `/leads` are drawn from the real folder, and the
+  // prefixed address is sent to the short one. Signed out, `/` stays the public home page.
+  if (touchesApp(pathname)) {
+    const appToken = await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
+    const real = realPath(pathname, !!appToken);
+    if (real) {
+      const url = req.nextUrl.clone();
+      url.pathname = real;
+      return NextResponse.rewrite(url);
+    }
+    const short = shortPath(pathname, !!appToken);
+    if (short !== null && (req.method === 'GET' || req.method === 'HEAD')) {
+      const url = req.nextUrl.clone();
+      url.pathname = short;
+      return NextResponse.redirect(url, 308);
+    }
     return NextResponse.next();
   }
 
@@ -48,5 +59,5 @@ export async function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/', '/find', '/admin/:path*', '/growth', '/growth/:path*', '/acquisition', '/acquisition/:path*'],
+  matcher: [...APP_MATCHERS, '/admin/:path*', '/growth', '/growth/:path*', '/acquisition', '/acquisition/:path*'],
 };

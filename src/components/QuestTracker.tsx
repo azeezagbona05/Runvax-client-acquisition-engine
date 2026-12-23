@@ -1,8 +1,9 @@
 'use client';
 
+import { useAppPathname } from '@/lib/useAppPathname';
+
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { useProspects } from '@/context/ProspectsContext';
 import { Target, Check, X, ChevronRight, Minus, Trophy } from 'lucide-react';
@@ -29,7 +30,7 @@ function Confetti() {
 export default function QuestTracker() {
   const { data: session } = useSession();
   const { prospects } = useProspects();
-  const pathname = usePathname();
+  const pathname = useAppPathname();
   const [open, setOpen] = useState(false);
   const [hidden, setHidden] = useState(true);   // assume hidden until localStorage checked
   const [celebrated, setCelebrated] = useState(false);

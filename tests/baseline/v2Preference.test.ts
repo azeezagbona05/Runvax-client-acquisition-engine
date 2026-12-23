@@ -41,17 +41,11 @@ describe('remembering that someone chose RUNVAX 2.0', () => {
   });
 });
 
-describe('where the classic entry pages send someone', () => {
-  it('every signed-in person goes to RUNVAX 2.0 from the home page and the classic finder, with no choice needed', () => {
-    expect(homeRedirect({ pathname: '/', signedIn: true })).toBe('/client-acquisition');
-    expect(homeRedirect({ pathname: '/find', signedIn: true })).toBe('/client-acquisition');
-  });
-  it('nobody else is moved: not signed out, not on other pages', () => {
+describe('the classic entry pages', () => {
+  it('are no longer redirected: the middleware draws 2.0 at the same address instead', () => {
+    expect(homeRedirect({ pathname: '/', signedIn: true })).toBeNull();
+    expect(homeRedirect({ pathname: '/find', signedIn: true })).toBeNull();
     expect(homeRedirect({ pathname: '/', signedIn: false })).toBeNull();
-    expect(homeRedirect({ pathname: '/find', signedIn: false })).toBeNull();
-    expect(homeRedirect({ pathname: '/pricing', signedIn: true })).toBeNull();
-    expect(homeRedirect({ pathname: '/dashboard', signedIn: true })).toBeNull();
-    expect(homeRedirect({ pathname: '/client-acquisition', signedIn: true })).toBeNull();
   });
 });
 

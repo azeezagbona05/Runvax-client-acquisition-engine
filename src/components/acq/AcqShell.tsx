@@ -1,10 +1,11 @@
 'use client';
 
+import { useAppPathname } from '@/lib/useAppPathname';
 import CelebrationHost from './CelebrationHost';
 import { celebrate, markSwitched, takeSwitchCelebration } from '@/lib/celebrate';
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import { signOut, useSession } from 'next-auth/react';
 import {
   Activity, BarChart3, BookOpen, Bot, Code2, Building2, Calendar, CheckSquare, CircleDot, FileText, Filter, LayoutDashboard, LayoutTemplate, Mail, MessagesSquare, PanelsTopLeft, PlusCircle, SlidersHorizontal, UserPlus,
@@ -196,7 +197,7 @@ function GateCard({ gate }: { gate: 'signin' | 'locked' | 'unverified' | 'setup'
 
 export default function AcqShell({ children, crm = false }: { children: ReactNode; crm?: boolean }) {
   const { pricingVisible } = useSiteStatus();
-  const pathname = usePathname();
+  const pathname = useAppPathname();
   const { data, gate, guest, reload } = useAcq();
   const { version: orgVersion } = useOrg();
   const { triggerUpgrade } = useUpgrade();

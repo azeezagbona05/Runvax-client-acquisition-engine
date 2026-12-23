@@ -1,8 +1,9 @@
 'use client';
 
+import { useAppPathname } from '@/lib/useAppPathname';
+
 import React, { useState, useCallback, useRef, useEffect } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
 import { useSession, signOut } from 'next-auth/react';
 import { useProspects } from '@/context/ProspectsContext';
 import {
@@ -14,7 +15,7 @@ import StartTrialButton from './StartTrialButton';
 
 export default function Nav() {
   const { pricingVisible } = useSiteStatus();
-  const pathname  = usePathname();
+  const pathname  = useAppPathname();
   const { prospects } = useProspects();
   const { theme, toggle } = useTheme();
   const { data: session, status } = useSession();

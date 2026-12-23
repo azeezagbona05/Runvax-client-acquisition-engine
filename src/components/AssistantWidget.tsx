@@ -1,8 +1,9 @@
 'use client';
 
+import { useAppPathname } from '@/lib/useAppPathname';
+
 import { useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
 import {
   Sparkles, X, Minus, Send, Loader2, RotateCcw, Mail, ArrowRight, AlertCircle,
 } from 'lucide-react';
@@ -135,7 +136,7 @@ function RichText({ text }: { text: string }) {
 }
 
 export default function AssistantWidget() {
-  const pathname = usePathname();
+  const pathname = useAppPathname();
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');

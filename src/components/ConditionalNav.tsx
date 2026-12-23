@@ -1,6 +1,7 @@
 'use client';
 
-import { usePathname } from 'next/navigation';
+import { useAppPathname } from '@/lib/useAppPathname';
+
 import { useSession } from 'next-auth/react';
 import Nav from './Nav';
 import Sidebar from './Sidebar';
@@ -15,7 +16,7 @@ import { SidebarProvider, useSidebar } from '@/context/SidebarContext';
 
 function AppShell({ children }: { children: React.ReactNode }) {
   const { collapsed } = useSidebar();
-  const pathname = usePathname();
+  const pathname = useAppPathname();
   const isAuth = pathname.startsWith('/auth');
   // Signed-out visitors get no sidebar (nothing to navigate yet); it appears once they sign in.
   const { status } = useSession();
@@ -47,7 +48,7 @@ function AppShell({ children }: { children: React.ReactNode }) {
 }
 
 export default function ConditionalNav({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname();
+  const pathname = useAppPathname();
 
   // Admin routes, public demo sites, campaign landing pages (/c/, a business's own page: no RUNVAX chrome), Client Acquisition and the Growth Command Centre have their own standalone layout
   if (pathname.startsWith('/admin') || pathname.startsWith('/demo') || pathname.startsWith('/chat') || pathname.startsWith('/c/') || pathname.startsWith('/client-acquisition') || pathname === '/crm' || pathname.startsWith('/crm/') || pathname === '/growth' || pathname.startsWith('/growth/')) return <>{children}</>;
