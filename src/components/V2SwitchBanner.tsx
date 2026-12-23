@@ -7,7 +7,7 @@ import { useSession } from 'next-auth/react';
 import { ArrowRight, Globe2, Sparkles, Target, Users, X } from 'lucide-react';
 import { LANDING_HOME } from '@/lib/home';
 import { markSwitched } from '@/lib/celebrate';
-import { prefersV2 } from '@/lib/v2Preference';
+import { invitesToV2, prefersV2 } from '@/lib/v2Preference';
 
 const BANNER_KEY = 'runvax_v2_switch_dismissed_at';
 const POPUP_KEY = 'runvax_v2_popup_seen_at';
@@ -37,8 +37,9 @@ export default function V2SwitchBanner() {
     if (status === 'authenticated' && pathname === '/' && prefersV2()) router.replace(LANDING_HOME);
   }, [status, pathname, router]);
 
+  const invite = invitesToV2(pathname);
   useEffect(() => {
-    if (status !== 'authenticated') return;
+    if (status !== 'authenticated' || !invite) { setBanner(false); setPopup(false); return; }
     setBanner(!recent(BANNER_KEY, BANNER_SNOOZE_MS));
     if (recent(POPUP_KEY, POPUP_SNOOZE_MS)) return;
     const t = setTimeout(() => {
@@ -46,7 +47,7 @@ export default function V2SwitchBanner() {
       if (!document.querySelector('[role="dialog"]')) setPopup(true);
     }, POPUP_DELAY_MS);
     return () => clearTimeout(t);
-  }, [status]);
+  }, [status, invite]);
 
   const closePopup = useCallback(() => { stamp(POPUP_KEY); setPopup(false); }, []);
   useEffect(() => {
@@ -55,6 +56,8 @@ export default function V2SwitchBanner() {
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   }, [popup, closePopup]);
+
+  if (!invite) return null;
 
   return (
     <>
