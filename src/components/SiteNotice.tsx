@@ -1,8 +1,9 @@
 'use client';
 
+import { useAppPathname } from '@/lib/useAppPathname';
+
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { Info, CheckCircle2, AlertTriangle, X, Wrench } from 'lucide-react';
 import { useSiteStatus } from '@/context/SiteStatusContext';
@@ -56,7 +57,7 @@ const APP_PATHS = ['/client-acquisition', '/crm', '/command-centre', '/dashboard
  */
 export function MaintenanceScreen() {
   const s = useSiteStatus();
-  const pathname = usePathname() ?? '';
+  const pathname = useAppPathname() ?? '';
   const { data: session } = useSession();
   if (!s.maintenance.on) return null;
   if ((session?.user as { isAdmin?: boolean } | undefined)?.isAdmin) return null;

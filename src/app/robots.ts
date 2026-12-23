@@ -1,7 +1,8 @@
 import { MetadataRoute } from 'next';
 import { SITE_URL } from '@/lib/seo';
+import { APP_SECTIONS } from '@/lib/appPaths';
 
-const DISALLOWED = ['/api/', '/admin/', '/growth', '/settings', '/pipeline', '/dashboard', '/auth/', '/crm', '/client-acquisition', '/acquisition', '/command-centre', '/claim-pro'];
+const DISALLOWED = ['/api/', '/admin/', '/growth', '/settings', '/pipeline', '/dashboard', '/auth/', '/crm', '/client-acquisition', '/acquisition', '/command-centre', '/claim-pro', ...APP_SECTIONS.filter((s) => s !== 'find' && s !== 'settings').map((s) => `/${s}`)];
 
 export default function robots(): MetadataRoute.Robots {
   return {

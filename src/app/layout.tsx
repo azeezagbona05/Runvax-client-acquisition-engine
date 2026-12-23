@@ -8,6 +8,7 @@ import { UpgradeProvider } from '@/context/UpgradeContext';
 import { PlanFeaturesProvider } from '@/context/PlanFeaturesContext';
 import ConditionalNav from '@/components/ConditionalNav';
 import AuthProvider from '@/components/AuthProvider';
+import { AppPathProvider } from '@/lib/useAppPathname';
 import InstallBanner from '@/components/InstallBanner';
 import WaDailyCounter from '@/components/WaDailyCounter';
 import { ToastProvider } from '@/components/Toast';
@@ -110,6 +111,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body className={`${inter.className} bg-gray-950 text-white antialiased`}>
         <AuthProvider>
+          <AppPathProvider>
           <SiteStatusProvider>
           <ThemeProvider>
             <ProspectsProvider>
@@ -131,6 +133,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             </ProspectsProvider>
           </ThemeProvider>
           </SiteStatusProvider>
+          </AppPathProvider>
         </AuthProvider>
       </body>
     </html>

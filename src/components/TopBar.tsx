@@ -1,8 +1,9 @@
 'use client';
 
+import { useAppPathname } from '@/lib/useAppPathname';
+
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { useProspects } from '@/context/ProspectsContext';
 import { Search, Bell, ChevronRight, Zap, Sun, Moon } from 'lucide-react';
@@ -32,7 +33,7 @@ export default function TopBar() {
   const { theme, toggle } = useTheme();
   const { data: session } = useSession();
   const { prospects } = useProspects();
-  const pathname = usePathname();
+  const pathname = useAppPathname();
   const [usage, setUsage] = useState<Usage | null>(null);
   const [showNotif, setShowNotif] = useState(false);
   const notifRef = useRef<HTMLDivElement>(null);
