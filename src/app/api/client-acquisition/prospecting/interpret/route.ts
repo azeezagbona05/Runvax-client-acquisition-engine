@@ -29,7 +29,13 @@ export async function POST(req: NextRequest) {
   try {
     const r = await generate({ prompt: interpretPrompt(text), system: INTERPRET_SYSTEM, json: true, temperature: 0, maxTokens: 700, feature: 'prospect_filter' });
     return NextResponse.json({ ...validateInterpretation(extractJson(r.text)), peopleReady: apolloEnabled() });
-  } catch {
-    return NextResponse.json({ error: 'Could not read that request. Try naming an industry and a place.' }, { status: 502 });
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    console.error('[prospect-interpret] failed:', msg);
+    const status = (e as { status?: number })?.status;
+    if (status === 401 || /api key|incorrect api key/i.test(msg)) return NextResponse.json({ error: 'The AI provider rejected this workspace\'s API key. Check the AI key in the environment settings.' }, { status: 502 });
+    if (status === 429 || /quota|rate limit|billing/i.test(msg)) return NextResponse.json({ error: 'The AI provider is out of quota or rate-limited right now. Try again shortly or check billing.' }, { status: 502 });
+    if (e instanceof SyntaxError) return NextResponse.json({ error: 'The AI reply could not be read. Try again, or name an industry and a place.' }, { status: 502 });
+    return NextResponse.json({ error: 'Could not reach the AI service. Try again in a moment.' }, { status: 502 });
   }
 }

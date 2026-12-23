@@ -37,7 +37,7 @@ export interface GenerateResult {
   outputTokens?: number;
 }
 
-const GEMINI_DEFAULT_MODEL = 'gemini-2.0-flash';
+const GEMINI_DEFAULT_MODEL = process.env.GEMINI_MODEL || 'gemini-flash-latest'; // alias, so a retired version cannot break every AI feature again
 const OPENAI_DEFAULT_MODEL = 'gpt-4o';
 const GROQ_DEFAULT_MODEL   = 'llama-3.3-70b-versatile';
 

@@ -13,6 +13,9 @@ export interface ProspectRecord {
   verified: boolean;
   /** A person with a decision-maker title was found. */
   decisionMaker: boolean;
+  /** The best-fit person found at the business, and their title (empty until contacts are looked up). */
+  person?: string;
+  title?: string;
   /** Every email found for it, joined. */
   emailText: string;
   /** Lower-cased text the free-text search looks in: name, category, address, phone, website, area, emails, people and titles. */
@@ -23,7 +26,8 @@ export function makeRecord(b: FinderBusiness, extra: { contact: ContactState; em
   const emails = (extra.emails ?? []).filter(Boolean);
   const text = [b.name, b.category, b.address, b.phone, b.website, b.foundBy, ...emails, ...(extra.people ?? []).flatMap((p) => [p.name, p.title])]
     .filter(Boolean).join(' \u0001 ').toLowerCase();
-  return { b, contact: extra.contact, hasEmail: emails.length > 0, verified: !!extra.verified, decisionMaker: !!extra.decisionMaker, emailText: emails.join(' '), text };
+  const top = (extra.people ?? [])[0];
+  return { b, contact: extra.contact, ...(top?.name ? { person: top.name, title: top.title ?? '' } : {}), hasEmail: emails.length > 0, verified: !!extra.verified, decisionMaker: !!extra.decisionMaker, emailText: emails.join(' '), text };
 }
 
 // ── Free-text search ────────────────────────────────────────────────────────
