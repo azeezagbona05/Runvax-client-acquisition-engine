@@ -3672,6 +3672,8 @@ model WhatsAppPhoneNumber {
   messagingTier String?             @db.VarChar(32)
   // Meta's own status for the number (for example CONNECTED), kept as reported
   metaStatus    String?             @db.VarChar(32)
+  // The number's two-step verification PIN that RUNVAX set when registering it for the Cloud API (sealed; never returned). Needed to register the number again.
+  sealedPin     String?             @db.Text
   coexistence   Boolean             @default(false)
   lastSyncAt    DateTime?
   createdAt     DateTime            @default(now())
@@ -3752,6 +3754,8 @@ model WhatsAppMessage {
   // received | queued | sent | delivered | read | failed
   status            String              @db.VarChar(10)
   templateName      String?             @db.VarChar(120)
+  // File details for a media message (id, kind, type, name, size). The file itself stays with Meta and is fetched on demand; RUNVAX does not store it.
+  media             Json?
   errorCode         String?             @db.VarChar(20)
   errorTitle        String?             @db.VarChar(200)
   sentAt            DateTime?

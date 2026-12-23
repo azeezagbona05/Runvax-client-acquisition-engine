@@ -50,6 +50,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
 
     // Legal
     { url: `${SITE_URL}/privacy`,      lastModified: new Date('2026-07-01'), changeFrequency: 'yearly',  priority: 0.2 },
+    { url: `${SITE_URL}/data-deletion`, lastModified: new Date('2026-12-23'), changeFrequency: 'yearly',  priority: 0.2 },
     { url: `${SITE_URL}/terms`,        lastModified: new Date('2026-07-01'), changeFrequency: 'yearly',  priority: 0.2 },
 
     // Blog posts

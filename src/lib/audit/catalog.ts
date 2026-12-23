@@ -112,6 +112,8 @@ export const ACTIONS_CATALOG: Record<string, Def> = {
   'integration.whatsapp.deployment_created': d('agents', 'Created a WhatsApp agent deployment'), 'integration.whatsapp.deployment_updated': d('agents', 'Changed a WhatsApp agent deployment'),
   'integration.whatsapp.deployment_activated': d('agents', 'Activated a WhatsApp agent deployment'), 'integration.whatsapp.deployment_paused': d('agents', 'Paused a WhatsApp agent deployment'),
   'integration.whatsapp.deployment_deleted': d('agents', 'Removed a WhatsApp agent deployment'), 'integration.whatsapp.agent_assigned': d('agents', 'Assigned an agent to a WhatsApp number'),
+  'whatsapp.takeover': d('agents', 'Team member took over a WhatsApp conversation'), 'whatsapp.released': d('agents', 'WhatsApp conversation handed back to the AI'),
+  'integration.whatsapp.templates_synced': d('agents', 'Synced WhatsApp message templates'), 'whatsapp.template.status_changed': d('agents', 'A WhatsApp template changed approval status'), 'whatsapp.template.sent': d('agents', 'Team member sent a WhatsApp template'), 'whatsapp.offboarded': d('agents', 'WhatsApp account was disconnected from RUNVAX on Meta’s side'), 'whatsapp.media.sent': d('agents', 'Team member sent a WhatsApp file'),
   'whatsapp.reauth_required': d('agents', 'WhatsApp needs to be authorized again'),
   'whatsapp.conversation.started': d('agents', 'New WhatsApp conversation'), 'whatsapp.delivery_failed': d('agents', 'WhatsApp message could not be delivered'),
   // Audit itself

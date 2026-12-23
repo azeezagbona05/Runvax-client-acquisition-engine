@@ -7,7 +7,7 @@ export interface Section { id: string; group: string; label: string; href: strin
 
 const AC = '/client-acquisition';
 
-export function sections(crm: boolean, opts: { career?: boolean } = {}): Section[] {
+export function sections(crm: boolean, opts: { career?: boolean; whatsapp?: boolean } = {}): Section[] {
   return [
     { id: 'studio', group: 'Acquire customers', label: 'Campaign Studio', href: `${AC}/campaigns`, menu: true, tabs: [
       { label: 'Create campaign', href: `${AC}/automation` }, { label: 'Campaigns', href: `${AC}/campaigns` }, { label: 'Landing pages', href: `${AC}/campaign-studio` },
@@ -43,6 +43,7 @@ export function sections(crm: boolean, opts: { career?: boolean } = {}): Section
       { label: 'Deployments', href: `${AC}/receptionist/deployments` }, { label: 'Analytics', href: `${AC}/receptionist/analytics` }, { label: 'Settings', href: `${AC}/receptionist/settings` },
     ] },
     { id: 'telegram', group: 'Channels & Integrations', label: 'Telegram', href: `${AC}/channels/telegram`, tabs: [] },
+    ...(opts.whatsapp ? [{ id: 'whatsapp', group: 'Channels & Integrations', label: 'WhatsApp', href: `${AC}/channels/whatsapp`, tabs: [] }] : []),
     { id: 'integrations', group: 'Channels & Integrations', label: 'Other integrations', href: `${AC}/integrations`, tabs: [] },
     { id: 'settings', group: 'Workspace', label: 'Settings', href: `${AC}/settings`, tabs: [] },
   ];
