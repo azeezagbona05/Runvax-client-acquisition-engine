@@ -111,7 +111,7 @@ export default function ProspectFinder({ onAdded, seed, targets }: { onAdded: (m
   const [sidebar, setSidebar] = useState(false);
   const [elig, setElig] = useState<Eligibility | null>(null);
   const [checking, setChecking] = useState(false);
-  const [colVis, setColVis] = useState<VisibilityState>({ reviews: false });
+  const [colVis, setColVis] = useState<VisibilityState>({ reviews: false, address: false });
   const seen = useRef(new Set<string>());
   const stop = useRef(false);
   useEffect(() => () => { stop.current = true; }, []);
@@ -791,7 +791,7 @@ export default function ProspectFinder({ onAdded, seed, targets }: { onAdded: (m
                       const href = b.website ? (/^https?:\/\//i.test(b.website) ? b.website : `https://${b.website}`) : '';
                       const cells: Record<string, ReactNode> = {
                         check: <td key="check" data-cell="check"><input type="checkbox" aria-label={`Select ${b.name}`} checked={picked.has(b.id)} onChange={() => toggle(b.id)} style={{ accentColor: '#9333ea' }} /></td>,
-                        name: <td key="name" data-cell="biz" style={{ maxWidth: 260 }} title={b.foundBy && b.foundBy !== 'First search' ? `Found by: ${b.foundBy}` : undefined}>
+                        name: <td key="name" data-cell="biz" style={{ maxWidth: 240 }} title={b.foundBy && b.foundBy !== 'First search' ? `Found by: ${b.foundBy}` : undefined}>
                             <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                               <BizLogo name={b.name} website={b.website} />
                               <span style={{ minWidth: 0 }}>
@@ -806,10 +806,10 @@ export default function ProspectFinder({ onAdded, seed, targets }: { onAdded: (m
                           </td>,
                         address: <td key="address" data-cell="addr" className="acq-muted" style={{ maxWidth: 260 }}>{b.address ? <span className="acq-addr" title={b.address}>{b.address}</span> : <span className="acq-faint">—</span>}</td>,
                         phone: <td key="phone" data-cell="phone" style={{ whiteSpace: 'nowrap' }}>{b.phone || <span className="acq-faint">No phone</span>}</td>,
-                        website: <td key="website" data-cell="web" style={{ maxWidth: 200 }}>{href ? <a href={href} target="_blank" rel="noopener noreferrer" className="acq-quiet-link" title={host} style={{ display: 'block', maxWidth: 190, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{host}</a> : <span className="acq-faint">No website</span>}</td>,
+                        website: <td key="website" data-cell="web" style={{ maxWidth: 150 }}>{href ? <a href={href} target="_blank" rel="noopener noreferrer" className="acq-quiet-link" title={host} style={{ display: 'block', maxWidth: 140, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{host}</a> : <span className="acq-faint">No website</span>}</td>,
                         rating: <td key="rating" data-cell="rating" style={{ whiteSpace: 'nowrap' }}>{typeof b.rating === 'number' ? <span style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}><Star size={12} style={{ color: '#f59e0b' }} /><b style={{ fontWeight: 600 }}>{b.rating}</b>{b.reviewCount ? <span className="acq-faint" style={{ fontSize: 12 }}>({b.reviewCount})</span> : null}</span> : <span className="acq-faint">—</span>}</td>,
-                        person: <td key="person" data-cell="person" style={{ minWidth: 130 }}>{(() => { const l = peopleOf(b) ?? []; return l.length ? <span style={{ fontSize: 13 }}><b style={{ fontWeight: 600 }}>{l[0].name}</b>{l.length > 1 ? <span className="acq-faint"> +{l.length - 1} more</span> : null}</span> : <span className="acq-faint" title="Select this business and click Find contacts">{people[b.id]?.state === 'loading' ? 'Looking…' : '—'}</span>; })()}</td>,
-                        title: <td key="title" data-cell="title" style={{ minWidth: 130 }}>{(() => { const l = peopleOf(b) ?? []; const t = l[0]?.title; return t ? <span style={{ fontSize: 13 }}>{t}{hasTargets(targets) && titleScore(t, targets) > 0 ? <span className={`acq-pill ${titleScore(t, targets) === 2 ? 'acq-pill-green' : 'acq-pill-amber'}`} style={{ marginLeft: 6 }} title={titleScore(t, targets) === 2 ? 'Matches the title you asked for.' : 'Fits the seniority you asked for.'}>{titleScore(t, targets) === 2 ? 'Match' : 'Senior'}</span> : null}</span> : <span className="acq-faint">—</span>; })()}</td>,
+                        person: <td key="person" data-cell="person" style={{ maxWidth: 140 }}>{(() => { const l = peopleOf(b) ?? []; return l.length ? <span style={{ fontSize: 13 }}><b style={{ fontWeight: 600 }}>{l[0].name}</b>{l.length > 1 ? <span className="acq-faint"> +{l.length - 1} more</span> : null}</span> : <span className="acq-faint" title="Select this business and click Find contacts">{people[b.id]?.state === 'loading' ? 'Looking…' : '—'}</span>; })()}</td>,
+                        title: <td key="title" data-cell="title" style={{ maxWidth: 150 }}>{(() => { const l = peopleOf(b) ?? []; const t = l[0]?.title; return t ? <span style={{ fontSize: 13 }}>{t}{hasTargets(targets) && titleScore(t, targets) > 0 ? <span className={`acq-pill ${titleScore(t, targets) === 2 ? 'acq-pill-green' : 'acq-pill-amber'}`} style={{ marginLeft: 6 }} title={titleScore(t, targets) === 2 ? 'Matches the title you asked for.' : 'Fits the seniority you asked for.'}>{titleScore(t, targets) === 2 ? 'Match' : 'Senior'}</span> : null}</span> : <span className="acq-faint">—</span>; })()}</td>,
                         contact: <td key="contact" data-cell="email" style={{ minWidth: 220 }}>{contactBlock(b)}</td>,
                         reviews: <td key="reviews" data-cell="reviews" style={{ whiteSpace: 'nowrap' }}>{b.reviewCount ? b.reviewCount.toLocaleString('en-US') : <span className="acq-faint">0</span>}</td>,
                       };
