@@ -792,10 +792,10 @@ export default function SettingsPage() {
           </p>
           <p className="text-gray-500 text-sm mt-2">
             Organization settings:{' '}
-            <a href="/settings/activity" className="text-purple-300 hover:text-purple-200 underline underline-offset-2">Activity</a>{' · '}
-            <a href="/settings/security-audit" className="text-purple-300 hover:text-purple-200 underline underline-offset-2">Security &amp; Audit</a>{' · '}
-            <a href="/client-acquisition/crm" className="text-purple-300 hover:text-purple-200 underline underline-offset-2">Team</a>{' · '}
-            <a href="/settings/api-keys" className="text-purple-300 hover:text-purple-200 underline underline-offset-2">API keys</a>
+            <a href="/client-acquisition/settings/activity" className="text-purple-300 hover:text-purple-200 underline underline-offset-2">Activity</a>{' · '}
+            <a href="/client-acquisition/settings/security-audit" className="text-purple-300 hover:text-purple-200 underline underline-offset-2">Security &amp; Audit</a>{' · '}
+            <a href="/client-acquisition/settings/team" className="text-purple-300 hover:text-purple-200 underline underline-offset-2">Team</a>{' · '}
+            <a href="/client-acquisition/settings/api-keys" className="text-purple-300 hover:text-purple-200 underline underline-offset-2">API keys</a>
           </p>
         </div>
 

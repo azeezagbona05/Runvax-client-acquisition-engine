@@ -44,7 +44,7 @@ export default function PublishingTab() {
       <Card title="Connect your website">
         <p className="acq-sub" style={{ fontSize: 13.5, marginBottom: 10 }}>Your website reads your published articles from RUNVAX with an API key. RUNVAX never logs in to your site, and the key can only read published articles.</p>
         <ol style={{ margin: '0 0 12px', paddingLeft: 22, fontSize: 13.5, display: 'grid', gap: 4, listStyle: 'decimal' }}>
-          <li>Make a key in <Link className="acq-link" href="/settings/api-keys">Settings → API Keys</Link>. It is shown once.</li>
+          <li>Make a key in <Link className="acq-link" href="/client-acquisition/settings/api-keys">Settings → API Keys</Link>. It is shown once.</li>
           <li>Keep it on your server (an environment variable), never in browser code.</li>
           <li>Fetch <code>{origin}/api/v1/content/posts</code> and show the articles on your blog page.</li>
         </ol>

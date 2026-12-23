@@ -62,7 +62,7 @@ export default function ApiDocs() {
     <main style={{ maxWidth: 820, margin: '0 auto', padding: '40px 16px 80px', fontSize: 15, lineHeight: 1.6, color: '#1f2937' }}>
       <h1 style={{ fontSize: 30, fontWeight: 800, margin: 0 }}>RUNVAX API</h1>
       <p style={{ color: '#4b5563' }}>Version 1. Read your organization’s published articles from your own website or app. Base URL: <code>{BASE}</code></p>
-      <p style={{ fontSize: 13, color: '#6b7280' }}>Manage keys in <Link href="/settings/api-keys" style={{ color: '#6d28d9' }}>Settings → API Keys</Link> (owners and admins).</p>
+      <p style={{ fontSize: 13, color: '#6b7280' }}>Manage keys in <Link href="/client-acquisition/settings/api-keys" style={{ color: '#6d28d9' }}>Settings → API Keys</Link> (owners and admins).</p>
 
       <h2 style={h2}>Authentication</h2>
       <p>Create a key in Settings → API Keys. Send it as a bearer token on every request:</p>

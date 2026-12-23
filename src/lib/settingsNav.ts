@@ -11,13 +11,13 @@ export interface SettingsGroup { label: string; items: SettingsItem[] }
 
 export const SETTINGS_NAV: SettingsGroup[] = [
   { label: 'General', items: [
-    { id: 'profile', label: 'Profile', blurb: 'Your name, agency details and sender identity.', scope: 'personal', href: '/settings?tab=profile' },
+    { id: 'profile', label: 'Profile', blurb: 'Your name, agency details and sender identity.', scope: 'personal', href: '/client-acquisition/settings?tab=profile' },
     { id: 'appearance', label: 'Appearance', blurb: 'Light, dark, or match your device.', scope: 'personal', built: true },
     { id: 'notifications', label: 'Notifications', blurb: 'Whether you get tips and offers by email.', scope: 'personal', built: true },
-    { id: 'security', label: 'Security', blurb: 'Face ID, fingerprint and PIN sign-in.', scope: 'personal', href: '/settings?tab=security' },
+    { id: 'security', label: 'Security', blurb: 'Face ID, fingerprint and PIN sign-in.', scope: 'personal', href: '/client-acquisition/settings?tab=security' },
   ] },
   { label: 'Organization', items: [
-    { id: 'team', label: 'Team', blurb: 'Members, roles and invitations.', scope: 'org', href: '/client-acquisition/crm' },
+    { id: 'team', label: 'Team', blurb: 'Members, roles and invitations.', scope: 'org', built: true },
     { id: 'activity', label: 'Activity', blurb: 'What has happened across your organization: team members, AI agents, automations and connected apps.', scope: 'org', built: true, min: 'manager' },
     { id: 'security-audit', label: 'Security & Audit', blurb: 'Who accessed the organization, which sensitive actions occurred and what changed.', scope: 'org', built: true, min: 'admin' },
     { id: 'billing', label: 'Billing & Plans', blurb: 'Your plan and payments.', scope: 'org', href: '/pricing' },
@@ -37,5 +37,5 @@ export const SETTINGS_NAV: SettingsGroup[] = [
 ];
 
 export const findItem = (id: string) => SETTINGS_NAV.flatMap((g) => g.items).find((i) => i.id === id) ?? null;
-export const itemHref = (i: SettingsItem) => i.href ?? `/settings/${i.id}`;
+export const itemHref = (i: SettingsItem) => i.href ?? `/client-acquisition/settings/${i.id}`;
 export const visibleTo = (i: SettingsItem, role: Role | null) => !i.min || (!!role && atLeast(role, i.min));
