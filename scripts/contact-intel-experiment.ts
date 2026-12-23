@@ -10,7 +10,7 @@
  * quality check, and a summary printed at the end.
  *
  * It uses only free sources (the business's own website, and public search unless --no-search). Nothing here
- * spends Snov, Hunter or Apollo credits, and nothing is written to the database.
+ * spends Hunter or Apollo credits, and nothing is written to the database.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { config } from 'dotenv';

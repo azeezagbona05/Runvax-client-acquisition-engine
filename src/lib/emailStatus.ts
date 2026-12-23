@@ -1,7 +1,6 @@
 /**
  * Status badge for a found email. Statuses come from the RUNVAX email engine's checks (syntax, the domain's mail
- * server, shared vs personal inbox, throwaway domains) or from a mailbox check (Snov / the Verify button).
- * "Verified" is only ever shown when a mailbox check confirmed the address.
+ * server, shared vs personal inbox, throwaway domains). The engine never probes a mailbox, so "Verified" is only shown if a source reports a mailbox check.
  */
 export type EmailStatus = 'VERIFIED' | 'LIKELY_VALID' | 'ROLE_BASED' | 'CATCH_ALL' | 'UNVERIFIED' | 'UNKNOWN' | 'INVALID' | 'DISPOSABLE';
 
@@ -18,7 +17,7 @@ export const EMAIL_STATUS_BADGE: Record<EmailStatus, { label: string; tone: stri
 
 export const isEmailStatus = (s: unknown): s is EmailStatus => typeof s === 'string' && s in EMAIL_STATUS_BADGE;
 
-/** A mailbox-check verdict (Snov / Verify button) overrides the engine's status. */
+/** A mailbox-check verdict, when one exists, overrides the engine's status. */
 export function effectiveStatus(status: EmailStatus | undefined, verdict?: 'valid' | 'invalid' | 'unknown'): EmailStatus | undefined {
   if (verdict === 'valid') return 'VERIFIED';
   if (verdict === 'invalid') return 'INVALID';

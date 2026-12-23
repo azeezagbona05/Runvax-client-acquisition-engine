@@ -29,7 +29,7 @@ export default function FindProspectsPage() {
     <div className="acq-stack">
       <div style={{ paddingTop: 4 }}>
         <h1 className="acq-page-title">Find Prospects</h1>
-        <p className="acq-sub" style={{ marginTop: 2 }}>Find businesses, identify who runs them, verify their email, then add them to a campaign. {guest ? 'Try a free search below, no account needed.' : <><Link href="/client-acquisition/leads" style={{ textDecoration: 'underline' }}>See your lead lists</Link>.</>}</p>
+        <p className="acq-sub" style={{ marginTop: 2 }}>Find businesses, identify who runs them, find their email, then add them to a campaign. {guest ? 'Try a free search below, no account needed.' : <><Link href="/client-acquisition/leads" style={{ textDecoration: 'underline' }}>See your lead lists</Link>.</>}</p>
         <div style={{ marginTop: 6 }}><WatchDemo id="prospecting" /></div>
       </div>
       <IntroVideo autoOpen={false} id="prospecting" title="Find prospects and run campaigns" blurb="A short tour: find businesses, reach the decision-maker, and launch a campaign." src="/welcome/runvax-demo.mp4" poster="/welcome/demo-poster.jpg" />
