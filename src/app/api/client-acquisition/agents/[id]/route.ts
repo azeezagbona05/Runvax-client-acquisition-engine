@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { auditUser } from '@/lib/audit/route';
+import { diff } from '@/lib/audit/redact';
 import { requireCampaignUser, type CampaignUser } from '@/lib/campaignAuth';
 import { configIssues, isKind, sanitizeConfig } from '@/lib/agents/kinds';
 import { workspaceScope } from '@/lib/org/scope';
@@ -54,6 +56,10 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
     data.status = b.status;
   }
   const saved = await prisma.customAgent.update({ where: { id: a.id }, data });
+  const base = { targetType: 'agent', targetId: a.id, targetName: saved.name };
+  if (data.status && data.status !== a.status) await auditUser(req, u, { ...base, action: data.status === 'active' ? 'agent.activated' : 'agent.paused', before: { status: a.status }, after: { status: data.status } });
+  const cd = data.config !== undefined ? diff(a.config as Record<string, unknown>, cfg as unknown as Record<string, unknown>) : null;
+  if (cd || data.name || data.secret !== undefined) await auditUser(req, u, { ...base, action: 'agent.updated', before: { ...(data.name ? { name: a.name } : {}), ...(cd?.before ?? {}) }, after: { ...(data.name ? { name: saved.name } : {}), ...(cd?.after ?? {}) }, meta: data.secret !== undefined ? { connectionUpdated: true } : undefined });
   return NextResponse.json({ agent: presentAgent(saved) });
 }
 
@@ -63,5 +69,6 @@ export async function DELETE(req: NextRequest, ctx: Ctx) {
   const { id } = await ctx.params; const a = await own(id, u);
   if (!a) return NextResponse.json({ error: 'Agent not found.' }, { status: 404 });
   await prisma.customAgent.delete({ where: { id: a.id } });
+  await auditUser(req, u, { action: 'agent.deleted', targetType: 'agent', targetId: a.id, targetName: a.name });
   return NextResponse.json({ ok: true });
 }

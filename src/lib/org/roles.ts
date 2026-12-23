@@ -19,7 +19,9 @@ export const ACTIONS = {
   'member.remove': 'admin',
   'member.change_role': 'admin',
   'invitation.revoke': 'admin',
-  'audit.read': 'admin',
+  'audit.read': 'admin',          // the full activity log
+  'audit.read_operational': 'manager', // prospecting, CRM, campaign, agent and content activity only (no security, team, billing, developer or infrastructure)
+  'audit.export': 'admin',        // download the activity log
   'integration.read': 'agent',    // see which organization integrations are connected (never the secrets)
   'integration.use': 'agent',     // send from the shared mailbox, book on the organization calendar
   'integration.manage': 'admin',  // connect, replace, test or remove an organization integration

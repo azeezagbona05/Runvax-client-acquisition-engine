@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 export const GUARDS = {
-  user: /requireOrg|crmRoute|studioRoute|listContext|requireVerifiedUser|requireUser|requireCampaignUser|requireCampaignSender|requireCrm|requireFeature|requireAcquisitionAccess|requireContentAccess|getServerSession|getToken\(|checkAndIncrementAI|checkAndIncrementSearch/,
+  user: /requireOrg|crmRoute|studioRoute|listContext|requireVerifiedUser|requireUser|requireCampaignUser|requireCampaignSender|requireCrm|requireFeature|requireAcquisitionAccess|requireContentAccess|requireActivityAccess|getServerSession|getToken\(|checkAndIncrementAI|checkAndIncrementSearch/,
   admin: /requireAdmin|isAdminSession|adminTokenValid|requireAcquisitionAccess/,
   cron: /guardCron/,
   signature: /verifyWebhookSignature|signatureOk|timingSafeEqual|verifyMcpToken|x-hub-signature/i,
@@ -23,6 +23,7 @@ export const PUBLIC_ALLOWLIST = [
   [/^src\/app\/api\/v1\/content\//, 'organization content API: read-only, authenticated by a hashed per-organization API key (contentEndpoint); the organization comes only from the key'],
   [/^src\/app\/api\/forms\//, 'public website-form protocol (form key in the URL; feature flag, signed load token, rate limits, organization taken from the form row)'],
   [/^src\/app\/api\/agent-channel\//, 'Telegram webhook (secret in the URL/header)'],
+  [/^src\/app\/api\/integrations\/telegram\/webhook\//, 'Telegram Bot Studio webhook (bot looked up on the server from the address; per-bot secret token checked in constant time; deliveries deduplicated by update_id)'],
   [/^src\/app\/api\/whatsapp\/webhook\//, 'WhatsApp webhook (verify token / signature)'],
   [/^src\/app\/api\/payments\/verify/, 'checkout redirect; verifies with Paystack and applies nothing itself'],
   [/^src\/app\/api\/growth\/collect/, 'public analytics beacon'],

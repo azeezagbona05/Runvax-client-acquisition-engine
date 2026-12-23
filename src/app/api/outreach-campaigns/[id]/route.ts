@@ -1,3 +1,4 @@
+import { auditUser } from '@/lib/audit/route';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireCampaignUser, requireCampaignSender } from '@/lib/campaignAuth';
@@ -125,6 +126,12 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
   const updated = Object.keys(data).length
     ? await prisma.outreachCampaign.update({ where: { id: campaign.id }, data })
     : campaign;
+  const base = { targetType: 'campaign', targetId: campaign.id, targetName: campaign.name };
+  if (body.action === 'run') await auditUser(req, user, { ...base, action: 'campaign.launched', before: { status: campaign.status }, after: { status: 'running' } });
+  else if (body.action === 'pause') await auditUser(req, user, { ...base, action: 'campaign.paused', before: { status: campaign.status }, after: { status: 'paused' } });
+  if (data.senderKind && data.senderKind !== campaign.senderKind) await auditUser(req, user, { ...base, action: 'campaign.sender_changed', before: { senderKind: campaign.senderKind }, after: { senderKind: data.senderKind } });
+  const edited = Object.keys(data).filter((k) => !['status', 'startedAt', 'senderKind'].includes(k));
+  if (edited.length) await auditUser(req, user, { ...base, action: 'campaign.updated', meta: { fields: edited.slice(0, 20) } });
   return NextResponse.json({ campaign: updated, replied });
 }
 
@@ -134,5 +141,6 @@ export async function DELETE(req: NextRequest, { params }: Ctx) {
   if (!user.ok) return user.response;
   const res = await prisma.outreachCampaign.deleteMany({ where: { id: params.id, ...(await user.scope()).where } });
   if (res.count === 0) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  await auditUser(req, user, { action: 'campaign.deleted', targetType: 'campaign', targetId: params.id });
   return NextResponse.json({ ok: true });
 }

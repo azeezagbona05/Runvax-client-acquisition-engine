@@ -1,3 +1,4 @@
+import { recordAuditSafe, reqMeta } from '@/lib/audit/service';
 import { NextRequest, NextResponse } from 'next/server';
 import { crmFromProspects } from '@/lib/crm/core/feeds';
 import { getToken } from 'next-auth/jwt';
@@ -139,5 +140,6 @@ export async function POST(req: NextRequest) {
   }
 
   await crmFromProspects(scope.orgId, userId, [business]);
+  if (scope.orgId) await recordAuditSafe(prisma, { orgId: scope.orgId, actorType: 'user', actorId: userId, action: 'prospect.saved', targetType: 'prospect', targetId: prospect.id, targetName: business.name, ...reqMeta(req) });
   return NextResponse.json(toSavedProspect(prospect), { status: 201 });
 }

@@ -1,3 +1,4 @@
+import { auditAccount } from '@/lib/audit/account';
 import { NextRequest, NextResponse } from 'next/server';
 import { getToken } from 'next-auth/jwt';
 import {
@@ -115,6 +116,7 @@ export async function POST(req: NextRequest) {
     },
   });
 
+  await auditAccount(userId, { action: 'auth.mfa_changed', description: 'Added a passkey', meta: { change: 'added', device: (body.deviceName ?? 'Device').slice(0, 40) } }, req);
   const res = NextResponse.json({ ok: true });
   res.cookies.delete('wa_challenge');
   return res;

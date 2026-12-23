@@ -1,3 +1,4 @@
+import { recordAuditSafe, reqMeta } from '@/lib/audit/service';
 import { NextRequest, NextResponse } from 'next/server';
 import { getToken } from 'next-auth/jwt';
 import { prisma } from '@/lib/prisma';
@@ -74,6 +75,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     }).catch(() => { /* not critical */ });
   }
 
+  if (prospect.orgId) await recordAuditSafe(prisma, { orgId: prospect.orgId, actorType: 'user', actorId: userId, action: 'prospect.updated', targetType: 'prospect', targetId: updated.id, targetName: prospect.businessName, before: body.stage !== undefined ? { stage: prospect.stage } : undefined, after: body.stage !== undefined ? { stage: updated.stage } : undefined, meta: { fields: Object.keys(body) }, ...reqMeta(req) });
   return NextResponse.json({ ok: true, id: updated.id });
 }
 

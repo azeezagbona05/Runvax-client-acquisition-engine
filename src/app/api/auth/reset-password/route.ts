@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
+import { auditAccount } from '@/lib/audit/account';
 import { prisma } from '@/lib/prisma';
 
 export const dynamic = 'force-dynamic';
@@ -39,5 +40,6 @@ export async function POST(req: NextRequest) {
     }),
   ]);
 
+  await auditAccount(record.userId, { action: 'auth.password_reset', meta: { via: 'email link' } }, req);
   return NextResponse.json({ ok: true });
 }

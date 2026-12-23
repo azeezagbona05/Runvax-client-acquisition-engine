@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireCampaignSender } from '@/lib/campaignAuth';
 import { rateLimit } from '@/lib/rateLimiter';
+import { auditUser } from '@/lib/audit/route';
 import { sendBatch } from '@/lib/outreachSender';
 
 export const dynamic = 'force-dynamic';
@@ -23,6 +24,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   const sc = await user.scope();
   const result = await sendBatch({ campaignId: params.id, userId: user.userId, kind, actor: { where: sc.where, role: sc.role } });
 
+  if (kind === 'initial' && !result.aborted) await auditUser(req, user, { action: 'campaign.launched', targetType: 'campaign', targetId: params.id, description: 'Started sending a campaign', dedupeKey: `launch:${params.id}` });
   const status = result.aborted === 'not_found' ? 404
     : result.aborted === 'forbidden' ? 403
     : result.aborted === 'no_mailbox' || result.aborted === 'not_started' ? 400

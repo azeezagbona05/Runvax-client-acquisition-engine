@@ -1,3 +1,4 @@
+import { auditOrgUser } from '@/lib/audit/route';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { listContext, listOr404, readOnlyResponse } from '@/lib/prospecting/listAuth';
@@ -35,5 +36,6 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   if (!ctx.write) return readOnlyResponse();
   const r = await startJob({ orgId: ctx.orgId, userId: ctx.userId, listId: found.list.id, kind });
   if (!r.ok) return NextResponse.json({ error: r.reason === 'nothing_to_do' ? 'There is nothing to do for this list.' : 'Too many jobs are running for your organization. Wait for one to finish.', estimate: r.estimate }, { status: r.reason === 'nothing_to_do' ? 422 : 429 });
+  if (r.created) await auditOrgUser(req, ctx.orgId, ctx.userId, { action: kind === 'verify_email' ? 'prospect.verify_started' : 'prospect.enrich_started', targetType: 'lead_list', targetId: found.list.id, targetName: found.list.name, meta: { jobId: r.job.id }, dedupeKey: `enrich:${r.job.id}` });
   return NextResponse.json({ jobId: r.job.id, created: r.created, estimate: r.estimate }, { status: r.created ? 201 : 200 });
 }

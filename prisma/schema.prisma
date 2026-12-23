@@ -2239,17 +2239,33 @@ model OrgAuditLog {
   id         String       @id @default(cuid())
   orgId      String
   org        Organization @relation(fields: [orgId], references: [id], onDelete: Restrict)
-  actorType  String       @db.VarChar(8) // user | system | admin
+  actorType  String       @db.VarChar(12) // user | agent | automation | api | system | admin
   actorId    String?      @db.VarChar(40)
+  actorRole  String?      @db.VarChar(12) // the member's role AT THE TIME of the action
+  actorLabel String?      @db.VarChar(80) // safe label for non-human actors: API key prefix, agent or job name. Never a secret.
   action     String       @db.VarChar(48)
+  category   String?      @db.VarChar(16)
+  stream     String       @default("activity") @db.VarChar(8) // activity (business events) | security (access, exports, keys, infrastructure, billing). Separate access rules and retention.
+  dedupeKey  String?      @unique @db.VarChar(120) // makes event creation idempotent: a retry or duplicate delivery records once
   targetType String?      @db.VarChar(24)
   targetId   String?      @db.VarChar(40)
+  targetName String?      @db.VarChar(120)
+  description String?     @db.VarChar(240)
   meta       Json?
+  beforeState Json?
+  afterState  Json?
+  outcome    String       @default("success") @db.VarChar(8) // success | failure
+  requestId  String?      @db.VarChar(40)
+  userAgent  String?      @db.VarChar(160)
   ip         String?      @db.VarChar(45)
   at         DateTime     @default(now())
 
   @@index([orgId, at])
   @@index([orgId, action, at])
+  @@index([orgId, category, at])
+  @@index([orgId, actorId, at])
+  @@index([orgId, targetType, at])
+  @@index([orgId, stream, at])
 }
 
 // Resumable progress for data backfills: a job reads its cursor, works in small batches, and records progress after each one.

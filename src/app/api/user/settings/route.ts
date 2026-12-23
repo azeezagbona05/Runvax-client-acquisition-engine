@@ -1,3 +1,4 @@
+import { auditAccount } from '@/lib/audit/account';
 import { NextRequest, NextResponse } from 'next/server';
 import { sealSecret, isPublicMailHost } from '@/lib/integrations/crypto';
 import { getServerSession } from 'next-auth';
@@ -109,6 +110,9 @@ export async function PATCH(req: NextRequest) {
       update: data,
     });
 
+    // Who an organization's emails come from is a security-relevant setting: record WHICH sending fields changed (names only, never values).
+    const sendFields = Object.keys(data).filter((k) => /^(smtp|wa)|replyEmail|senderName|paymentLink|bank/.test(k));
+    if (sendFields.length) await auditAccount(session.user.id, { action: 'campaign.sender_changed', targetType: 'user_settings', description: 'Changed sending or payment details', meta: { fields: sendFields } }, req);
     const { smtpPass: _, ...safe } = settings;
     return NextResponse.json({ ...safe, smtpPass: settings.smtpPass ? '••••••••' : null });
   } catch (err: unknown) {

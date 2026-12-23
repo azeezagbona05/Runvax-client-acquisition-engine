@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSiteSettings, AGENTS_PAUSED_MESSAGE } from '@/lib/siteSettings';
 import { prisma } from '@/lib/prisma';
+import { auditUser } from '@/lib/audit/route';
 import { requireCampaignUser } from '@/lib/campaignAuth';
 import { AGENT_KINDS, agentLabel, kindFilter, isKind, sanitizeConfig } from '@/lib/agents/kinds';
 import { MAX_AGENTS, presentAgent } from '@/lib/agents/present';
@@ -41,5 +42,6 @@ export async function POST(req: NextRequest) {
   const config = sanitizeConfig(body.kind, body.config);
   const name = (typeof body.name === 'string' ? body.name.trim() : '').slice(0, 120) || agentLabel(body.kind, config);
   const agent = await prisma.customAgent.create({ data: { ...sc.create, kind: body.kind, name, status: 'draft', publicKey: newPublicKey(), config: config as unknown as object, secret: sealSecrets({ webhookSecret: newSecret() }) } });
+  await auditUser(req, u, { action: 'agent.created', targetType: 'agent', targetId: agent.id, targetName: agent.name, meta: { kind: body.kind } });
   return NextResponse.json({ agent: presentAgent(agent) }, { status: 201 });
 }

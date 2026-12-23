@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireCampaignUser } from '@/lib/campaignAuth';
+import { auditUser } from '@/lib/audit/route';
 import { rateLimit } from '@/lib/rateLimiter';
 import { runVisibilityAgent } from '@/lib/agents/run';
 
@@ -18,5 +19,6 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   const b = await req.json().catch(() => ({})) as { count?: unknown };
   const out = await runVisibilityAgent(a, user, { count: Math.floor(Number(b.count)) || undefined });
+  await auditUser(req, u, { action: 'agent.run', targetType: 'agent', targetId: a.id, targetName: a.name, meta: { articles: out.created.length }, run: { initiated: 'manual', approval: 'not_required' } });
   return NextResponse.json({ created: out.created.map((p) => ({ id: p.id, title: p.title, status: p.status, source: p.source })), notice: out.notice });
 }
