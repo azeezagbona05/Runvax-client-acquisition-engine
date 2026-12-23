@@ -103,6 +103,7 @@ const MIGRATIONS = [
   { dir: '55_telegram_bot_studio', tables: ['TelegramBot', 'TelegramUpdate', 'TelegramContact'], columns: [] },
   { dir: '56_telegram_contact_crm_link', tables: [], columns: [], extraColumns: ['TelegramContact.crmContactId'], indexes: ['TelegramContact.TelegramContact_crmContactId_idx'] },
   { dir: '57_telegram_update_range_index', tables: [], columns: [], indexes: ['TelegramUpdate.TelegramUpdate_botId_receivedAt_idx'] },
+  { dir: '58_whatsapp_bot_studio', tables: ['WhatsAppConnection', 'WhatsAppPhoneNumber', 'WhatsAppDeployment', 'WhatsAppEvent', 'WhatsAppContact', 'WhatsAppMessage', 'WhatsAppTemplate', 'WhatsAppOAuthState'], columns: [] },
 ];
 // --only=54,55 limits the run to migrations whose directory starts with one of those numbers.
 const ONLY = (process.argv.find((a) => a.startsWith('--only=')) || '').slice(7).split(',').filter(Boolean);

@@ -38,8 +38,8 @@ export const ACTIONS = {
   'webhook.manage': 'admin',      // register, test, retry and delete webhook endpoints
   'domain.read': 'admin',         // see domains, DNS records and verification status
   'dns.manage': 'admin',          // add a domain, edit its DNS records, run verification and checks
-  'channel.read': 'manager',      // see connected Telegram bots, their health and activity (never the token)
-  'channel.manage': 'admin',      // connect, configure, assign an agent, activate, repair, replace the token of, or disconnect a channel bot
+  'channel.read': 'manager',      // see connected Telegram bots and WhatsApp accounts, their health and activity (never a token)
+  'channel.manage': 'admin',      // connect, configure, assign an agent, activate, repair, replace the token of, or disconnect a channel bot or WhatsApp account
   'domain.manage': 'owner',       // buy domains, change DNS: it can spend money and change where a site points
 } as const satisfies Record<string, Role>;
 export type Action = keyof typeof ACTIONS;

@@ -199,6 +199,7 @@ describe('tripwire: every server route that messages prospects uses the guard', 
   // src/lib/agents/chat.ts: the assistant's new-lead alert goes only to the owner's address (capped per agent per day); visitors are only ever answered in their own chat.
   // src/lib/billing/mail.ts: payment confirmation / failed-renewal mail goes only to the paying account's own address, never to a prospect.
   // src/lib/org/integrations.ts: only BUILDS the shared-mailbox transport and verifies the login; it never calls sendMail. The campaign sender (sendBatch) uses it and applies checkRecipient to every contact.
+  // src/lib/whatsapp/graph.ts: WhatsApp Bot Studio's Meta client. In Phase 1 it only manages the organization's own account (token exchange, account/number lookup, webhook subscription) and sends no message. When replies are added, they go only to people who wrote to the number first, inside Meta's service window: that sender must be reviewed against this rule again.
   // src/lib/studio/notify.ts: tells an organization's OWN owners that someone filled in their landing-page form; it is never addressed to the person who filled it in.
   const NOT_PROSPECT_FACING = new Set([
     'src/lib/studio/notify.ts',
@@ -206,7 +207,7 @@ describe('tripwire: every server route that messages prospects uses the guard', 
     'src/app/api/auth/resend-verification/route.ts', 'src/app/api/cron/admin-daily-brief/route.ts', 'src/app/api/cron/expire-plans/route.ts',
     'src/app/api/cron/lifecycle-emails/route.ts', 'src/app/api/cron/onboarding-emails/route.ts', 'src/app/api/payments/webhook/route.ts',
     'src/app/api/trial/start/route.ts', 'src/app/api/user/smtp-test/route.ts', 'src/app/api/whatsapp/template-status/route.ts', 'src/app/api/whatsapp/connect/route.ts',
-    'src/app/api/whatsapp/create-template/route.ts', 'src/app/api/whatsapp/test/route.ts', 'src/lib/acqNotify.ts', 'src/lib/integrations/providers.ts', 'src/lib/adminOps.ts', 'src/lib/agents/chat.ts', 'src/lib/billing/mail.ts', 'src/lib/org/integrations.ts', 'src/lib/career/manage/digest.ts', 'src/lib/adminCode.ts', 'src/lib/email.ts', 'src/lib/launchCampaign.ts', 'src/lib/platformCampaign.ts', 'src/lib/support.ts', 'src/lib/lifecycleRunner.ts', 'src/lib/newUserSetup.ts', 'src/lib/trial.ts', 'src/lib/usage.ts',
+    'src/app/api/whatsapp/create-template/route.ts', 'src/app/api/whatsapp/test/route.ts', 'src/lib/whatsapp/graph.ts', 'src/lib/acqNotify.ts', 'src/lib/integrations/providers.ts', 'src/lib/adminOps.ts', 'src/lib/agents/chat.ts', 'src/lib/billing/mail.ts', 'src/lib/org/integrations.ts', 'src/lib/career/manage/digest.ts', 'src/lib/adminCode.ts', 'src/lib/email.ts', 'src/lib/launchCampaign.ts', 'src/lib/platformCampaign.ts', 'src/lib/support.ts', 'src/lib/lifecycleRunner.ts', 'src/lib/newUserSetup.ts', 'src/lib/trial.ts', 'src/lib/usage.ts',
   ]);
 
   it('finds the senders, and each prospect-facing one applies checkRecipient before sending', () => {

@@ -1,4 +1,5 @@
 import { detachBotsFromAgent } from '@/lib/telegram/bots';
+import { detachDeploymentsFromAgent } from '@/lib/whatsapp/deployments';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { auditUser } from '@/lib/audit/route';
@@ -83,6 +84,7 @@ export async function DELETE(req: NextRequest, ctx: Ctx) {
   const { id } = await ctx.params; const a = await own(id, u);
   if (!a) return NextResponse.json({ error: 'Agent not found.' }, { status: 404 });
   await detachBotsFromAgent(a.orgId, a.id).catch(() => 0);
+  await detachDeploymentsFromAgent(a.orgId, a.id).catch(() => 0);
   await prisma.customAgent.delete({ where: { id: a.id } });
   await auditUser(req, u, { action: 'agent.deleted', targetType: 'agent', targetId: a.id, targetName: a.name });
   return NextResponse.json({ ok: true });

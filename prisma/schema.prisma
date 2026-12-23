@@ -3624,3 +3624,197 @@ model TelegramContact {
   @@index([orgId, lastSeenAt])
   @@index([crmContactId])
 }
+
+// ── WhatsApp Bot Studio (migration 58). The organization's WhatsApp Business Accounts connected through Meta Embedded Signup under RUNVAX's own Meta app.
+// WhatsApp is a channel adapter: conversations live in CustomAgentChat/CrmConversation exactly like Telegram. Everything here is organization-owned.
+// The older manual outreach credentials (User.wa*, OrgIntegration 'wa') are separate and untouched.
+
+// One connected WhatsApp Business Account. `liveKey` equals the WABA id while connected and is NULL after disconnect, so a WABA belongs to one workspace
+// at a time while the history of a disconnected one stays. `sealedToken` is the Meta access token (AES-256-GCM, never sent to a browser).
+model WhatsAppConnection {
+  id                   String                @id @default(cuid())
+  orgId                String                @db.VarChar(191)
+  wabaId               String                @db.VarChar(40)
+  liveKey              String?               @unique @db.VarChar(40)
+  wabaName             String?               @db.VarChar(190)
+  sealedToken          String?               @db.Text
+  tokenExpiresAt       DateTime?
+  // pending | connected | requires_action | reauth_required | disconnected | failed
+  status               String                @default("pending") @db.VarChar(20)
+  businessVerification String?               @db.VarChar(40)
+  connectedById        String?               @db.VarChar(40)
+  connectedAt          DateTime              @default(now())
+  lastSyncAt           DateTime?
+  lastWebhookAt        DateTime?
+  lastErrorAt          DateTime?
+  lastErrorCode        String?               @db.VarChar(40)
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
+  disconnectedAt       DateTime?
+  phoneNumbers         WhatsAppPhoneNumber[]
+  templates            WhatsAppTemplate[]
+
+  @@index([orgId, status])
+  @@index([wabaId])
+}
+
+// A WhatsApp number on a connected account. `liveKey` equals Meta's phone number id while live (NULL after disconnect): one live owner per number.
+model WhatsAppPhoneNumber {
+  id            String              @id @default(cuid())
+  orgId         String              @db.VarChar(191)
+  connectionId  String
+  connection    WhatsAppConnection  @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  phoneNumberId String              @db.VarChar(40)
+  liveKey       String?             @unique @db.VarChar(40)
+  displayPhone  String?             @db.VarChar(40)
+  verifiedName  String?             @db.VarChar(190)
+  qualityRating String?             @db.VarChar(16)
+  messagingTier String?             @db.VarChar(32)
+  // Meta's own status for the number (for example CONNECTED), kept as reported
+  metaStatus    String?             @db.VarChar(32)
+  coexistence   Boolean             @default(false)
+  lastSyncAt    DateTime?
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+  deployments   WhatsAppDeployment[]
+  messages      WhatsAppMessage[]
+
+  @@index([orgId])
+  @@index([connectionId])
+  @@index([phoneNumberId])
+}
+
+// An AI agent answering on one number. `activeKey` equals the number's row id while the deployment is active (NULL otherwise): at most one active agent per number.
+model WhatsAppDeployment {
+  id            String              @id @default(cuid())
+  orgId         String              @db.VarChar(191)
+  phoneRowId    String
+  phone         WhatsAppPhoneNumber @relation(fields: [phoneRowId], references: [id], onDelete: Cascade)
+  agentId       String?             @db.VarChar(40)
+  name          String              @db.VarChar(120)
+  // draft | active | paused
+  status        String              @default("draft") @db.VarChar(10)
+  activeKey     String?             @unique @db.VarChar(40)
+  settings      Json?
+  createdById   String?             @db.VarChar(40)
+  activatedAt   DateTime?
+  lastMessageAt DateTime?
+  lastErrorAt   DateTime?
+  lastErrorCode String?             @db.VarChar(40)
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+  deletedAt     DateTime?
+
+  @@index([orgId, status])
+  @@index([agentId])
+  @@index([phoneRowId])
+}
+
+// The webhook inbox: one row per Meta event, written before anything else happens (same design as TelegramUpdate). `eventKey` is the provider's own id
+// (message id, or status id + state), so a retry of the same event is dropped. `payload` keeps only what is needed to act.
+model WhatsAppEvent {
+  id            String    @id @default(cuid())
+  phoneNumberId String    @db.VarChar(40)
+  eventKey      String    @db.VarChar(160)
+  // The customer's WhatsApp id for message events (the chat), so a customer's messages are answered in order. NULL for status and account events.
+  waId          String?   @db.VarChar(24)
+  // message | status | account | template | other
+  kind          String    @db.VarChar(10)
+  // new | processing | done | failed | skipped
+  status        String    @default("new") @db.VarChar(10)
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime  @default(now())
+  lockedAt      DateTime?
+  payload       Json
+  // What the agent answered, kept before sending so a retry repeats only the send.
+  reply         String?   @db.Text
+  lastError     String?   @db.VarChar(300)
+  receivedAt    DateTime  @default(now())
+  processedAt   DateTime?
+
+  @@unique([phoneNumberId, eventKey])
+  @@index([status, nextAttemptAt])
+  @@index([phoneNumberId, receivedAt])
+  @@index([phoneNumberId, waId, status])
+}
+
+// Delivery bookkeeping per message. The text stays in CustomAgentChat (as with Telegram); this records the provider id and how far the message got.
+model WhatsAppMessage {
+  id                String              @id @default(cuid())
+  orgId             String              @db.VarChar(191)
+  phoneRowId        String
+  phone             WhatsAppPhoneNumber @relation(fields: [phoneRowId], references: [id], onDelete: Cascade)
+  waId              String              @db.VarChar(24)
+  chatId            String?             @db.VarChar(40)
+  direction         String              @db.VarChar(3)
+  providerMessageId String              @db.VarChar(120)
+  type              String              @default("text") @db.VarChar(16)
+  // received | queued | sent | delivered | read | failed
+  status            String              @db.VarChar(10)
+  templateName      String?             @db.VarChar(120)
+  errorCode         String?             @db.VarChar(20)
+  errorTitle        String?             @db.VarChar(200)
+  sentAt            DateTime?
+  deliveredAt       DateTime?
+  readAt            DateTime?
+  failedAt          DateTime?
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  @@unique([phoneRowId, providerMessageId])
+  @@index([orgId, createdAt])
+  @@index([phoneRowId, waId, createdAt])
+}
+
+// Who is writing to a number. The customer's WhatsApp id is their verified phone number. `lastInboundAt` is when they last wrote: free-form replies are
+// only allowed inside Meta's customer-service window after it. `crmContactId` is set once the conversation is linked to a CRM contact (by phone or email only, never by name).
+model WhatsAppContact {
+  id            String   @id @default(cuid())
+  orgId         String   @db.VarChar(191)
+  phoneRowId    String   @db.VarChar(40)
+  waId          String   @db.VarChar(24)
+  profileName   String?  @db.VarChar(160)
+  crmContactId  String?  @db.VarChar(40)
+  firstSeenAt   DateTime @default(now())
+  lastSeenAt    DateTime @default(now())
+  lastInboundAt DateTime?
+
+  @@unique([phoneRowId, waId])
+  @@index([orgId, lastSeenAt])
+  @@index([crmContactId])
+}
+
+// Message templates as Meta reports them. A template is "approved" only when Meta says so.
+model WhatsAppTemplate {
+  id             String             @id @default(cuid())
+  orgId          String             @db.VarChar(191)
+  connectionId   String
+  connection     WhatsAppConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  metaTemplateId String?            @db.VarChar(40)
+  name           String             @db.VarChar(120)
+  language       String             @db.VarChar(12)
+  category       String?            @db.VarChar(20)
+  status         String             @db.VarChar(20)
+  components     Json?
+  rejectedReason String?            @db.VarChar(300)
+  syncedAt       DateTime           @default(now())
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  @@unique([connectionId, name, language])
+  @@index([orgId, status])
+}
+
+// Embedded Signup attempt: a random value is given to the browser, only its hash is kept. Single use, short life, bound to one person and workspace (CSRF).
+model WhatsAppOAuthState {
+  id        String    @id @default(cuid())
+  orgId     String    @db.VarChar(191)
+  userId    String    @db.VarChar(40)
+  stateHash String    @unique @db.VarChar(64)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([expiresAt])
+  @@index([orgId, userId])
+}

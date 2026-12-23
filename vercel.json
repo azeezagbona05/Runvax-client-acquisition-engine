@@ -71,6 +71,10 @@
     {
       "path": "/api/cron/telegram-sweep",
       "schedule": "20 3 * * *"
+    },
+    {
+      "path": "/api/cron/whatsapp-sweep",
+      "schedule": "25 3 * * *"
     }
   ]
 }

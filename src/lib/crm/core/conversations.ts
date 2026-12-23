@@ -12,6 +12,7 @@ import { phoneMatches, type Actor, CrmError, canSeeAll, canWrite, logInteraction
 import { cleanText } from './normalize';
 import { recordAuditSafe } from '@/lib/audit/service';
 import { parseTgExternalId, sendStaffReply, StaffSendError, telegramIdentity, telegramInfo } from '@/lib/telegram/crm';
+import { parseWaExternalId, whatsappIdentity } from '@/lib/whatsapp/crm';
 
 interface Visitor { name?: string; email?: string; phone?: string; company?: string; need?: string; order?: string }
 export interface StoredMsg { r: 'v' | 'a' | 's'; t: string; at: number; by?: string }
@@ -60,12 +61,14 @@ export async function syncChatToCrm(agent: CustomAgent, chat: Pick<CustomAgentCh
     let contactId: string | null = null, leadId: string | null = null;
     // Telegram Studio chats (their id starts with tg:) are Telegram leads; older per-agent Telegram chats keep their original source so their lead is not duplicated.
     const studio = !!parseTgExternalId(chat.externalId); const tg = studio ? await telegramIdentity(chat.externalId) : null;
-    if (v.email || v.phone) {
-      const r = await recordEnquiry(orgId, { name: v.name || tg?.name || undefined, email: v.email, phone: v.phone, company: v.company, service: v.need, summary: v.need, source: studio ? 'telegram' : 'ai_receptionist', sourceRef: chat.id }).catch(() => null);
+    // WhatsApp chats (their id starts with wa:) carry the customer's verified phone number, so the CRM contact is matched by phone from the first message.
+    const wa = parseWaExternalId(chat.externalId) ? await whatsappIdentity(chat.externalId) : null;
+    if (v.email || v.phone || wa) {
+      const r = await recordEnquiry(orgId, { name: v.name || tg?.name || wa?.name || undefined, email: v.email, phone: v.phone || wa?.phone, company: v.company, service: v.need, summary: v.need, source: wa ? 'whatsapp' : studio ? 'telegram' : 'ai_receptionist', sourceRef: chat.id }).catch(() => null);
       if (r) { contactId = r.contactId; leadId = r.leadId; }
     }
     const now = new Date();
-    const label = (v.name || v.email || v.phone || tg?.label || '').slice(0, 190) || null;
+    const label = (v.name || v.email || v.phone || tg?.label || wa?.label || '').slice(0, 190) || null;
     const prev = await prisma.crmConversation.findUnique({ where: { chatId: chat.id } });
     const data = {
       lastMessageAt: now, agentName: agent.name.slice(0, 120), visitorLabel: label,

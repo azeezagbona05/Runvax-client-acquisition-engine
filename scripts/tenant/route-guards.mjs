@@ -25,6 +25,7 @@ export const PUBLIC_ALLOWLIST = [
   [/^src\/app\/api\/agent-channel\//, 'Telegram webhook (secret in the URL/header)'],
   [/^src\/app\/api\/integrations\/telegram\/webhook\//, 'Telegram Bot Studio webhook (bot looked up on the server from the address; per-bot secret token checked in constant time; deliveries deduplicated by update_id)'],
   [/^src\/app\/api\/whatsapp\/webhook\//, 'WhatsApp webhook (verify token / signature)'],
+  [/^src\/app\/api\/integrations\/whatsapp\/webhook\//, 'WhatsApp Bot Studio webhook (one URL for the RUNVAX Meta app: GET answers only for the verify token; POST needs Meta\'s HMAC signature over the raw body; the organization is found from the phone number id and checked against the account id, never taken from the request; every event is stored before it is worked and duplicates are dropped)'],
   [/^src\/app\/api\/payments\/verify/, 'checkout redirect; verifies with Paystack and applies nothing itself'],
   [/^src\/app\/api\/growth\/collect/, 'public analytics beacon'],
   [/^src\/app\/api\/.*\/callback\//, 'OAuth callback (state-checked)'],
