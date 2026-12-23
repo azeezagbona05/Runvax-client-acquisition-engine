@@ -1,3 +1,4 @@
+import { auditAccount } from '@/lib/audit/account';
 import { NextRequest, NextResponse } from 'next/server';
 import { getToken } from 'next-auth/jwt';
 import { prisma } from '@/lib/prisma';
@@ -24,6 +25,7 @@ export async function DELETE(req: NextRequest) {
   if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
   const { id } = await req.json() as { id: string };
-  await prisma.webAuthnCredential.deleteMany({ where: { id, userId } });
+  const gone = await prisma.webAuthnCredential.deleteMany({ where: { id, userId } });
+  if (gone.count) await auditAccount(userId, { action: 'auth.mfa_changed', description: 'Removed a passkey', meta: { change: 'removed' } }, req);
   return NextResponse.json({ ok: true });
 }

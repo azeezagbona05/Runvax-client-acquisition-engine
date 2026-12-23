@@ -10,6 +10,8 @@ import { sendMessage } from '@/lib/agents/telegram';
 import { crmCoreEnabled } from './flag';
 import { phoneMatches, type Actor, CrmError, canSeeAll, canWrite, logInteraction, recordEnquiry } from './service';
 import { cleanText } from './normalize';
+import { recordAuditSafe } from '@/lib/audit/service';
+import { parseTgExternalId, sendStaffReply, StaffSendError, telegramIdentity, telegramInfo } from '@/lib/telegram/crm';
 
 interface Visitor { name?: string; email?: string; phone?: string; company?: string; need?: string; order?: string }
 export interface StoredMsg { r: 'v' | 'a' | 's'; t: string; at: number; by?: string }
@@ -49,19 +51,21 @@ export async function orgOfAgent(agent: Pick<CustomAgent, 'orgId' | 'userId'>): 
  * Mirror a live chat into the CRM: link the visitor to a contact and lead once they leave an email or phone (anonymous chats stay anonymous),
  * keep the conversation row current, and reopen a resolved conversation when the visitor writes again. Errors are swallowed on purpose.
  */
-export async function syncChatToCrm(agent: CustomAgent, chat: Pick<CustomAgentChat, 'id' | 'channel' | 'visitor' | 'status' | 'messages'>, ev: { visitorMsg: boolean; aiReplied: boolean; handoffNow: boolean }): Promise<void> {
+export async function syncChatToCrm(agent: CustomAgent, chat: Pick<CustomAgentChat, 'id' | 'channel' | 'visitor' | 'status' | 'messages'> & { externalId?: string }, ev: { visitorMsg: boolean; aiReplied: boolean; handoffNow: boolean }): Promise<void> {
   if (!crmCoreEnabled()) return;
   try {
     const orgId = await orgOfAgent(agent);
     if (!orgId) return;
     const v = (chat.visitor as Visitor | null) ?? {};
     let contactId: string | null = null, leadId: string | null = null;
+    // Telegram Studio chats (their id starts with tg:) are Telegram leads; older per-agent Telegram chats keep their original source so their lead is not duplicated.
+    const studio = !!parseTgExternalId(chat.externalId); const tg = studio ? await telegramIdentity(chat.externalId) : null;
     if (v.email || v.phone) {
-      const r = await recordEnquiry(orgId, { name: v.name, email: v.email, phone: v.phone, company: v.company, service: v.need, summary: v.need, source: 'ai_receptionist', sourceRef: chat.id }).catch(() => null);
+      const r = await recordEnquiry(orgId, { name: v.name || tg?.name || undefined, email: v.email, phone: v.phone, company: v.company, service: v.need, summary: v.need, source: studio ? 'telegram' : 'ai_receptionist', sourceRef: chat.id }).catch(() => null);
       if (r) { contactId = r.contactId; leadId = r.leadId; }
     }
     const now = new Date();
-    const label = (v.name || v.email || v.phone || '').slice(0, 190) || null;
+    const label = (v.name || v.email || v.phone || tg?.label || '').slice(0, 190) || null;
     const prev = await prisma.crmConversation.findUnique({ where: { chatId: chat.id } });
     const data = {
       lastMessageAt: now, agentName: agent.name.slice(0, 120), visitorLabel: label,
@@ -128,7 +132,7 @@ async function loadConv(a: Actor, id: string) {
 
 export async function getConversation(a: Actor, id: string) {
   const conv = await loadConv(a, id);
-  const chat = await prisma.customAgentChat.findUnique({ where: { id: conv.chatId }, select: { messages: true, visitor: true, status: true, createdAt: true } });
+  const chat = await prisma.customAgentChat.findUnique({ where: { id: conv.chatId }, select: { messages: true, visitor: true, status: true, createdAt: true, externalId: true } });
   const [contact, lead, notes] = await Promise.all([
     conv.contactId ? prisma.crmContact.findFirst({ where: { id: conv.contactId, orgId: a.orgId }, select: { id: true, name: true, email: true, phone: true, status: true, tags: true, assigneeId: true, mergedIntoId: true } }) : null,
     conv.leadId ? prisma.crmLead.findFirst({ where: { id: conv.leadId, orgId: a.orgId }, select: { id: true, status: true, qualification: true, priority: true, service: true, source: true, nextAction: true } }) : null,
@@ -141,7 +145,8 @@ export async function getConversation(a: Actor, id: string) {
     prisma.crmAppointment.findMany({ where: related, orderBy: { startsAt: 'desc' }, take: 5, select: { id: true, serviceName: true, startsAt: true, status: true } }),
     prisma.crmContactTask.findMany({ where: { ...related, doneAt: null }, orderBy: { dueAt: 'asc' }, take: 10 }),
   ]) : [[], []];
-  return { conversation: conv, messages: msgs(chat?.messages), visitor: (chat?.visitor as Visitor | null) ?? {}, contact: related ? resolvedContact : null, lead: related ? lead : null, notes, appointments, tasks, summaryStale: !!conv.summary && msgs(chat?.messages).length > conv.summaryCount };
+  const telegram = await telegramInfo(a.orgId, chat?.externalId).catch(() => null);
+  return { conversation: conv, telegram, messages: msgs(chat?.messages), visitor: (chat?.visitor as Visitor | null) ?? {}, contact: related ? resolvedContact : null, lead: related ? lead : null, notes, appointments, tasks, summaryStale: !!conv.summary && msgs(chat?.messages).length > conv.summaryCount };
 }
 
 export async function addConversationNote(a: Actor, id: string, text: unknown) {
@@ -166,6 +171,7 @@ export async function takeOver(a: Actor, id: string) {
   if (c.status !== 'open') throw new CrmError(409, 'Reopen the conversation first.');
   if (c.takeoverBy && c.takeoverBy !== a.userId && !atLeast(a.role, 'manager')) throw new CrmError(409, 'Someone else is already handling this conversation.');
   await prisma.crmConversation.update({ where: { id: c.id }, data: { takeoverBy: a.userId, takeoverAt: new Date(), assigneeId: c.assigneeId ?? a.userId } });
+  if (c.channel === 'telegram') await recordAuditSafe(prisma, { orgId: a.orgId, actorType: 'user', actorId: a.userId, action: 'telegram.takeover', targetType: 'crm_conversation', targetId: c.id, targetName: c.visitorLabel });
 }
 
 /** Hand the conversation back to the AI receptionist. */
@@ -173,6 +179,7 @@ export async function releaseToAi(a: Actor, id: string) {
   await must(a); const c = await loadConv(a, id);
   if (c.takeoverBy && c.takeoverBy !== a.userId && !atLeast(a.role, 'manager')) throw new CrmError(403, 'Only the person handling this, or a manager, can hand it back.');
   await prisma.crmConversation.update({ where: { id: c.id }, data: { takeoverBy: null, takeoverAt: null, handoffAt: null } });
+  if (c.channel === 'telegram') await recordAuditSafe(prisma, { orgId: a.orgId, actorType: 'user', actorId: a.userId, action: 'telegram.released', targetType: 'crm_conversation', targetId: c.id, targetName: c.visitorLabel });
 }
 
 export async function resolveConversation(a: Actor, id: string) {
@@ -201,10 +208,14 @@ export async function staffReply(a: Actor, id: string, text: unknown): Promise<{
   if (!chat) throw new CrmError(404, 'The original conversation is gone.');
   let delivered: 'sent' | 'queued' = 'queued';
   if (chat.channel === 'telegram') {
-    const token = openSecrets(chat.agent.secret).telegramToken;
-    if (!token) throw new CrmError(409, 'This Telegram bot is no longer connected.');
-    const r = await sendMessage(token, chat.externalId, t);
-    if (!r.ok) throw new CrmError(502, 'Telegram did not accept the message. Nothing was sent.');
+    if (parseTgExternalId(chat.externalId)) {
+      try { await sendStaffReply(c.orgId, chat.externalId, t); } catch (e) { if (e instanceof StaffSendError) throw new CrmError(e.status, e.message); throw e; }
+    } else {
+      const token = openSecrets(chat.agent.secret).telegramToken;
+      if (!token) throw new CrmError(409, 'This Telegram bot is no longer connected.');
+      const r = await sendMessage(token, chat.externalId, t);
+      if (!r.ok) throw new CrmError(502, 'Telegram did not accept the message. Nothing was sent.');
+    }
     delivered = 'sent';
   } else if (chat.channel !== 'web') throw new CrmError(409, `Replying on ${chat.channel} is not supported yet.`);
   const now = new Date();

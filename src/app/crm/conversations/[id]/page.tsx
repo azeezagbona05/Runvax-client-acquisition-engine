@@ -9,7 +9,8 @@ import { ApptRows, type Appt } from '@/components/crm/History';
 import { AddTask, TaskRows, type Task } from '@/components/crm/TaskList';
 
 interface Detail {
-  conversation: { id: string; status: string; channel: string; agentName: string | null; assigneeId: string | null; takeoverBy: string | null; handoffAt: string | null; summary: string | null; summaryAt: string | null; lastMessageAt: string };
+  telegram?: { bot: { name: string; username: string | null; connected: boolean }; person: { username: string | null; name: string; blocked: boolean } | null; undelivered: { at: string; reason: string | null }[] } | null;
+  conversation: { id: string; visitorLabel: string | null; status: string; channel: string; agentName: string | null; assigneeId: string | null; takeoverBy: string | null; handoffAt: string | null; summary: string | null; summaryAt: string | null; lastMessageAt: string };
   messages: { r: 'v' | 'a' | 's'; t: string; at: number; by?: string }[]; visitor: Record<string, string | undefined>; summaryStale: boolean;
   notes: { id: string; body: string; authorId: string; createdAt: string }[]; appointments: Appt[]; tasks: Task[];
   contact: { id: string; name: string | null; email: string | null; phone: string | null; status: string } | null;
@@ -29,8 +30,15 @@ export default function ConversationPage() {
   const c = data.conversation, v = data.visitor, open = c.status === 'open';
   return (
     <>
-      <Title title={data.contact?.name || v.name || v.email || v.phone || 'Anonymous visitor'} sub={`${c.agentName ?? 'Receptionist'} · ${c.channel === 'telegram' ? 'Telegram' : 'Website chat'} · last message ${when(c.lastMessageAt)}`} right={<Link className="acq-btn" href="/crm/conversations">← Conversations</Link>} />
+      <Title title={data.contact?.name || v.name || v.email || v.phone || c.visitorLabel || 'Anonymous visitor'} sub={`${c.agentName ?? 'Receptionist'} · ${c.channel === 'telegram' ? 'Telegram' : 'Website chat'} · last message ${when(c.lastMessageAt)}`} right={<Link className="acq-btn" href="/crm/conversations">← Conversations</Link>} />
       <Err msg={err} />{note && <div className="crm-ok">{note}</div>}
+      {data.telegram && (
+        <div className="acq-faint" style={{ marginBottom: 12, fontSize: 13 }}>
+          Telegram{data.telegram.person ? ` · ${data.telegram.person.name || 'Unnamed'}${data.telegram.person.username ? ` (@${data.telegram.person.username})` : ''}` : ''} · via {data.telegram.bot.username ? `@${data.telegram.bot.username}` : data.telegram.bot.name}{data.telegram.bot.connected ? '' : ' (disconnected)'}
+          {data.telegram.person?.blocked && <span style={{ color: '#b91c1c' }}> · This person has blocked the bot: replies cannot be delivered.</span>}
+          {data.telegram.undelivered.length > 0 && <span style={{ color: '#b91c1c' }}> · {data.telegram.undelivered.length === 1 ? '1 reply' : `${data.telegram.undelivered.length} replies`} could not be delivered to Telegram.</span>}
+        </div>
+      )}
       <div style={{ display: 'grid', gap: 16, gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', alignItems: 'start' }}>
         <Card title="Conversation" right={<span style={{ display: 'inline-flex', gap: 6 }}>{c.status === 'resolved' ? <Pill tone="acq-pill-gray">Resolved</Pill> : c.takeoverBy ? <Pill tone="acq-pill-blue">With {name(c.takeoverBy)}</Pill> : c.handoffAt ? <Pill tone="acq-pill-red">Needs a person</Pill> : <Pill tone="acq-pill-green">AI handling</Pill>}</span>}>
           <div style={{ display: 'grid', gap: 8, maxHeight: 460, overflowY: 'auto', marginBottom: 12 }}>

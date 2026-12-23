@@ -1,3 +1,4 @@
+import { recordAgentAudit } from '@/lib/audit/service';
 import { generate, extractJson, hasProvider } from '@/lib/ai';
 import { prisma } from '@/lib/prisma';
 import { checkAndIncrementAIForUser } from '@/lib/usage';
@@ -222,6 +223,11 @@ export async function handleChatMessage(agent: CustomAgent, channel: 'web' | 'te
   const status = chatStatus(cfg, row?.status, visitor, out.handoff);
   const isLead = status === 'lead' || (status === 'handoff' && !!(visitor.email || visitor.phone));
   const saved = await prisma.customAgentChat.upsert({ where: key, create: { agentId: agent.id, userId: agent.userId, channel, externalId: externalId.slice(0, 120), visitor: visitor as object, messages: messages as unknown as object, status }, update: { visitor: visitor as object, messages: messages as unknown as object, status } });
+  // What the receptionist did, as the agent (not the owner). Only facts and ids: never what the visitor or the agent said.
+  const ev = (action: string, key: string, description: string, meta: Record<string, unknown> = {}) => recordAgentAudit(prisma, agent, { action, description, targetType: 'conversation', targetId: saved.id, meta: { channel, ...meta }, run: { id: saved.id, initiated: 'automated', approval: 'not_required' }, dedupeKey: `chat:${saved.id}:${key}` });
+  if (!row) await ev('agent.enquiry.received', 'start', 'New enquiry received');
+  if (status === 'handoff' && row?.status !== 'handoff') await ev('agent.handover', 'handover', 'Handed the conversation to a person');
+  if (isLead && !saved.notifiedAt) await ev('agent.lead.captured', 'lead', 'Lead information captured');
   if (bk?.intent) await noteAttempt(bk.orgId, saved.id, { serviceId: null, detail: text.slice(0, 200) });
   await syncChatToCrm(agent, saved, { visitorMsg: true, aiReplied: true, handoffNow: status === 'handoff' && row?.status !== 'handoff' });
   if (isLead && !saved.notifiedAt) {

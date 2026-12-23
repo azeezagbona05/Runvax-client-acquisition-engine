@@ -1,3 +1,4 @@
+import { recordAuditSafe } from '@/lib/audit/service';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { guardCron } from '@/lib/cron';
@@ -23,11 +24,17 @@ export async function GET(req: NextRequest) {
     // A finished campaign (everyone has had email 1) can still owe follow-ups, so 'completed' is included.
     where: { status: { in: ['running', 'completed'] }, startedAt: { not: null }, user: { isSuspended: false, emailVerified: { not: null }, plan: { in: ['pro', 'agency'] } } },
     orderBy: { updatedAt: 'asc' },
-    select: { id: true, userId: true, status: true, automation: true },
+    select: { id: true, userId: true, status: true, automation: true, orgId: true, name: true },
     take: 60,
   });
 
   let sent = 0, failed = 0, followUps = 0, ran = 0, outsideWindow = 0;
+  // One activity event per campaign, per kind, per hour (not one per email), written as the scheduled job rather than as the campaign's owner.
+  const hour = new Date().toISOString().slice(0, 13);
+  const note = async (c: { id: string; orgId: string | null; name: string }, kind: 'initial' | 'followup', b: { sent: number; failed: number }) => {
+    if (!c.orgId || (!b.sent && !b.failed)) return;
+    await recordAuditSafe(prisma, { orgId: c.orgId, actorType: 'automation', actorId: c.id, actorLabel: c.name, action: kind === 'followup' ? 'automation.followup_triggered' : 'automation.email_sent', outcome: b.sent || !b.failed ? 'success' : 'failure', description: kind === 'followup' ? `Follow-ups sent for “${c.name}”` : `Scheduled emails sent for “${c.name}”`, targetType: 'campaign', targetId: c.id, targetName: c.name, meta: { sent: b.sent, failed: b.failed }, run: { initiated: 'automated', approval: 'not_required' }, dedupeKey: `campcron:${c.id}:${kind}:${hour}` });
+  };
   for (const c of campaigns) {
     if (Date.now() - started > BUDGET_MS) break;
     const auto = autoFollowUpsOn(c.automation);
@@ -37,11 +44,13 @@ export async function GET(req: NextRequest) {
         const f = await sendBatch({ campaignId: c.id, userId: c.userId, kind: 'followup', max: PER_CAMPAIGN, respectWindow: true });
         if (f.aborted === 'outside_window') { outsideWindow++; continue; }
         followUps += f.sent; failed += f.failed;
+        await note(c, 'followup', f);
       }
       if (c.status === 'running') {
         const r = await sendBatch({ campaignId: c.id, userId: c.userId, kind: 'initial', max: PER_CAMPAIGN, respectWindow: true });
         if (r.aborted === 'outside_window') { outsideWindow++; continue; }
         sent += r.sent; failed += r.failed;
+        await note(c, 'initial', r);
       }
       ran++;
     } catch (e) {

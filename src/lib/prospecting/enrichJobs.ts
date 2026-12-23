@@ -1,3 +1,4 @@
+import { recordAuditSafe } from '@/lib/audit/service';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { emailStatusOf, runEngine } from '@/lib/emailEngineApp';
@@ -106,6 +107,9 @@ export async function runJob(job: Job, budgetMs: number): Promise<'done' | 'rele
   if (left) { await prisma.enrichmentJob.updateMany({ where: { id: job.id, status: 'running' }, data: { status: 'queued', lockedUntil: null, runAfter: new Date(Date.now() + 60_000) } }); return 'released'; }
   const failed = await prisma.enrichmentItem.count({ where: { jobId: job.id, status: 'failed' } });
   await prisma.enrichmentJob.updateMany({ where: { id: job.id, status: 'running' }, data: { status: 'done', openKey: null, lockedUntil: null, finishedAt: new Date(), error: failed ? `${failed} could not be processed. You can retry them.` : null } });
+  const total = await prisma.enrichmentItem.count({ where: { jobId: job.id } });
+  const verify = job.kind === 'verify_email';
+  await recordAuditSafe(prisma, { orgId: job.orgId, actorType: 'automation', actorId: job.id, actorLabel: verify ? 'Email verification' : 'Email enrichment', action: verify ? 'agent.verification.completed' : 'agent.enrichment.completed', outcome: failed && failed >= total ? 'failure' : 'success', targetType: 'lead_list', targetId: job.listId, meta: { processed: total - failed, failed }, run: { id: job.id, initiated: 'manual', approval: 'not_required' }, dedupeKey: `enrichjob:${job.id}:done` });
   return 'done';
 }
 

@@ -9,6 +9,13 @@ import { when } from '../scheduling/notify';
 import { TRIGGERS, LIMITS } from './constants';
 import { renderTemplate, buildEmail, draftWithAi, type Vars } from './compose';
 import { unsubUrl } from './optout';
+import { recordAuditSafe } from '@/lib/audit/service';
+
+/** An automation did something. The workflow is the actor (not the person who built it); one event per fact, safe to repeat. Never throws. */
+async function autoEvent(orgId: string, automationId: string, label: string | null, e: { action: string; runId: string; sendId?: string; outcome?: 'success' | 'failure'; description?: string; meta?: Record<string, unknown>; key: string }) {
+  const name = label ?? (await prisma.crmAutomation.findUnique({ where: { id: automationId }, select: { name: true } }).catch(() => null))?.name ?? null;
+  await recordAuditSafe(prisma, { orgId, actorType: 'automation', actorId: automationId, actorLabel: name, action: e.action, outcome: e.outcome, description: e.description, targetType: 'automation_run', targetId: e.runId, meta: e.meta, run: { id: e.runId, initiated: 'automated', approval: 'not_required' }, dedupeKey: e.key.slice(0, 120) });
+}
 
 const isUnique = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002';
 const OCC = ['pending_confirmation', 'confirmed'];
@@ -37,7 +44,9 @@ export async function enrol(auto: Auto, ref: Ref, o: { refKey?: string; enrolled
   const refKey = (o.refKey ?? ref.appointmentId ?? ref.leadId ?? ref.contactId).slice(0, 60);
   const first = [...auto.steps].sort((a, b) => a.position - b.position)[0];
   try {
-    return await prisma.crmAutomationRun.create({ data: { orgId: auto.orgId, automationId: auto.id, contactId: ref.contactId, leadId: ref.leadId ?? null, appointmentId: ref.appointmentId ?? null, refKey, currentStep: first.position, nextAt: new Date(Date.now() + first.delayMinutes * 60_000), enrolledById: o.enrolledById ?? null } });
+    const made = await prisma.crmAutomationRun.create({ data: { orgId: auto.orgId, automationId: auto.id, contactId: ref.contactId, leadId: ref.leadId ?? null, appointmentId: ref.appointmentId ?? null, refKey, currentStep: first.position, nextAt: new Date(Date.now() + first.delayMinutes * 60_000), enrolledById: o.enrolledById ?? null } });
+    await autoEvent(auto.orgId, auto.id, auto.name, { action: 'automation.followup_triggered', runId: made.id, description: 'Automation started for a contact', key: `autorun:${made.id}:start` });
+    return made;
   } catch (e) { if (isUnique(e)) return null; throw e; }
 }
 
@@ -87,7 +96,8 @@ export async function stopReason(run: Run, auto: Pick<Auto, 'stopOn' | 'trigger'
 }
 
 async function endRun(run: Run, status: 'stopped' | 'completed', reason: string | null) {
-  await prisma.crmAutomationRun.updateMany({ where: { id: run.id, status: { in: ['active', 'paused'] } }, data: { status, stopReason: reason, endedAt: new Date(), nextAt: null } });
+  const ended = await prisma.crmAutomationRun.updateMany({ where: { id: run.id, status: { in: ['active', 'paused'] } }, data: { status, stopReason: reason, endedAt: new Date(), nextAt: null } });
+  if (ended.count && reason !== 'send_failed') await autoEvent(run.orgId, run.automationId, null, { action: 'automation.completed', description: status === 'completed' ? 'Automation completed' : `Automation stopped: ${(reason ?? 'ended').replace(/_/g, ' ')}`, runId: run.id, meta: { reason }, key: `autorun:${run.id}:end` });
   if (status === 'stopped') await prisma.crmAutomationSend.updateMany({ where: { runId: run.id, status: { in: ['pending_approval', 'scheduled'] } }, data: { status: 'skipped', skipReason: reason ?? 'stopped' } });
 }
 
@@ -182,10 +192,13 @@ export async function deliverSend(sendId: string, deps: DeliverDeps = {}): Promi
     });
   } catch (e) {
     const attempts = send.attempts + 1; const msg = (e instanceof Error ? e.message : 'Send failed').slice(0, 280);
-    if (attempts >= LIMITS.maxAttempts) { await release('failed', { attempts, error: msg }); await endRun(run, 'stopped', 'send_failed'); return 'failed'; }
-    await release('scheduled', { attempts, error: msg }); return 'held';
+    if (attempts >= LIMITS.maxAttempts) { await release('failed', { attempts, error: msg }); await autoEvent(run.orgId, auto.id, auto.name, { action: 'automation.failed', outcome: 'failure', description: 'Scheduled email could not be sent', runId: run.id, meta: { attempts }, key: `autosend:${sendId}:failed` }); await endRun(run, 'stopped', 'send_failed'); return 'failed'; }
+    await release('scheduled', { attempts, error: msg });
+    await autoEvent(run.orgId, auto.id, auto.name, { action: 'automation.retry', outcome: 'failure', description: 'Send failed; retry scheduled', runId: run.id, meta: { attempt: attempts }, key: `autosend:${sendId}:retry${attempts}` });
+    return 'held';
   }
   await release('sent', { sentAt: now, error: null, attempts: send.attempts + 1 });
+  await autoEvent(run.orgId, auto.id, auto.name, { action: 'automation.email_sent', description: 'Scheduled email sent', runId: run.id, key: `autosend:${sendId}:sent` });
   await logInteraction(prisma, { orgId: run.orgId, contactId: run.contactId, leadId: run.leadId, kind: 'automation', summary: `Automated email sent: ${send.subject}`.slice(0, 600), body: send.body, refType: 'automation', refId: auto.id, at: now });
   await advance(run, auto.steps);
   return 'sent';

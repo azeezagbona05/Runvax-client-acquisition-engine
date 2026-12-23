@@ -1,3 +1,4 @@
+import { auditOrgUser } from '@/lib/audit/route';
 import { NextRequest, NextResponse } from 'next/server';
 import { crmRoute, body } from '@/lib/crm/core/route';
 import { confirm, cancel, reschedule, markOutcome, book, setNotes, getAppointment, type BookCtx } from '@/lib/crm/scheduling/service';
@@ -23,5 +24,6 @@ export const PATCH = (req: NextRequest, { params }: { params: { id: string } }) 
     case 'no_show': r = await markOutcome(ctx, params.id, 'no_show'); break;
     default: throw new CrmError(400, 'Unknown action');
   }
+  await auditOrgUser(req, a.orgId, a.userId, { action: 'crm.appointment.updated', targetType: 'appointment', targetId: r.id, description: `Appointment ${String(b.action).replace('_', ' ')}`, after: { status: r.status, startsAt: r.startsAt } });
   return NextResponse.json({ id: r.id, status: r.status, startsAt: r.startsAt });
 });

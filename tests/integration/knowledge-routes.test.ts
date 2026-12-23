@@ -19,6 +19,7 @@ const req = (body?: unknown) => new NextRequest('http://localhost/api/x', body =
 const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
 async function wipe() {
   for (const t of ['CustomAgent', 'KnowledgeJob', 'KnowledgeScan', 'KnowledgeFact', 'KnowledgeChunk', 'KnowledgePage', 'KnowledgeSource']) await prisma.$executeRawUnsafe(`DELETE FROM \`${t}\``);
+  await prisma.$executeRawUnsafe('DELETE FROM `OrgAuditLog` WHERE orgId IN (SELECT id FROM `Organization` WHERE slug LIKE ?)', 'rt-%');
   await prisma.$executeRawUnsafe('DELETE FROM `Organization` WHERE slug LIKE ?', 'rt-%'); await prisma.$executeRawUnsafe('DELETE FROM `User` WHERE id LIKE ?', 'u_rt_%');
 }
 beforeEach(async () => {

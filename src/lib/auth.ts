@@ -1,3 +1,4 @@
+import { auditAccount } from '@/lib/audit/account';
 import { NextAuthOptions } from 'next-auth';
 import { getSiteSettings } from '@/lib/siteSettings';
 import CredentialsProvider from 'next-auth/providers/credentials';
@@ -48,6 +49,7 @@ export const authOptions: NextAuthOptions = {
         const loginIp = (((req as { headers?: Record<string, string> }).headers?.['x-forwarded-for'] ?? '').split(',')[0].trim()) || 'unknown';
         const rl = rateLimit(`login:${email}:${loginIp}`, { maxRequests: 5, windowMs: 15 * 60 * 1000 });
         if (!rl.ok) return null; // silently fail — same UX as wrong password
+        const hdrs = { headers: { get: (n: string) => ((req as { headers?: Record<string, string> }).headers?.[n.toLowerCase()] ?? null) } };
 
         const user = await prisma.user.findUnique({
           where: { email },
@@ -57,7 +59,8 @@ export const authOptions: NextAuthOptions = {
         if (user.isSuspended) return null;
 
         const valid = await bcrypt.compare(credentials.password, user.password);
-        if (!valid) return null;
+        if (!valid) { void auditAccount(user.id, { action: 'auth.login_failed', outcome: 'failure', meta: { reason: 'wrong password' } }, hdrs); return null; }
+        void auditAccount(user.id, { action: 'auth.login' }, hdrs);
 
         // Record the IP + activity timestamp from this sign-in (fire-and-forget)
         const ip =

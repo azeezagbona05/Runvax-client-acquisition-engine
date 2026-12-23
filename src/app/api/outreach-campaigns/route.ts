@@ -1,3 +1,4 @@
+import { auditUser } from '@/lib/audit/route';
 import { NextRequest, NextResponse } from 'next/server';
 import { guardInstalled } from '@/lib/v2Setup';
 import { prisma } from '@/lib/prisma';
@@ -74,6 +75,7 @@ export async function POST(req: NextRequest) {
     },
   });
   const added = body.leads !== undefined ? await addLeads(campaign.id, user.userId, body.leads) : null;
+  await auditUser(req, user, { action: 'campaign.created', targetType: 'campaign', targetId: campaign.id, targetName: campaign.name, meta: { leads: typeof added === 'object' && added ? 1 : 0, senderKind: sender.kind ?? 'personal' } });
   return NextResponse.json({ id: campaign.id, added }, { status: 201 });
 }
 

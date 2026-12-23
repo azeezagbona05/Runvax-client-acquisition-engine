@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { rateLimit } from '@/lib/rateLimiter';
+import { recordAuditSafe } from '@/lib/audit/service';
 import { promoteDue } from './schedule';
 import { authenticateKey, keyFromHeaders, type AuthedKey } from './keys';
 
@@ -31,7 +32,9 @@ export async function contentEndpoint(req: NextRequest, run: (c: Ctx) => Promise
     return blocked ? apiError(429, 'rate_limited', 'Too many failed requests.', { 'Retry-After': '60' })
       : apiError(401, 'invalid_api_key', key ? 'This API key is not valid or has been revoked.' : 'Send your API key as "Authorization: Bearer <key>".', { 'WWW-Authenticate': 'Bearer' });
   }
-  const log = (status: number) => prisma.contentApiRequestLog.create({ data: { orgId: auth.orgId, keyId: auth.keyId, method: req.method.slice(0, 8), path: new URL(req.url).pathname.slice(0, 200), status, ms: Date.now() - t0 } }).catch(() => undefined);
+  // One activity event per key per hour (not one per request), so the feed shows that an app is using RUNVAX without drowning in traffic.
+  const note = (status: number) => { const hour = new Date().toISOString().slice(0, 13); void recordAuditSafe(prisma, { orgId: auth.orgId, actorType: 'api', actorId: auth.keyId, actorLabel: auth.prefix, action: 'api.key.used', outcome: status < 400 ? 'success' : 'failure', targetType: 'api_key', targetId: auth.keyId, description: status === 403 ? 'API key tried something it has no permission for' : 'Content retrieved through the API', meta: { path: new URL(req.url).pathname.slice(0, 120), status }, dedupeKey: `apikey:${auth.keyId}:${hour}:${status < 400 ? 'ok' : status}` }); };
+  const log = (status: number) => { note(status); return prisma.contentApiRequestLog.create({ data: { orgId: auth.orgId, keyId: auth.keyId, method: req.method.slice(0, 8), path: new URL(req.url).pathname.slice(0, 200), status, ms: Date.now() - t0 } }).catch(() => undefined); };
 
   // A valid key still only reaches what it was granted. Checked before the rate limit and before any data is read.
   if (!auth.scopes.includes(scope)) { await log(403); return apiError(403, 'insufficient_scope', `This API key does not have the "${scope}" permission.`); }
