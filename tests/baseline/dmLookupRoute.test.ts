@@ -14,7 +14,7 @@ const req = (body: unknown) => new NextRequest('http://x/api/decision-maker/look
 beforeEach(() => {
   m.paid.on = true; m.limit.ok = true;
   m.plan.mockReset().mockResolvedValue({ plan: 'pro' });
-  m.find.mockReset().mockResolvedValue({ candidates: [{ name: 'Ada Obi', title: 'Owner', source: 'snov', confidence: 'high', email: 'ada@x.com', emailStatus: 'Snov.io: valid' }], best: null, ran: ['website', 'snov'], paidAvailable: false });
+  m.find.mockReset().mockResolvedValue({ candidates: [{ name: 'Ada Obi', title: 'Owner', source: 'hunter', confidence: 'high', email: 'ada@x.com', emailStatus: 'Snov.io: valid' }], best: null, ran: ['website', 'snov'], paidAvailable: false });
 });
 
 describe('decision-maker lookup for unsaved businesses', () => {

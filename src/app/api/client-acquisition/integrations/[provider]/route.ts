@@ -4,7 +4,7 @@ import { rateLimit } from '@/lib/rateLimiter';
 import { gcalStartUrl, gmailStartUrl, runAction, type IntegrationId } from '@/lib/integrations/providers';
 
 export const dynamic = 'force-dynamic';
-const IDS: IntegrationId[] = ['wa', 'gmail', 'smtp', 'apollo', 'snov', 'gcal', 'airtable', 'webhooks'];
+const IDS: IntegrationId[] = ['wa', 'gmail', 'smtp', 'apollo', 'gcal', 'airtable', 'webhooks'];
 
 /** POST { action: connect | test | disconnect | sync | slots | book, ...fields } for one integration. */
 export async function POST(req: NextRequest, { params }: { params: { provider: string } }) {
