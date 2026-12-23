@@ -9,7 +9,7 @@ import OnboardingGate from './OnboardingGate';
 import QuestTracker from './QuestTracker';
 import CoachHint from './CoachHint';
 import AssistantWidget from './AssistantWidget';
-import V2SwitchBanner from './V2SwitchBanner';
+import V2Landing from './V2Landing';
 import { SiteBanner } from './SiteNotice';
 import { SidebarProvider, useSidebar } from '@/context/SidebarContext';
 
@@ -36,7 +36,7 @@ function AppShell({ children }: { children: React.ReactNode }) {
       >
         {!isAuth && <TopBar />}
         {!isAuth && <SiteBanner />}
-        {!isAuth && <V2SwitchBanner />}
+        {!isAuth && <V2Landing />}
         {!isAuth && <CoachHint />}
         {children}
       </div>
