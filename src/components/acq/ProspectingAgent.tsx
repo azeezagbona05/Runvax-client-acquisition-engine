@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Bot, Loader2, Play, Square, X } from 'lucide-react';
 import { Card } from './ui';
 import SaveToList from './SaveToList';
+import EnrichPanel from './EnrichPanel';
 import type { ProspectFilters } from '@/lib/prospecting/capabilities';
 import { applySuggestion, clampTarget, MAX_TARGET, MIN_TARGET, type AgentPlan, type Strategy } from '@/lib/prospecting/agent/plan';
 import { runPlan, PAGE_SIZE, type Candidate, type RunReport, type SearchFn } from '@/lib/prospecting/agent/run';
@@ -35,10 +36,11 @@ export default function ProspectingAgent({ onSaved }: { onSaved: (msg: string) =
   const [running, setRunning] = useState(false);
   const [showWeak, setShowWeak] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [savedList, setSavedList] = useState<string | null>(null);
   const canceled = useRef(false);
 
   const makePlan = async () => {
-    setBusy(true); setError(''); setPlan(null); setReport(null); setPicked(new Set());
+    setBusy(true); setError(''); setPlan(null); setReport(null); setPicked(new Set()); setSavedList(null);
     try {
       const res = await fetch('/api/client-acquisition/prospecting/agent/plan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ objective }) });
       const j = await res.json().catch(() => ({})) as { plan?: AgentPlan; peopleReady?: boolean; error?: string };
@@ -51,7 +53,7 @@ export default function ProspectingAgent({ onSaved }: { onSaved: (msg: string) =
   const drop = (id: string) => setStrategies((all) => all.filter((s) => s.id !== id));
 
   const run = async () => {
-    canceled.current = false; setRunning(true); setError(''); setPicked(new Set());
+    canceled.current = false; setRunning(true); setError(''); setPicked(new Set()); setSavedList(null);
     try {
       const r = await runPlan({ strategies, target, search, onProgress: setReport, isCanceled: () => canceled.current });
       setReport(r);
@@ -135,7 +137,7 @@ export default function ProspectingAgent({ onSaved }: { onSaved: (msg: string) =
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                 <button type="button" className="acq-btn acq-btn-sm" onClick={() => setPicked(new Set(shown.filter((c) => c.fit === 'strong').map((c) => c.hit.providerId)))}>Select strong matches</button>
                 <button type="button" className="acq-btn acq-btn-sm" onClick={() => setPicked(new Set(shown.filter((c) => c.fit !== 'weak').map((c) => c.hit.providerId)))}>Select all suitable</button>
-                <SaveToList count={picked.size} build={listItems} onError={setError} onDone={(m) => { onSaved(m); setPicked(new Set()); }} />
+                <SaveToList count={picked.size} build={listItems} onError={setError} onDone={(m, listId) => { onSaved(m); setPicked(new Set()); setSavedList(listId); }} />
               </div>
               <div style={{ overflowX: 'auto', maxHeight: 420 }}>
                 <table className="acq-table" style={{ minWidth: 680 }}>
@@ -149,8 +151,9 @@ export default function ProspectingAgent({ onSaved }: { onSaved: (msg: string) =
                   ))}</tbody>
                 </table>
               </div>
+              {savedList && <EnrichPanel key={savedList} listId={savedList} canWrite kinds={['apollo_email']} title="Next: find their emails" onChanged={() => {}} />}
               {shown.length > 300 && <p className="acq-faint" style={{ margin: 0, fontSize: 12 }}>Showing the first 300 of {shown.length}. Select all suitable still saves every one.</p>}
-              <p className="acq-faint" style={{ margin: 0, fontSize: 12 }}>Surnames are masked by Apollo, and no emails are included yet. After saving, open the list in <Link href="/client-acquisition/lists" style={{ textDecoration: 'underline' }}>Saved lists</Link> and use “Look up emails with Apollo”. Fit is graded from the job title only; company size, industry and place were filters of the search and are not re-checked.</p>
+              <p className="acq-faint" style={{ margin: 0, fontSize: 12 }}>Surnames are masked by Apollo, and no emails are included yet. After saving, use “Look up emails with Apollo” below the table (or later from <Link href="/client-acquisition/lists" style={{ textDecoration: 'underline' }}>Saved lists</Link>). It spends your own Apollo credits and always shows the maximum first. Fit is graded from the job title only; company size, industry and place were filters of the search and are not re-checked.</p>
             </>
           )}
         </div>
