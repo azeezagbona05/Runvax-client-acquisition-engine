@@ -119,7 +119,7 @@ export function filtersActive(f: ResultFilters): boolean {
 
 export type ContactState = 'untouched' | 'verified' | 'unverified' | 'person_no_email' | 'business_only' | 'none';
 export type Verdict = 'valid' | 'invalid' | 'unknown';
-export type ContactAction = 'find_dm' | 'find_email' | 'verify' | 'retry';
+export type ContactAction = 'find_dm' | 'find_email' | 'retry';
 
 export interface ContactPerson { name: string; title: string; email?: string; emailStatus?: string }
 
@@ -133,11 +133,11 @@ export const CONTACT_LABEL: Record<ContactState, string> = {
 };
 
 export const CONTACT_ACTION: Record<ContactState, ContactAction | null> = {
-  untouched: 'find_dm', business_only: 'find_dm', person_no_email: 'find_email', unverified: 'verify', none: 'retry', verified: null,
+  untouched: 'find_dm', business_only: 'find_dm', person_no_email: 'find_email', unverified: null, none: 'retry', verified: null,
 };
 
 export const ACTION_LABEL: Record<ContactAction, string> = {
-  find_dm: 'Find decision-maker', find_email: 'Find email', verify: 'Verify email', retry: 'Retry discovery',
+  find_dm: 'Find decision-maker', find_email: 'Find email', retry: 'Retry discovery',
 };
 
 /** Did the source that found this address already confirm it exists? ("Snov.io: valid", "verified", "deliverable"; never "not_valid"/"invalid"). */

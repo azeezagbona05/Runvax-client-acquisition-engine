@@ -6,7 +6,8 @@
  */
 
 import { titleRank } from '@/lib/decisionMaker';
-import type { DomainContact } from '@/lib/snov';
+/** A person a contact-lookup source returns for a domain. */
+export interface DomainContact { name: string; position: string; email?: string; smtpStatus?: string }
 import type { FindContext, FindResult } from '@/lib/dmFinder';
 
 export interface PersonFound {

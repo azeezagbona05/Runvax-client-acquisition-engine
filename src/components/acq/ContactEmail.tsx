@@ -4,7 +4,7 @@ import { Loader2 } from 'lucide-react';
 import { campaignReady, statusOf, type ContactRecord } from '@/lib/acqContact';
 
 /** The email of one contact with two separate badges: how it was found, and whether it was verified. Used by both discovery routes. */
-export default function ContactEmail({ rec, onVerify, verifying, compact, detail }: { rec: ContactRecord; onVerify?: () => void; verifying?: boolean; compact?: boolean; detail?: string }) {
+export default function ContactEmail({ rec, verifying, compact, detail }: { rec: ContactRecord; verifying?: boolean; compact?: boolean; detail?: string }) {
   const s = statusOf(rec);
   const tone = (t: string) => `acq-pill acq-pill-${t}`;
   // Compact: one outcome pill (Ready to send / Check first / Don't use). The detail sits in its tooltip.
@@ -25,9 +25,6 @@ export default function ContactEmail({ rec, onVerify, verifying, compact, detail
             <span className={tone(s.found.tone)} title={s.found.hint}>{s.found.label}</span>
             {s.verified && <span className={tone(s.verified.tone)} title={s.verified.hint}>{verifying ? 'Checking…' : s.verified.label}</span>}
           </>}
-      {onVerify && rec.email && rec.verification === 'unverified' && (
-        <button type="button" className="acq-btn acq-btn-sm" disabled={verifying} onClick={onVerify}>{verifying ? <Loader2 size={13} className="animate-spin" /> : null} Verify</button>
-      )}
     </span>
   );
 }

@@ -8,7 +8,7 @@ import { open, seal, sealSecret, openSecret, isPublicMailHost } from './crypto';
 import { verifyTokenFor, webhookUrlFor } from '@/lib/waWebhook';
 import { getOrgIntegration, markOrgStatus } from '@/lib/org/integrationStore';
 
-export type IntegrationId = 'wa' | 'gmail' | 'smtp' | 'apollo' | 'snov' | 'gcal' | 'airtable' | 'webhooks';
+export type IntegrationId = 'wa' | 'gmail' | 'smtp' | 'apollo' | 'gcal' | 'airtable' | 'webhooks';
 export type State = 'connected' | 'not_connected' | 'error';
 export interface IntegrationStatus { id: IntegrationId; state: State; summary: string; detail?: string; lastCheckedAt?: string | null; lastSyncAt?: string | null; extra?: Record<string, unknown> }
 export interface Result { ok: boolean; message: string; data?: Record<string, unknown> }
@@ -50,7 +50,6 @@ export async function allStatuses(userId: string): Promise<IntegrationStatus[]> 
     return { id: p as IntegrationId, state: 'not_connected', summary: 'Not connected yet' };
   };
   out.push(row('apollo', () => 'Your Apollo key is in use'));
-  out.push(row('snov', () => 'Your email finder account is in use'));
   out.push(row('gcal', (m) => `Calendar of ${m.email ?? 'your Google account'}`));
   out.push(row('airtable', (m) => `Syncing to ${m.table ?? 'your table'}`));
   out.push(row('webhooks', (m) => `Posting to ${hostOf(String(m.url ?? ''))}`));
@@ -145,20 +144,6 @@ export async function checkApollo(apiKey: string): Promise<Result> {
     if (!res.ok) return fail(`Apollo answered ${res.status}. Try again in a moment.`);
     return { ok: true, message: 'Apollo accepted the key.' };
   } catch (e) { return fail(errText(e, 'Could not reach Apollo.')); }
-}
-
-// ───────────────────────── Snov.io ─────────────────────────
-
-export async function checkSnov(id: string, secret: string): Promise<Result> {
-  try {
-    const res = await fetch('https://api.snov.io/v1/oauth/access_token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ grant_type: 'client_credentials', client_id: id, client_secret: secret }), signal: AbortSignal.timeout(10_000) });
-    const t = await res.json().catch(() => ({})) as { access_token?: string };
-    if (!res.ok || !t.access_token) return fail('That API User ID and Secret were not accepted.');
-    const b = await fetch('https://api.snov.io/v1/get-balance', { headers: { Authorization: `Bearer ${t.access_token}` }, signal: AbortSignal.timeout(10_000) });
-    const d = await b.json().catch(() => ({})) as { data?: { balance?: string | number } };
-    const bal = Number(d.data?.balance);
-    return { ok: true, message: Number.isFinite(bal) ? `Keys accepted. ${bal} credits left.` : 'Keys accepted.' };
-  } catch (e) { return fail(errText(e, 'Could not reach the email finder.')); }
 }
 
 // ───────────────────────── Airtable ─────────────────────────
@@ -421,11 +406,6 @@ export async function runAction(userId: string, id: IntegrationId, action: strin
       const r = await checkApollo(key); if (r.ok) await saveConnection(userId, 'apollo', { apiKey: key }); return r;
     }
     case 'apollo:test': { const c = await getConnection(userId, 'apollo'); if (!c) return fail('Apollo is not connected.'); return touch('apollo', await checkApollo(c.secrets.apiKey)); }
-    case 'snov:connect': {
-      const cid = (str('clientId') ?? '').trim(), cs = (str('clientSecret') ?? '').trim(); if (!cid || !cs) return fail('Enter both the API User ID and API Secret.');
-      const r = await checkSnov(cid, cs); if (r.ok) await saveConnection(userId, 'snov', { clientId: cid, clientSecret: cs }); return r;
-    }
-    case 'snov:test': { const c = await getConnection(userId, 'snov'); if (!c) return fail('The email finder is not connected.'); return touch('snov', await checkSnov(c.secrets.clientId, c.secrets.clientSecret)); }
     case 'airtable:connect': return connectAirtable(userId, { token: str('token'), baseId: str('baseId'), table: str('table') });
     case 'airtable:test': { const c = await getConnection(userId, 'airtable'); if (!c) return fail('Airtable is not connected.'); const res = await airtableCall(c.secrets, c.metaObj, {}, '?maxRecords=1').catch(() => null); const r = res?.ok ? { ok: true, message: 'Airtable is reachable and the table can be read.' } : fail('Airtable rejected the saved token or table. Reconnect it.'); return touch('airtable', r); }
     case 'airtable:sync': return syncAirtable(userId);
@@ -435,7 +415,7 @@ export async function runAction(userId: string, id: IntegrationId, action: strin
     case 'gcal:test': return testCalendar(userId);
     case 'gcal:slots': { const r = await freeSlots(userId); return { ok: r.ok, message: r.message, data: { slots: r.slots } }; }
     case 'gcal:book': return bookMeeting(userId, { start: str('start') ?? '', minutes: Number(body.minutes) || undefined, attendeeEmail: str('attendeeEmail'), title: str('title'), notes: str('notes') });
-    case 'apollo:disconnect': case 'snov:disconnect': case 'airtable:disconnect': case 'webhooks:disconnect': case 'gcal:disconnect':
+    case 'apollo:disconnect': case 'airtable:disconnect': case 'webhooks:disconnect': case 'gcal:disconnect':
       await removeConnection(userId, id as Provider); return { ok: true, message: 'Disconnected.' };
     default: return fail('That action is not available for this integration.');
   }

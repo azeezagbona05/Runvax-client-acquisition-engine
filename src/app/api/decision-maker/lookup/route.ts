@@ -18,7 +18,7 @@ const clip = (v: unknown, n: number) => (typeof v === 'string' ? v.slice(0, n) :
 /**
  * POST — find the decision-makers (and their emails) for a business that is not saved yet, such as a row in the
  * prospect finder. Body: { name, address?, website?, category?, categoryTypes?, deep? }.
- * Free sources always run. `deep: true` adds the paid sources (Hunter, Snov.io, Apollo, Apify), which spend real
+ * Free sources always run. `deep: true` adds the paid sources (Hunter, Apollo, Apify), which spend real
  * credits, so it needs a paid plan and is limited per user per hour. Nothing is stored.
  */
 export async function POST(req: NextRequest) {

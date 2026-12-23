@@ -91,9 +91,7 @@ export default function ProspectFinder({ onAdded, seed, targets }: { onAdded: (m
   const [bulk, setBulk] = useState<{ done: number; total: number } | null>(null);
   const [credits, setCredits] = useState<{ on: boolean; balance: number | null } | null>(null);
   const [verdicts, setVerdicts] = useState<Record<string, Verdict>>({});
-  const [verifying, setVerifying] = useState<Set<string>>(new Set());
-  const [verifyingAll, setVerifyingAll] = useState(false);
-  // Whether finding a contact may spend credits on its own (Snov reveals, mailbox checks). On by default; remembered in this browser.
+  // Whether finding a contact may spend credits on its own (email reveals; none are offered now, so this stays hidden). On by default; remembered in this browser.
   const [autoCredits, setAutoCredits] = useState(true);
   useEffect(() => { try { if (localStorage.getItem('acq-auto-credits') === '0') setAutoCredits(false); } catch { /* storage blocked: keep the default */ } }, []);
   const toggleAuto = (v: boolean) => { setAutoCredits(v); try { localStorage.setItem('acq-auto-credits', v ? '1' : '0'); } catch { /* ignore */ } };
@@ -297,7 +295,6 @@ export default function ProspectFinder({ onAdded, seed, targets }: { onAdded: (m
 
   const findEmail = async (b: FinderBusiness) => {
     if (needAccount('Finding business emails needs an account.')) return;
-    // A business whose site shows no email is looked up with Snov straight away (paid plans with reveals left; the server charges 1 reveal only when an email is found).
     const useCredits = !!b.website && autoCredits;
     setEmails((m) => ({ ...m, [b.id]: { state: 'loading' } }));
     try {
@@ -332,17 +329,9 @@ export default function ProspectFinder({ onAdded, seed, targets }: { onAdded: (m
       const list: Person[] = (j.people ?? []).map((p) => ({ name: p.name, title: p.title, source: 'lookup', ...(p.email ? { email: p.email, emailStatus: p.emailState === 'confirmed' ? 'valid' : 'unconfirmed' } : {}), ...(p.linkedin ? { linkedin: p.linkedin } : {}), ...(p.sourcePage ? { sourcePage: p.sourcePage } : {}), ...(p.match ? { match: p.match } : {}), ...(p.evidence ? { evidence: p.evidence } : {}), ...(p.emailBasis ? { emailBasis: p.emailBasis } : {}), ...(p.emailSource ? { emailSource: p.emailSource } : {}), ...(p.email && isEmailStatus(p.status) ? { status: p.status, ...(p.statusNote ? { statusNote: p.statusNote } : {}) } : {}) }));
       const ranked = rankPeople(list, targetsRef.current);
       setPeople((m) => ({ ...m, [b.id]: { state: 'done', people: ranked, channels: j.channels ?? [], note: ranked.length ? undefined : j.note } }));
-      // Once the emails are in, check them all straight away so nobody has to click Verify (paid plans; a failure here stays quiet).
-      const toCheck = Array.from(new Set(list.filter((p) => p.email && !isVerifiedStatus(p.emailStatus)).map((p) => p.email!.toLowerCase())));
-      if (credits?.on && autoCredits && toCheck.length) {
-        setStep(b.id, 'Checking mailboxes…');
-        setVerifying((x) => new Set(x).add(b.id));
-        try { await verifyEmailsOf(toCheck, true); } catch { /* stay quiet */ }
-        finally { setVerifying((x) => { const n = new Set(x); n.delete(b.id); return n; }); }
-      }
     } catch { setPeople((m) => ({ ...m, [b.id]: { state: 'done', people: [], channels: [], note: 'Lookup failed.' } })); }
   };
-  /** One action for a whole contact: the business email (our engine, then Snov), then the team, then a check on every address. */
+  /** One action for a whole contact: the business email (our engine), then the team. */
   const findContact = async (b: FinderBusiness, max = 5) => {
     if (needAccount('Finding contacts needs an account.')) return;
     try {
@@ -393,30 +382,7 @@ export default function ProspectFinder({ onAdded, seed, targets }: { onAdded: (m
   const personOk = (p: Person) => { const v = p.email ? verdicts[p.email.toLowerCase()] : undefined; return v ? v === 'valid' : isVerifiedStatus(p.emailStatus) || p.emailBasis === 'published'; };
   const usablePeople = (b: FinderBusiness) => (peopleOf(b) ?? []).filter((p) => p.email && verdicts[p.email.toLowerCase()] !== 'invalid');
 
-  /** Check the addresses of one business's people with Snov.io and remember each answer. */
-  const verifyEmailsOf = async (emailsToCheck: string[], quiet = false): Promise<boolean> => {
-    for (let i = 0; i < emailsToCheck.length; i += 10) {
-      const res = await fetch('/api/decision-maker/verify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ emails: emailsToCheck.slice(i, i + 10) }) });
-      const j = await res.json().catch(() => ({})) as { results?: Record<string, Verdict>; error?: string };
-      if (!res.ok) { if (!quiet) setError(j.error ?? 'Could not verify the emails.'); return false; }
-      setVerdicts((v) => ({ ...v, ...(j.results ?? {}) }));
-    }
-    return true;
-  };
-  const verifyOne = async (b: FinderBusiness) => {
-    if (needAccount('Verifying emails needs an account.')) return;
-    setVerifying((s) => new Set(s).add(b.id));
-    try { await verifyEmailsOf(usablePeople(b).filter((p) => !personOk(p)).map((p) => p.email!)); }
-    finally { setVerifying((s) => { const n = new Set(s); n.delete(b.id); return n; }); }
-  };
-  const verifySelected = async () => {
-    if (needAccount('Verifying emails needs an account.')) return;
-    setVerifyingAll(true); setError('');
-    try { await verifyEmailsOf(Array.from(new Set((results ?? []).filter((b) => picked.has(b.id)).flatMap((b) => usablePeople(b).filter((p) => !personOk(p)).map((p) => p.email!.toLowerCase()))))); }
-    finally { setVerifyingAll(false); }
-  };
   const act = (b: FinderBusiness, action: ContactAction) => {
-    if (action === 'verify') return void verifyOne(b);
     if (action === 'find_dm') return void findPeople(b);
     return void findPeople(b, { deep: true }); // find_email, retry
   };
@@ -572,7 +538,7 @@ export default function ProspectFinder({ onAdded, seed, targets }: { onAdded: (m
     const st = stateOf(b);
     const action = CONTACT_ACTION[st];
     const pp = people[b.id];
-    const busyRow = pp?.state === 'loading' || e?.state === 'loading' || verifying.has(b.id) || !!steps[b.id];
+    const busyRow = pp?.state === 'loading' || e?.state === 'loading' || !!steps[b.id];
     const tone: Record<ContactState, string> = { verified: 'acq-pill-green', unverified: 'acq-pill-amber', person_no_email: 'acq-pill-blue', business_only: 'acq-pill-gray', none: 'acq-pill-gray', untouched: 'acq-pill-gray' };
     const list = pp?.state === 'done' ? pp.people : [];
     const biz = emailOf(b);
@@ -590,10 +556,8 @@ export default function ProspectFinder({ onAdded, seed, targets }: { onAdded: (m
               <br />
               <ContactEmail
                 rec={fromFinderPerson(p, { company: b.name, domain: b.website ? b.website.replace(/^https?:\/\/(www\.)?/, '').replace(/\/.*$/, '') : undefined }, v)}
-                verifying={verifying.has(b.id)}
                 compact
                 detail={statusDetail(p, v)}
-                onVerify={() => { setVerifying((x) => new Set(x).add(b.id)); void verifyEmailsOf([p.email!]).finally(() => setVerifying((x) => { const n = new Set(x); n.delete(b.id); return n; })); }}
               />
             </span>
           );
@@ -617,7 +581,7 @@ export default function ProspectFinder({ onAdded, seed, targets }: { onAdded: (m
         {pp?.state === 'done' && st === 'none' && <span className="acq-faint" style={{ fontSize: 11.5 }}>No usable public contact found</span>}
         {pp?.state === 'done' && pp.note && <span className="acq-faint" style={{ fontSize: 11.5 }}>{pp.note}</span>}
         {busyRow
-          ? <span className="acq-sub" style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 12 }}><Loader2 size={13} className="animate-spin" /> {steps[b.id] ?? (verifying.has(b.id) ? 'Checking mailboxes…' : pp?.state === 'loading' ? 'Looking up the team…' : 'Reading the website…')}</span>
+          ? <span className="acq-sub" style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 12 }}><Loader2 size={13} className="animate-spin" /> {steps[b.id] ?? (pp?.state === 'loading' ? 'Looking up the team…' : 'Reading the website…')}</span>
           : action === 'find_dm'
             ? <select className="acq-select" aria-label={`Find people at ${b.name}`} style={{ height: 30, width: 'auto', minWidth: 124, fontWeight: 600, fontSize: 12.5, color: '#7e22ce', backgroundColor: '#faf5ff', borderColor: '#e9d5ff' }} value="" onChange={(ev) => { const v = ev.target.value; ev.target.value = ''; if (v === 'biz') void findEmail(b); else if (Number(v)) askPeople(b, Number(v)); }}>
                 <option value="">Find contact ▾</option><option value="5">Find contact (up to 5 people)</option><option value="3">Up to 3 people</option><option value="10">Up to 10 people</option><option value="biz">Business email only</option>
@@ -713,7 +677,6 @@ export default function ProspectFinder({ onAdded, seed, targets }: { onAdded: (m
                     <b style={{ fontSize: 13 }}>{picked.size} selected</b>
                     {hasTargets(targets) && <span className="acq-faint" style={{ fontSize: 12 }}>Looking for: {[...(targets?.jobTitles ?? []), ...(targets?.jobTitles?.length ? [] : (targets?.levels ?? []).map((l) => l.replace('_level', '')))].join(', ')}</span>}
                     <button className="acq-btn acq-btn-primary acq-btn-sm" disabled={findingDm} onClick={() => void findPeopleForSelected()}>{findingDm ? <Loader2 size={14} className="animate-spin" /> : null} Find contacts</button>
-                    <button className="acq-btn acq-btn-sm" disabled={verifyingAll} onClick={() => void verifySelected()}>{verifyingAll ? <Loader2 size={14} className="animate-spin" /> : null} Verify emails</button>
                     {!guest && <SaveToList count={picked.size} build={listItems} onError={setError} onDone={(m) => onAdded(m)} />}
                   </div>
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
