@@ -18,6 +18,7 @@ export default function FindProspectsPage() {
   const [prompt, setPrompt] = useState(false);
   const [notice, setNotice] = useState('');
   const [mode, setMode] = useState<'maps' | 'people'>('maps');
+  const [targets, setTargets] = useState<{ jobTitles?: string[]; levels?: string[] }>({});
   const [seed, setSeed] = useState<{ nonce: number; industry?: string; locality?: string }>({ nonce: 0 });
 
   const gateNote = gate === 'locked'
@@ -39,12 +40,12 @@ export default function FindProspectsPage() {
       {prompt && <SignupPrompt reason="Discovering people by industry and seniority needs an account." onClose={() => setPrompt(false)} />}
       {gateNote && <div className="acq-notice" role="status">{gateNote}</div>}
       {notice && <div className="acq-notice" role="status">{notice}</div>}
-      {!guest && <ProspectAiSearch onApply={(f) => { setMode('maps'); setSeed({ nonce: Date.now(), industry: f.industry, locality: f.location?.locality }); }} />}
+      {!guest && <ProspectAiSearch onApply={(f) => { setMode('maps'); setTargets({ jobTitles: f.jobTitles, levels: f.levels }); setSeed({ nonce: Date.now(), industry: f.industry, locality: f.location?.locality }); }} />}
       {SHOW_DISCOVER_BY_INDUSTRY && <div role="tablist" aria-label="How to find prospects" style={{ display: 'flex', gap: 8 }}>
         <button role="tab" aria-selected={mode === 'maps'} className={`acq-btn${mode === 'maps' ? ' acq-btn-primary' : ''}`} onClick={() => setMode('maps')}>Search by location</button>
         <button role="tab" aria-selected={mode === 'people'} className={`acq-btn${mode === 'people' ? ' acq-btn-primary' : ''}`} onClick={() => { if (guest) { setPrompt(true); return; } setMode('people'); }}>Discover by industry</button>
       </div>}
-      {mode === 'maps' || !SHOW_DISCOVER_BY_INDUSTRY ? <ProspectFinder onAdded={(m) => setNotice(m)} seed={seed} /> : <IndustryDiscover onAdded={(m) => setNotice(m)} />}
+      {mode === 'maps' || !SHOW_DISCOVER_BY_INDUSTRY ? <ProspectFinder onAdded={(m) => setNotice(m)} seed={seed} targets={targets} /> : <IndustryDiscover onAdded={(m) => setNotice(m)} />}
     </div>
   );
 }

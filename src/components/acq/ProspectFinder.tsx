@@ -20,6 +20,7 @@ import type { Eligibility } from '@/lib/prospecting/eligibility';
 import { BizLogo, Card, EmptyState } from './ui';
 import ContactEmail from './ContactEmail';
 import { isDecisionTitle } from '@/lib/decisionMaker';
+import { hasTargets, rankPeople, titleScore, type TitleTargets } from '@/lib/prospecting/titleMatch';
 import { fromFinderPerson } from '@/lib/acqContact';
 import { useAcq } from './AcqProvider';
 import { createPortal } from 'react-dom';
@@ -40,8 +41,8 @@ type People = { state: 'loading' } | { state: 'done'; people: Person[]; channels
 const EMAIL_OK = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const label = { fontSize: 12, fontWeight: 600, color: '#64748b', marginBottom: 6, display: 'block' } as const;
 
-const COLUMN_LABEL: Record<string, string> = { check: '', name: 'Business', address: 'Address', phone: 'Phone', website: 'Website', rating: 'Rating', reviews: 'Reviews', contact: 'Email' };
-const COLUMN_PICKER = [{ id: 'address', label: 'Address' }, { id: 'phone', label: 'Phone' }, { id: 'website', label: 'Website' }, { id: 'rating', label: 'Rating' }, { id: 'reviews', label: 'Reviews' }, { id: 'contact', label: 'Email' }];
+const COLUMN_LABEL: Record<string, string> = { check: '', name: 'Business', address: 'Address', phone: 'Phone', website: 'Website', rating: 'Rating', reviews: 'Reviews', contact: 'Email', person: 'Person', title: 'Title' };
+const COLUMN_PICKER = [{ id: 'address', label: 'Address' }, { id: 'phone', label: 'Phone' }, { id: 'website', label: 'Website' }, { id: 'rating', label: 'Rating' }, { id: 'reviews', label: 'Reviews' }, { id: 'person', label: 'Person' }, { id: 'title', label: 'Title' }, { id: 'contact', label: 'Email' }];
 const CONTACT_ORDER: ContactState[] = ['verified', 'unverified', 'person_no_email', 'business_only', 'untouched', 'none'];
 const TABLE_COLUMNS: ColumnDef<ProspectRecord>[] = [
   { id: 'check', header: '', enableSorting: false, enableHiding: false, accessorFn: () => null },
@@ -52,11 +53,13 @@ const TABLE_COLUMNS: ColumnDef<ProspectRecord>[] = [
   // A missing rating always sorts last, whichever way the column is sorted.
   { id: 'rating', accessorFn: (r) => r.b.rating, sortUndefined: 'last', sortingFn: 'basic' },
   { id: 'reviews', accessorFn: (r) => r.b.reviewCount ?? 0, sortingFn: 'basic' },
+  { id: 'person', accessorFn: (r) => r.person?.toLowerCase(), sortUndefined: 'last', sortingFn: 'text' },
+  { id: 'title', accessorFn: (r) => r.title?.toLowerCase() || undefined, sortUndefined: 'last', sortingFn: 'text' },
   { id: 'contact', accessorFn: (r) => CONTACT_ORDER.indexOf(r.contact), sortingFn: 'basic' },
 ];
 
 /** Finds businesses with the same search RUNVAX 1.0 uses, lists them, finds their emails and adds them to a campaign. */
-export default function ProspectFinder({ onAdded, seed }: { onAdded: (msg: string) => void; seed?: { nonce: number; industry?: string; locality?: string } }) {
+export default function ProspectFinder({ onAdded, seed, targets }: { onAdded: (msg: string) => void; seed?: { nonce: number; industry?: string; locality?: string }; targets?: TitleTargets }) {
   const { data, guest } = useAcq();
   const [prompt, setPrompt] = useState('');
   const [guestHidden, setGuestHidden] = useState(0);
@@ -308,6 +311,8 @@ export default function ProspectFinder({ onAdded, seed }: { onAdded: (msg: strin
    * The people at one business and their emails. The first search looks the business's website up for everyone attached to it
    * (paid plans); if that finds nobody, RUNVAX's own contact intelligence takes over. `deep` is the extra paid search for a name with no email.
    */
+  const targetsRef = useRef<TitleTargets | undefined>(targets);
+  targetsRef.current = targets;
   const findPeople = async (b: FinderBusiness, opts: { deep?: boolean; max?: number } = {}) => {
     if (needAccount('Finding decision-makers needs an account.')) return;
     setPeople((m) => ({ ...m, [b.id]: { state: 'loading' } }));
@@ -323,7 +328,8 @@ export default function ProspectFinder({ onAdded, seed }: { onAdded: (msg: strin
       if (!res.ok) { setPeople((m) => ({ ...m, [b.id]: { state: 'done', people: [], channels: [], note: j.error ?? 'Lookup failed.' } })); return; }
       if (typeof j.balance === 'number') setCredits((c) => (c ? { ...c, balance: j.balance ?? null } : c));
       const list: Person[] = (j.people ?? []).map((p) => ({ name: p.name, title: p.title, source: 'lookup', ...(p.email ? { email: p.email, emailStatus: p.emailState === 'confirmed' ? 'valid' : 'unconfirmed' } : {}), ...(p.linkedin ? { linkedin: p.linkedin } : {}), ...(p.sourcePage ? { sourcePage: p.sourcePage } : {}), ...(p.match ? { match: p.match } : {}), ...(p.evidence ? { evidence: p.evidence } : {}), ...(p.emailBasis ? { emailBasis: p.emailBasis } : {}), ...(p.emailSource ? { emailSource: p.emailSource } : {}), ...(p.email && isEmailStatus(p.status) ? { status: p.status, ...(p.statusNote ? { statusNote: p.statusNote } : {}) } : {}) }));
-      setPeople((m) => ({ ...m, [b.id]: { state: 'done', people: list, channels: j.channels ?? [], note: list.length ? undefined : j.note } }));
+      const ranked = rankPeople(list, targetsRef.current);
+      setPeople((m) => ({ ...m, [b.id]: { state: 'done', people: ranked, channels: j.channels ?? [], note: ranked.length ? undefined : j.note } }));
       // Once the emails are in, check them all straight away so nobody has to click Verify (paid plans; a failure here stays quiet).
       const toCheck = Array.from(new Set(list.filter((p) => p.email && !isVerifiedStatus(p.emailStatus)).map((p) => p.email!.toLowerCase())));
       if (credits?.on && autoCredits && toCheck.length) {
@@ -357,7 +363,7 @@ export default function ProspectFinder({ onAdded, seed }: { onAdded: (msg: strin
     for (let i = 0; i < todo.length; i += 2) await Promise.all(todo.slice(i, i + 2).map((b) => findContact(b)));
     setFindingDm(false);
   };
-  const peopleOf = (b: FinderBusiness): Person[] | null => { const p = people[b.id]; return p?.state === 'done' ? p.people : null; };
+  const peopleOf = (b: FinderBusiness): Person[] | null => { const p = people[b.id]; return p?.state === 'done' ? rankPeople(p.people, targets) : null; };
   const emailOf = (b: FinderBusiness) => { const e = emails[b.id]; return e?.state === 'done' ? e.email : null; };
   const channelsOf = (b: FinderBusiness): Channel[] => { const p = people[b.id]; return p?.state === 'done' ? p.channels : []; };
   const generalEmailOf = (b: FinderBusiness) => emailOf(b) ?? channelsOf(b).find((c) => c.type === 'general_email')?.value ?? null;
@@ -424,7 +430,7 @@ export default function ProspectFinder({ onAdded, seed }: { onAdded: (msg: strin
     decisionMaker: (peopleOf(b) ?? []).some((p) => isDecisionTitle(p.title)),
   })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [results, emails, people, verdicts]);
+    [results, emails, people, verdicts, targets]);
   // The search runs a moment after typing stops, as a low-priority update, so typing never stalls on a big list.
   useEffect(() => {
     if (query === applied) return;
@@ -685,6 +691,7 @@ export default function ProspectFinder({ onAdded, seed }: { onAdded: (msg: strin
                 <div style={{ display: 'grid', gap: 8, marginBottom: 10, padding: 10, background: '#faf5ff', border: '1px solid #f3e8ff', borderRadius: 12 }}>
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                     <b style={{ fontSize: 13 }}>{picked.size} selected</b>
+                    {hasTargets(targets) && <span className="acq-faint" style={{ fontSize: 12 }}>Looking for: {[...(targets?.jobTitles ?? []), ...(targets?.jobTitles?.length ? [] : (targets?.levels ?? []).map((l) => l.replace('_level', '')))].join(', ')}</span>}
                     <button className="acq-btn acq-btn-primary acq-btn-sm" disabled={findingDm} onClick={() => void findPeopleForSelected()}>{findingDm ? <Loader2 size={14} className="animate-spin" /> : null} Find contacts</button>
                     <button className="acq-btn acq-btn-sm" disabled={verifyingAll} onClick={() => void verifySelected()}>{verifyingAll ? <Loader2 size={14} className="animate-spin" /> : null} Verify emails</button>
                     {!guest && <SaveToList count={picked.size} build={listItems} onError={setError} onDone={(m) => onAdded(m)} />}
@@ -781,6 +788,8 @@ export default function ProspectFinder({ onAdded, seed }: { onAdded: (msg: strin
                         phone: <td key="phone" data-cell="phone" style={{ whiteSpace: 'nowrap' }}>{b.phone || <span className="acq-faint">No phone</span>}</td>,
                         website: <td key="website" data-cell="web" style={{ maxWidth: 200 }}>{href ? <a href={href} target="_blank" rel="noopener noreferrer" className="acq-quiet-link" title={host} style={{ display: 'block', maxWidth: 190, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{host}</a> : <span className="acq-faint">No website</span>}</td>,
                         rating: <td key="rating" data-cell="rating" style={{ whiteSpace: 'nowrap' }}>{typeof b.rating === 'number' ? <span style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}><Star size={12} style={{ color: '#f59e0b' }} /><b style={{ fontWeight: 600 }}>{b.rating}</b>{b.reviewCount ? <span className="acq-faint" style={{ fontSize: 12 }}>({b.reviewCount})</span> : null}</span> : <span className="acq-faint">—</span>}</td>,
+                        person: <td key="person" data-cell="person" style={{ minWidth: 130 }}>{(() => { const l = peopleOf(b) ?? []; return l.length ? <span style={{ fontSize: 13 }}><b style={{ fontWeight: 600 }}>{l[0].name}</b>{l.length > 1 ? <span className="acq-faint"> +{l.length - 1} more</span> : null}</span> : <span className="acq-faint" title="Select this business and click Find contacts">{people[b.id]?.state === 'loading' ? 'Looking…' : '—'}</span>; })()}</td>,
+                        title: <td key="title" data-cell="title" style={{ minWidth: 130 }}>{(() => { const l = peopleOf(b) ?? []; const t = l[0]?.title; return t ? <span style={{ fontSize: 13 }}>{t}{hasTargets(targets) && titleScore(t, targets) > 0 ? <span className={`acq-pill ${titleScore(t, targets) === 2 ? 'acq-pill-green' : 'acq-pill-amber'}`} style={{ marginLeft: 6 }} title={titleScore(t, targets) === 2 ? 'Matches the title you asked for.' : 'Fits the seniority you asked for.'}>{titleScore(t, targets) === 2 ? 'Match' : 'Senior'}</span> : null}</span> : <span className="acq-faint">—</span>; })()}</td>,
                         contact: <td key="contact" data-cell="email" style={{ minWidth: 220 }}>{contactBlock(b)}</td>,
                         reviews: <td key="reviews" data-cell="reviews" style={{ whiteSpace: 'nowrap' }}>{b.reviewCount ? b.reviewCount.toLocaleString('en-US') : <span className="acq-faint">0</span>}</td>,
                       };
