@@ -13,7 +13,7 @@ export default function SettingsShell({ current, children }: { current: string; 
   const item = findItem(current);
   return (
     // The app body is dark; these screens are drawn on their own light surface so every colour below is legible whatever the theme.
-    <div style={{ background: '#f9fafb', color: '#1f2937', minHeight: '100dvh' }}>
+    <div style={{ background: '#f9fafb', color: '#1f2937', borderRadius: 16 }}>
     <div style={{ maxWidth: 1100, margin: '0 auto', padding: '24px 16px 64px' }}>
       <h1 style={{ fontSize: 22, fontWeight: 700, margin: 0 }}>Settings</h1>
       <p style={{ color: '#6b7280', fontSize: 13, margin: '4px 0 20px' }}>
