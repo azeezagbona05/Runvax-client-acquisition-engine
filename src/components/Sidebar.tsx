@@ -1,8 +1,9 @@
 'use client';
 
+import { useAppPathname } from '@/lib/useAppPathname';
+
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
 import { useSession, signOut } from 'next-auth/react';
 import { useProspects } from '@/context/ProspectsContext';
 import { useSidebar } from '@/context/SidebarContext';
@@ -17,7 +18,7 @@ import {
 export default function Sidebar() {
   const { pricingVisible } = useSiteStatus();
   const { collapsed, toggle } = useSidebar();
-  const pathname = usePathname();
+  const pathname = useAppPathname();
   const { prospects } = useProspects();
   const { data: session } = useSession();
   const { theme, toggle: toggleTheme } = useTheme();

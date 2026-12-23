@@ -1,8 +1,9 @@
 'use client';
 
+import { useAppPathname } from '@/lib/useAppPathname';
+
 import { useEffect, useState } from 'react';
 import { useSession } from 'next-auth/react';
-import { usePathname } from 'next/navigation';
 import VerifyEmailModal from './VerifyEmailModal';
 
 const SEEN_KEY = 'aip_verify_prompt_seen';
@@ -15,7 +16,7 @@ const SEEN_KEY = 'aip_verify_prompt_seen';
  */
 export default function OnboardingGate() {
   const { data: session, status } = useSession();
-  const pathname = usePathname();
+  const pathname = useAppPathname();
   const [show, setShow] = useState(false);
 
   const verified = !!(session?.user as { emailVerified?: unknown } | undefined)?.emailVerified;

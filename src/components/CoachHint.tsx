@@ -1,7 +1,8 @@
 'use client';
 
+import { useAppPathname } from '@/lib/useAppPathname';
+
 import { useState, useEffect } from 'react';
-import { usePathname } from 'next/navigation';
 import { useProspects } from '@/context/ProspectsContext';
 import { Target, X } from 'lucide-react';
 import type { SavedProspect } from '@/types';
@@ -27,7 +28,7 @@ const COACH: Record<string, { text: string; done: (p: SavedProspect[]) => boolea
 };
 
 export default function CoachHint() {
-  const pathname = usePathname();
+  const pathname = useAppPathname();
   const { prospects } = useProspects();
   const [coachId, setCoachId] = useState<string | null>(null);
 

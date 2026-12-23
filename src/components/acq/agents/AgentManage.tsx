@@ -1,8 +1,10 @@
 'use client';
 
+import { useAppPathname } from '@/lib/useAppPathname';
+
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import { usePathname, useRouter } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import { Check, Copy, ExternalLink, Loader2, Pause, Play, Trash2 } from 'lucide-react';
 import { configIssues, type AgentConfig, type AssistantConfig, type VisibilityConfig } from '@/lib/agents/kinds';
 import type { presentAgent } from '@/lib/agents/present';
@@ -32,7 +34,7 @@ function CopyBox({ text, label }: { text: string; label: string }) {
 }
 
 export default function AgentManage({ id }: { id: string }) {
-  const router = useRouter(); const pathname = usePathname();
+  const router = useRouter(); const pathname = useAppPathname();
   const [agent, setAgent] = useState<Agent | null>(null); const [posts, setPosts] = useState<Post[]>([]); const [chats, setChats] = useState<Chat[]>([]);
   const [missing, setMissing] = useState(false); const [tab, setTab] = useState<'work' | 'try' | 'settings' | 'deploy'>('work');
   const [cfg, setCfg] = useState<AgentConfig | null>(null); const [name, setName] = useState(''); const [dirty, setDirty] = useState(false);

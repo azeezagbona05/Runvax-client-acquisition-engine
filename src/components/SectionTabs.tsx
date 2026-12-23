@@ -1,11 +1,12 @@
 'use client';
+
+import { useAppPathname } from '@/lib/useAppPathname';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
 import { locate, type Section } from '@/lib/appNav';
 
 /** The tabs of the current area: how everything that is not in the main menu is reached. */
 export default function SectionTabs({ all }: { all: Section[] }) {
-  const path = usePathname();
+  const path = useAppPathname();
   const at = locate(all, path);
   if (!at || at.section.tabs.length === 0) return null;
   const children = at.tab?.children;

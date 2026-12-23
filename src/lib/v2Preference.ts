@@ -4,8 +4,6 @@
  * signed-in person from the classic home page straight to the new experience, before the classic page is even drawn.
  * It is per browser. Going back to the classic app clears it.
  */
-import { LANDING_HOME } from './home';
-
 export const V2_COOKIE = 'rv2';
 const YEAR = 365 * 24 * 60 * 60;
 
@@ -20,8 +18,8 @@ export function setPrefersV2(on: boolean): void {
   } catch { /* the choice is not remembered */ }
 }
 
-/** RUNVAX 2.0 is the product now: a signed-in person who opens a classic entry page (the home page or the classic finder) is sent straight to it. No choice or cookie is needed. */
+/** RUNVAX 2.0 is the product now. The middleware draws it at `/` and `/find` for a signed-in person (see appPaths.ts), so nothing is redirected here any more. */
 export const CLASSIC_ENTRY_PATHS = ['/', '/find'];
-export function homeRedirect(o: { pathname: string; signedIn: boolean }): string | null {
-  return o.signedIn && CLASSIC_ENTRY_PATHS.includes(o.pathname) ? LANDING_HOME : null;
+export function homeRedirect(_o: { pathname: string; signedIn: boolean }): string | null {
+  return null;
 }
