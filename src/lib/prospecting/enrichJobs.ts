@@ -2,7 +2,10 @@ import { recordAuditSafe } from '@/lib/audit/service';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { emailStatusOf, runEngine } from '@/lib/emailEngineApp';
-import { estimateOf, planEnrichment, stateOf, type EnrichKind } from './enrichPlan';
+import { APOLLO_JOB_CAP, estimateOf, planEnrichment, stateOf, type EnrichKind } from './enrichPlan';
+import { getConnection } from '@/lib/integrations/store';
+import { revealEmails, REVEAL_BATCH } from './providers/apollo';
+import { normalizeLinkedIn } from './leadLists';
 
 /**
  * The enrichment work queue, on the existing database (same rules as the content and knowledge queues):
@@ -18,12 +21,16 @@ export const MAX_ITEM_ATTEMPTS = 2;
 const CONCURRENCY = 3;
 export const openKeyOf = (orgId: string, listId: string, kind: string) => `${orgId}:${listId}:${kind}`.slice(0, 120);
 
-type Job = { id: string; orgId: string; listId: string; kind: string; status: string; total: number; openKey: string | null };
+type Job = { id: string; orgId: string; listId: string; createdById?: string; kind: string; status: string; total: number; openKey: string | null };
+/** Paid lookups run once per person: a repeat after an unclear failure could be charged again, so it only happens when the user asks for it. */
+const attemptsFor = (kind: string) => (kind === 'apollo_email' ? 1 : MAX_ITEM_ATTEMPTS);
+export const capFor = (kind: string) => (kind === 'apollo_email' ? APOLLO_JOB_CAP : MAX_ITEMS_PER_JOB);
+export const ITEM_SELECT = { id: true, kind: true, website: true, domain: true, email: true, emailStatus: true, source: true, sourceRef: true } as const;
 
 export async function startJob(o: { orgId: string; userId: string; listId: string; kind: EnrichKind }) {
-  const items = await prisma.leadListItem.findMany({ where: { listId: o.listId, orgId: o.orgId }, take: 20_000, select: { id: true, kind: true, website: true, domain: true, email: true, emailStatus: true } });
+  const items = await prisma.leadListItem.findMany({ where: { listId: o.listId, orgId: o.orgId }, take: 20_000, select: ITEM_SELECT });
   const plan = planEnrichment(items, o.kind);
-  const estimate = estimateOf(o.kind, plan, MAX_ITEMS_PER_JOB);
+  const estimate = estimateOf(o.kind, plan, capFor(o.kind));
   if (!estimate.willProcess) return { ok: false as const, reason: 'nothing_to_do' as const, estimate };
   const openKey = openKeyOf(o.orgId, o.listId, o.kind);
   const existing = await prisma.enrichmentJob.findUnique({ where: { openKey } });
@@ -35,7 +42,7 @@ export async function startJob(o: { orgId: string; userId: string; listId: strin
     if ((e as { code?: string }).code === 'P2002') { const open = await prisma.enrichmentJob.findUnique({ where: { openKey } }); if (open) return { ok: true as const, created: false, job: open as Job, estimate }; }
     throw e;
   }
-  try { await prisma.enrichmentItem.createMany({ data: plan.eligible.slice(0, MAX_ITEMS_PER_JOB).map((itemId) => ({ jobId: job.id, orgId: o.orgId, itemId })), skipDuplicates: true }); }
+  try { await prisma.enrichmentItem.createMany({ data: plan.eligible.slice(0, capFor(o.kind)).map((itemId) => ({ jobId: job.id, orgId: o.orgId, itemId })), skipDuplicates: true }); }
   catch (e) { await prisma.enrichmentJob.delete({ where: { id: job.id } }).catch(() => {}); throw e; }
   return { ok: true as const, created: true, job, estimate };
 }
@@ -81,6 +88,52 @@ async function work(job: Job, itemId: string): Promise<Outcome> {
   return { outcome: state, result: { email: it.email, engineStatus: s.status, status: state, note: s.statusNote ?? null, method: 'dns', checkedAt: new Date().toISOString() } };
 }
 
+
+type ItemRow = { id: string; itemId: string; attempts: number };
+
+/**
+ * One paid Apollo call for up to 10 saved people. Returns 'rate_limited' when Apollo asked us to slow down (the people stay queued, nothing is
+ * marked failed and nothing was charged); otherwise every person ends up done or failed. A person is never sent twice in one run.
+ */
+async function runApolloBatch(job: Job, rows: ItemRow[]): Promise<'ok' | 'rate_limited'> {
+  const settle = (row: ItemRow, outcome: Outcome['outcome'], result: Prisma.InputJsonValue) => prisma.enrichmentItem.update({ where: { id: row.id }, data: { status: 'done', outcome, result, error: null, attempts: row.attempts + 1 } });
+  const fail = (row: ItemRow, msg: string) => prisma.enrichmentItem.update({ where: { id: row.id }, data: { status: 'failed', attempts: row.attempts + 1, error: msg.slice(0, 290) } });
+  const items = (await prisma.leadListItem.findMany({ where: { id: { in: rows.map((r) => r.itemId) }, orgId: job.orgId, listId: job.listId } })) as Array<{ id: string; email: string | null; linkedinUrl: string | null; source: string; sourceRef: string | null }>;
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const ask: Array<{ row: ItemRow; ref: string }> = [];
+  for (const row of rows) {
+    const it = byId.get(row.itemId);
+    if (!it) await settle(row, 'skipped', { note: 'The record was removed from the list.' });
+    else if (it.email) await settle(row, 'skipped', { note: 'It already has an email.' });
+    else if (it.source !== 'apollo' || !it.sourceRef) await settle(row, 'skipped', { note: 'It did not come from an Apollo search.' });
+    else ask.push({ row, ref: it.sourceRef });
+  }
+  if (!ask.length) return 'ok';
+  const conn = job.createdById ? await getConnection(job.createdById, 'apollo').catch(() => null) : null;
+  const key = conn?.status === 'connected' ? conn.secrets.apiKey : '';
+  if (!key) { for (const a of ask) await fail(a.row, 'No Apollo key is connected for the person who started this. Connect it in Integrations, then retry.'); return 'ok'; }
+  // Marked BEFORE the paid call: if anything breaks after Apollo has charged, these people are not asked again on their own.
+  for (const a of ask) await fail(a.row, 'Sent to Apollo, but the result was not recorded. Check your Apollo usage before retrying.');
+  const r = await revealEmails(key, ask.map((a) => a.ref));
+  if (!r.ok) {
+    if (r.error.kind === 'rate_limited') { for (const a of ask) await prisma.enrichmentItem.update({ where: { id: a.row.id }, data: { status: 'pending', attempts: a.row.attempts, error: null } }); return 'rate_limited'; } // Apollo did not process them
+    for (const a of ask) await fail(a.row, r.error.message);
+    return 'ok';
+  }
+  const at = new Date().toISOString();
+  const batch = { size: ask.length, credits: r.result.creditsConsumed };
+  for (const a of ask) {
+    const m = r.result.matches[a.ref];
+    const it = byId.get(a.row.itemId)!;
+    if (!m?.email) { await settle(a.row, 'not_found', { method: 'apollo', note: m ? 'Apollo has no email for this person.' : 'Apollo did not match this person.', checkedAt: at, batch }); continue; }
+    const wrote = await prisma.leadListItem.updateMany({ where: { id: it.id, orgId: job.orgId, email: null }, data: { email: m.email, emailStatus: 'unverified', emailBasis: 'provider' } });
+    const li = !it.linkedinUrl ? normalizeLinkedIn(m.linkedinUrl ?? undefined) : undefined;
+    if (wrote.count && li) await prisma.leadListItem.updateMany({ where: { id: it.id, orgId: job.orgId, linkedinUrl: null }, data: { linkedinUrl: li } });
+    await settle(a.row, wrote.count ? 'found' : 'skipped', { method: 'apollo', email: m.email, status: 'unverified', apolloStatus: m.emailStatus, basis: 'provider', linkedinUrl: li ?? null, checkedAt: at, batch, ...(wrote.count ? {} : { note: 'An address was saved while the lookup ran, so it was kept.' }) });
+  }
+  return 'ok';
+}
+
 /** Works through one claimed job until it is done, cancelled or the time budget runs out (then it is released to carry on later). */
 export async function runJob(job: Job, budgetMs: number): Promise<'done' | 'released' | 'canceled'> {
   const t0 = Date.now();
@@ -89,8 +142,16 @@ export async function runJob(job: Job, budgetMs: number): Promise<'done' | 'rele
     const live = await prisma.enrichmentJob.findUnique({ where: { id: job.id } });
     if (!live || live.status !== 'running') return 'canceled';
     if (Date.now() - t0 > budgetMs) { await prisma.enrichmentJob.updateMany({ where: { id: job.id, status: 'running' }, data: { status: 'queued', lockedUntil: null, runAfter: new Date() } }); return 'released'; }
-    const batch = ((await prisma.enrichmentItem.findMany({ where: { jobId: job.id, status: 'pending' }, take: 25 })) as Array<{ id: string; itemId: string; attempts: number }>).filter((x) => !tried.has(x.id)).slice(0, CONCURRENCY);
+    const batch = ((await prisma.enrichmentItem.findMany({ where: { jobId: job.id, status: 'pending' }, take: 25 })) as Array<{ id: string; itemId: string; attempts: number }>).filter((x) => !tried.has(x.id)).slice(0, job.kind === 'apollo_email' ? REVEAL_BATCH : CONCURRENCY);
     if (!batch.length) break;
+    if (job.kind === 'apollo_email') {
+      const group = batch.slice(0, REVEAL_BATCH); group.forEach((g) => tried.add(g.id));
+      let res: 'ok' | 'rate_limited' = 'ok';
+      try { res = await runApolloBatch(job, group); } catch (e) { console.error('[enrich] apollo batch failed:', e instanceof Error ? e.message : e); }
+      if (res === 'rate_limited') { await prisma.enrichmentJob.updateMany({ where: { id: job.id, status: 'running' }, data: { status: 'queued', lockedUntil: null, runAfter: new Date(Date.now() + 10 * 60_000), error: 'Apollo asked us to slow down. It will carry on in about 10 minutes.' } }); return 'released'; }
+      await prisma.enrichmentJob.updateMany({ where: { id: job.id, status: 'running' }, data: { lockedUntil: new Date(Date.now() + LEASE_MS) } });
+      continue;
+    }
     await Promise.all(batch.map(async (row) => {
       tried.add(row.id);
       try {
@@ -98,7 +159,7 @@ export async function runJob(job: Job, budgetMs: number): Promise<'done' | 'rele
         await prisma.enrichmentItem.update({ where: { id: row.id }, data: { status: 'done', outcome: r.outcome, result: r.result, error: null, attempts: row.attempts + 1 } });
       } catch (e) {
         const attempts = row.attempts + 1;
-        await prisma.enrichmentItem.update({ where: { id: row.id }, data: { status: attempts >= MAX_ITEM_ATTEMPTS ? 'failed' : 'pending', attempts, error: (e instanceof Error ? e.message : String(e)).slice(0, 290) } });
+        await prisma.enrichmentItem.update({ where: { id: row.id }, data: { status: attempts >= attemptsFor(job.kind) ? 'failed' : 'pending', attempts, error: (e instanceof Error ? e.message : String(e)).slice(0, 290) } });
       }
     }));
     await prisma.enrichmentJob.updateMany({ where: { id: job.id, status: 'running' }, data: { lockedUntil: new Date(Date.now() + LEASE_MS) } });
@@ -109,7 +170,8 @@ export async function runJob(job: Job, budgetMs: number): Promise<'done' | 'rele
   await prisma.enrichmentJob.updateMany({ where: { id: job.id, status: 'running' }, data: { status: 'done', openKey: null, lockedUntil: null, finishedAt: new Date(), error: failed ? `${failed} could not be processed. You can retry them.` : null } });
   const total = await prisma.enrichmentItem.count({ where: { jobId: job.id } });
   const verify = job.kind === 'verify_email';
-  await recordAuditSafe(prisma, { orgId: job.orgId, actorType: 'automation', actorId: job.id, actorLabel: verify ? 'Email verification' : 'Email enrichment', action: verify ? 'agent.verification.completed' : 'agent.enrichment.completed', outcome: failed && failed >= total ? 'failure' : 'success', targetType: 'lead_list', targetId: job.listId, meta: { processed: total - failed, failed }, run: { id: job.id, initiated: 'manual', approval: 'not_required' }, dedupeKey: `enrichjob:${job.id}:done` });
+  const label = verify ? 'Email verification' : job.kind === 'apollo_email' ? 'Apollo email lookup' : 'Email enrichment';
+  await recordAuditSafe(prisma, { orgId: job.orgId, actorType: 'automation', actorId: job.id, actorLabel: label, action: verify ? 'agent.verification.completed' : 'agent.enrichment.completed', outcome: failed && failed >= total ? 'failure' : 'success', targetType: 'lead_list', targetId: job.listId, meta: { processed: total - failed, failed }, run: { id: job.id, initiated: 'manual', approval: 'not_required' }, dedupeKey: `enrichjob:${job.id}:done` });
   return 'done';
 }
 
@@ -123,13 +185,15 @@ export async function tick(o: { orgId?: string; jobId?: string; budgetMs?: numbe
 export async function progressOf(orgId: string, jobId: string) {
   const job = await prisma.enrichmentJob.findFirst({ where: { id: jobId, orgId } });
   if (!job) return null;
-  const rows = (await prisma.enrichmentItem.findMany({ where: { jobId }, take: MAX_ITEMS_PER_JOB + 1, select: { status: true, outcome: true } })) as Array<{ status: string; outcome: string | null }>;
+  const rows = (await prisma.enrichmentItem.findMany({ where: { jobId }, take: MAX_ITEMS_PER_JOB + 1, select: { status: true, outcome: true, result: true } })) as Array<{ status: string; outcome: string | null; result?: { batch?: { size?: number; credits?: number | null } } | null }>;
   const count = (f: (r: { status: string; outcome: string | null }) => boolean) => rows.filter(f).length;
+  /** What Apollo itself reported using: each call's credits shared evenly across the people in it (it does not say which person cost what). */
+  const creditsUsed = job.kind === 'apollo_email' ? Math.round(rows.reduce((n, r) => n + (r.result?.batch?.credits && r.result.batch.size ? r.result.batch.credits / r.result.batch.size : 0), 0)) : null;
   return {
     id: job.id, listId: job.listId, kind: job.kind, status: job.status, total: job.total, error: job.error ?? null, createdAt: job.createdAt, finishedAt: job.finishedAt ?? null,
     processed: count((r) => r.status === 'done'), pending: count((r) => r.status === 'pending'), failed: count((r) => r.status === 'failed'),
     found: count((r) => r.outcome === 'found'), notFound: count((r) => r.outcome === 'not_found'), verified: count((r) => r.outcome === 'verified'), unverified: count((r) => r.outcome === 'unverified'), invalid: count((r) => r.outcome === 'invalid'), skipped: count((r) => r.outcome === 'skipped'),
-    estimate: job.estimate ?? null,
+    creditsUsed, estimate: job.estimate ?? null,
   };
 }
 

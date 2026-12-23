@@ -45,3 +45,14 @@ export interface PeopleProvider {
   id: ProviderId;
   search(apiKey: string, filters: ProspectFilters, page: { page: number; perPage: number }): Promise<{ ok: true; result: PeopleSearchResult } | { ok: false; error: PeopleSearchError }>;
 }
+
+/** What a paid reveal returned for one person. Only fields the provider actually sent; nothing is derived. */
+export interface RevealedContact { providerId: string; email: string | null; emailStatus: string | null; linkedinUrl: string | null }
+export interface RevealResult {
+  /** By provider id, because the provider does not promise to keep the order of the people sent. */
+  matches: Record<string, RevealedContact>;
+  /** How many credits the provider says this call used (0 when nothing was found). */
+  creditsConsumed: number | null;
+  asked: number;
+}
+export type RevealOutcome = { ok: true; result: RevealResult } | { ok: false; error: PeopleSearchError };

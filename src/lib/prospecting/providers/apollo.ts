@@ -5,7 +5,7 @@
  * The response shape is parsed defensively and has NOT yet been checked against a live key.
  */
 import type { ProspectFilters } from '../capabilities';
-import type { PeopleProvider, PersonHit, FieldSource } from './types';
+import type { PeopleProvider, PersonHit, FieldSource, RevealOutcome, RevealedContact } from './types';
 
 const URL_BASE = 'https://api.apollo.io/api/v1/mixed_people/api_search';
 export const MAX_PER_PAGE = 100;
@@ -74,3 +74,35 @@ export const apolloPeople: PeopleProvider = {
     return { ok: true, result: { hits, page, perPage, total, notes, creditsSpent: 0 } };
   },
 };
+
+const ENRICH_URL = 'https://api.apollo.io/api/v1/people/bulk_match';
+export const REVEAL_BATCH = 10; // Apollo's limit per bulk call
+
+/**
+ * Reveals the email of up to 10 people already found by search, by Apollo id. THIS SPENDS CREDITS on the user's own Apollo account
+ * (1 per email revealed; none when nothing is found, per docs.apollo.io). Phone numbers and personal emails are never requested.
+ * Unmatched people come back as null; matches are keyed by id because the order is not documented.
+ */
+export async function revealEmails(apiKey: string, providerIds: string[]): Promise<RevealOutcome> {
+  const ids = providerIds.slice(0, REVEAL_BATCH);
+  let res: Response;
+  try {
+    res = await fetch(`${ENRICH_URL}?reveal_personal_emails=false&reveal_phone_number=false`, { method: 'POST', headers: { 'x-api-key': apiKey, 'Cache-Control': 'no-cache', 'Content-Type': 'application/json' }, body: JSON.stringify({ details: ids.map((id) => ({ id })) }), signal: AbortSignal.timeout(30_000) });
+  } catch {
+    return { ok: false, error: { kind: 'unavailable', message: 'Could not reach Apollo. Nothing is known about whether it processed the request.' } };
+  }
+  if (res.status === 401 || res.status === 403) return { ok: false, error: { kind: 'key_rejected', message: 'Apollo did not accept your API key for email lookups. Check the key and your plan.' } };
+  if (res.status === 429) return { ok: false, error: { kind: 'rate_limited', message: 'Apollo says you are over its rate limit.' } };
+  if (res.status === 422 || res.status === 400) return { ok: false, error: { kind: 'bad_filters', message: 'Apollo could not run that lookup.' } };
+  if (!res.ok) return { ok: false, error: { kind: 'unavailable', message: `Apollo answered ${res.status}.` } };
+  const body = await res.json().catch(() => null) as { matches?: unknown[]; credits_consumed?: unknown } | null;
+  const matches: Record<string, RevealedContact> = {};
+  for (const m of Array.isArray(body?.matches) ? body!.matches : []) {
+    if (!m || typeof m !== 'object') continue;
+    const r = m as Record<string, unknown>;
+    const id = str(r.id); if (!id || !ids.includes(id)) continue;
+    const email = str(r.email)?.toLowerCase() ?? null;
+    matches[id] = { providerId: id, email: email && !/not_unlocked|placeholder/i.test(email) && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) ? email : null, emailStatus: str(r.email_status), linkedinUrl: str(r.linkedin_url) };
+  }
+  return { ok: true, result: { matches, creditsConsumed: typeof body?.credits_consumed === 'number' ? body.credits_consumed : null, asked: ids.length } };
+}

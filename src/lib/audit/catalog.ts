@@ -106,6 +106,14 @@ export const ACTIONS_CATALOG: Record<string, Def> = {
   'telegram.conversation.started': d('agents', 'New Telegram conversation'), 'telegram.lead.captured': d('agents', 'Lead captured on Telegram'),
   'telegram.takeover': d('agents', 'Team member took over a Telegram conversation'), 'telegram.released': d('agents', 'Telegram conversation handed back to the AI'),
   'telegram.webhook_failed': d('agents', 'Telegram webhook problem'), 'telegram.delivery_failed': d('agents', 'Telegram message could not be delivered'),
+  // Channels: WhatsApp Bot Studio (integration.* are security-stream events; whatsapp.* are operational)
+  'integration.whatsapp.connected': d('agents', 'Connected a WhatsApp Business Account'), 'integration.whatsapp.reconnected': d('agents', 'Reconnected a WhatsApp Business Account'),
+  'integration.whatsapp.disconnected': d('agents', 'Disconnected a WhatsApp Business Account'),
+  'integration.whatsapp.deployment_created': d('agents', 'Created a WhatsApp agent deployment'), 'integration.whatsapp.deployment_updated': d('agents', 'Changed a WhatsApp agent deployment'),
+  'integration.whatsapp.deployment_activated': d('agents', 'Activated a WhatsApp agent deployment'), 'integration.whatsapp.deployment_paused': d('agents', 'Paused a WhatsApp agent deployment'),
+  'integration.whatsapp.deployment_deleted': d('agents', 'Removed a WhatsApp agent deployment'), 'integration.whatsapp.agent_assigned': d('agents', 'Assigned an agent to a WhatsApp number'),
+  'whatsapp.reauth_required': d('agents', 'WhatsApp needs to be authorized again'),
+  'whatsapp.conversation.started': d('agents', 'New WhatsApp conversation'), 'whatsapp.delivery_failed': d('agents', 'WhatsApp message could not be delivered'),
   // Audit itself
   'audit.exported': d('organization', 'Exported the activity log'),
 };
