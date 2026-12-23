@@ -1,3 +1,4 @@
+import { recordAgentAudit } from '@/lib/audit/service';
 import type { CustomAgent } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { crmCoreEnabled } from '../core/flag';
@@ -83,6 +84,7 @@ export async function bookingContext(agent: CustomAgent, hasBookingSkill: boolea
         const enq = await recordEnquiry(orgId, { name: v.name, email: v.email, phone: v.phone, company: v.company, service: svc.name, source: 'ai_receptionist', sourceRef: chatId });
         try {
           const a = await book(CUSTOMER(orgId), { contactId: enq.contactId, leadId: enq.leadId, serviceId: svc.id, staffId: stf.id, start: t.start, chatId });
+          await recordAgentAudit(prisma, agent, { action: 'agent.appointment.booked', description: a.status === 'confirmed' ? 'Appointment booked' : 'Appointment requested, awaiting confirmation', targetType: 'appointment', targetId: a.id, meta: { service: svc.name, status: a.status }, run: { id: chatId, initiated: 'automated', approval: a.status === 'confirmed' ? 'not_required' : 'pending' }, dedupeKey: `appt:${a.id}:booked` });
           const pending = a.status !== 'confirmed'; const c = await prisma.crmContact.findUnique({ where: { id: enq.contactId }, select: { email: true, phone: true } });
           return `Done: ${svc.name} with ${stf.name} on ${when(a.startsAt!, tz)}. ${pending ? 'The team will confirm it shortly' : 'It is confirmed'}${c?.email ? `, and you will get an email at ${c.email}.` : c?.phone ? `, and they will contact you on ${c.phone} if anything changes.` : '.'}`;
         } catch (e) {

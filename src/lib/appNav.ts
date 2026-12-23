@@ -42,7 +42,8 @@ export function sections(crm: boolean, opts: { career?: boolean } = {}): Section
       { label: 'Overview', href: `${AC}/receptionist`, also: [`${AC}/studio`] }, { label: 'My Receptionists', href: `${AC}/receptionist/agents` }, { label: 'Knowledge Base', href: `${AC}/receptionist/knowledge` },
       { label: 'Deployments', href: `${AC}/receptionist/deployments` }, { label: 'Analytics', href: `${AC}/receptionist/analytics` }, { label: 'Settings', href: `${AC}/receptionist/settings` },
     ] },
-    { id: 'integrations', group: 'Workspace', label: 'Integrations', href: `${AC}/integrations`, tabs: [] },
+    { id: 'telegram', group: 'Channels & Integrations', label: 'Telegram', href: `${AC}/channels/telegram`, tabs: [] },
+    { id: 'integrations', group: 'Channels & Integrations', label: 'Other integrations', href: `${AC}/integrations`, tabs: [] },
     { id: 'settings', group: 'Workspace', label: 'Settings', href: `${AC}/settings`, tabs: [] },
   ];
 }

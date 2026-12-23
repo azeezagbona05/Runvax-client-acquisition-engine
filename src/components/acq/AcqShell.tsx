@@ -24,7 +24,7 @@ import { CAREER_AGENT_ENABLED } from '@/lib/careerFlag';
 import OrgSwitcher from '@/components/org/OrgSwitcher';
 import { ORG_CHANGED_EVENT, useOrg } from '@/context/OrgContext';
 
-const SECTION_ICON: Record<string, typeof Home> = { studio: Wand2, find: MapPin, lists: Users, crm: Contact, inbox: MessageCircle, visibility: Search, receptionist: MessagesSquare, integrations: Zap, settings: Settings };
+const SECTION_ICON: Record<string, typeof Home> = { studio: Wand2, find: MapPin, lists: Users, crm: Contact, inbox: MessageCircle, visibility: Search, receptionist: MessagesSquare, telegram: Send, integrations: Zap, settings: Settings };
 
 /** One icon per submenu page, by address. A page not listed here gets a plain dot. */
 const AC = '/client-acquisition';

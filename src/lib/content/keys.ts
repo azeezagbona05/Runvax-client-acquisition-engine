@@ -23,7 +23,7 @@ export function keyFromHeaders(h: Pick<Headers, 'get'>): string | null {
   return looksLikeKey(k) ? k : null;
 }
 
-export interface AuthedKey { keyId: string; orgId: string; scopes: string[] }
+export interface AuthedKey { keyId: string; orgId: string; scopes: string[]; /** Safe display prefix, never the secret. */ prefix: string }
 
 /** Resolves a key to its organization, or null when the key is unknown, revoked, or its organization is not active. Checked on every request. */
 export async function authenticateKey(key: string | null): Promise<AuthedKey | null> {
@@ -32,7 +32,7 @@ export async function authenticateKey(key: string | null): Promise<AuthedKey | n
   if (!row || row.revokedAt || row.org.status !== 'active') return null;
   if (row.expiresAt && row.expiresAt.getTime() <= Date.now()) return null; // expired keys stop at once, like revoked ones
   if (!row.lastUsedAt || Date.now() - row.lastUsedAt.getTime() > 60_000) await prisma.contentApiKey.update({ where: { id: row.id }, data: { lastUsedAt: new Date() } }).catch(() => undefined);
-  return { keyId: row.id, orgId: row.orgId, scopes: effectiveScopes(row.scopes) };
+  return { keyId: row.id, orgId: row.orgId, scopes: effectiveScopes(row.scopes), prefix: row.prefix };
 }
 
 const label = (v: unknown) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f]/g, '').trim().slice(0, 80) : '') || 'Website';

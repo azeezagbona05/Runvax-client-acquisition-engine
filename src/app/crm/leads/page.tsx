@@ -12,7 +12,7 @@ interface Lead { id: string; source: string; service: string | null; status: str
 
 function Leads() {
   const sp = useSearchParams();
-  const [q, setQ] = useState(''); const [status, setStatus] = useState(sp.get('status') ?? ''); const [source, setSource] = useState(''); const [tag, setTag] = useState(''); const [priority, setPriority] = useState(''); const [assignee, setAssignee] = useState(''); const [sort, setSort] = useState('newest');
+  const [q, setQ] = useState(''); const [status, setStatus] = useState(sp.get('status') ?? ''); const [source, setSource] = useState(sp.get('source') ?? ''); const [tag, setTag] = useState(''); const [priority, setPriority] = useState(''); const [assignee, setAssignee] = useState(''); const [sort, setSort] = useState('newest');
   const [picked, setPicked] = useState<string[]>([]); const [adding, setAdding] = useState(false); const [msg, setMsg] = useState('');
   const { members, name } = useMembers();
   const { data, error, reload } = useApi<{ total: number; leads: Lead[]; counts: Record<string, number> }>(`/api/crm-core/leads?q=${encodeURIComponent(q)}&tag=${encodeURIComponent(tag)}&priority=${priority}&status=${status}&source=${source}&assignee=${assignee}&sort=${sort}&limit=100`);

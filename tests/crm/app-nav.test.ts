@@ -7,8 +7,8 @@ const at = (p: string, all = on) => locate(all, p)?.section.id;
 
 describe('one menu, three outcomes', () => {
   it('has exactly the agreed main items', () => {
-    expect(on.map((s) => s.label)).toEqual(['Campaign Studio', 'Find Prospects', 'Lead Lists', 'CRM', 'Inbox', 'Visibility Agent', 'AI Receptionist', 'Integrations', 'Settings']);
-    expect(Array.from(new Set(on.map((s) => s.group)))).toEqual(['Acquire customers', 'Convert customers', 'AI Agents', 'Workspace']);
+    expect(on.map((s) => s.label)).toEqual(['Campaign Studio', 'Find Prospects', 'Lead Lists', 'CRM', 'Inbox', 'Visibility Agent', 'AI Receptionist', 'Telegram', 'Other integrations', 'Settings']);
+    expect(Array.from(new Set(on.map((s) => s.group)))).toEqual(['Acquire customers', 'Convert customers', 'AI Agents', 'Channels & Integrations', 'Workspace']);
   });
   it('every screen that left the menu is still reachable, and every address points at a real page', () => {
     const hrefs = on.flatMap((s) => [s.href, ...s.tabs.flatMap((t) => [t.href, ...(t.children ?? []).map((c) => c.href)])]);

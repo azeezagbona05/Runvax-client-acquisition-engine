@@ -19,7 +19,9 @@ export const ACTIONS = {
   'member.remove': 'admin',
   'member.change_role': 'admin',
   'invitation.revoke': 'admin',
-  'audit.read': 'admin',
+  'audit.read': 'admin',          // the full activity log
+  'audit.read_operational': 'manager', // prospecting, CRM, campaign, agent and content activity only (no security, team, billing, developer or infrastructure)
+  'audit.export': 'admin',        // download the activity log
   'integration.read': 'agent',    // see which organization integrations are connected (never the secrets)
   'integration.use': 'agent',     // send from the shared mailbox, book on the organization calendar
   'integration.manage': 'admin',  // connect, replace, test or remove an organization integration
@@ -34,6 +36,11 @@ export const ACTIONS = {
   'apikey.read': 'admin',         // see API keys (prefix, scopes, usage) and their request log
   'apikey.manage': 'admin',       // create, rotate and revoke API keys
   'webhook.manage': 'admin',      // register, test, retry and delete webhook endpoints
+  'domain.read': 'admin',         // see domains, DNS records and verification status
+  'dns.manage': 'admin',          // add a domain, edit its DNS records, run verification and checks
+  'channel.read': 'manager',      // see connected Telegram bots, their health and activity (never the token)
+  'channel.manage': 'admin',      // connect, configure, assign an agent, activate, repair, replace the token of, or disconnect a channel bot
+  'domain.manage': 'owner',       // buy domains, change DNS: it can spend money and change where a site points
 } as const satisfies Record<string, Role>;
 export type Action = keyof typeof ACTIONS;
 export const can = (role: Role, action: Action): boolean => atLeast(role, ACTIONS[action]);

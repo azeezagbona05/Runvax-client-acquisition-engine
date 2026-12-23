@@ -1,3 +1,4 @@
+import { auditOrgUser } from '@/lib/audit/route';
 import { NextRequest, NextResponse } from 'next/server';
 import { crmRoute, body, num } from '@/lib/crm/core/route';
 import { listContacts, createContact, bulkUpdateContacts } from '@/lib/crm/core/queries';
@@ -12,6 +13,7 @@ export const GET = (req: NextRequest) => crmRoute(req, 'viewer', async (a) => {
 export const POST = (req: NextRequest) => crmRoute(req, 'agent', async (a) => {
   const b = await body(req);
   const r = await createContact(a, b);
+  if (r.created) await auditOrgUser(req, a.orgId, a.userId, { action: 'crm.contact.created', targetType: 'crm_contact', targetId: r.id });
   return NextResponse.json(r, { status: r.created ? 201 : 200 });
 });
 
@@ -19,5 +21,7 @@ export const POST = (req: NextRequest) => crmRoute(req, 'agent', async (a) => {
 export const PATCH = (req: NextRequest) => crmRoute(req, 'agent', async (a) => {
   const b = await body(req);
   const ids = Array.isArray(b.ids) ? b.ids.filter((x): x is string => typeof x === 'string') : [];
-  return NextResponse.json(await bulkUpdateContacts(a, ids, { assigneeId: b.assigneeId, status: b.status, addTag: b.addTag, archive: b.archive }));
+  const out = await bulkUpdateContacts(a, ids, { assigneeId: b.assigneeId, status: b.status, addTag: b.addTag, archive: b.archive });
+  await auditOrgUser(req, a.orgId, a.userId, { action: 'crm.contact.updated', targetType: 'crm_contact', description: `Updated ${ids.length} contact${ids.length === 1 ? '' : 's'}`, meta: { contacts: ids.length, archived: b.archive === true || undefined }, after: { status: b.status, assigneeId: b.assigneeId } });
+  return NextResponse.json(out);
 });

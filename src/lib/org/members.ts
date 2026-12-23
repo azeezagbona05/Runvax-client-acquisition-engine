@@ -31,7 +31,7 @@ export async function changeMemberRole(a: { orgId: string; actorId: string; acto
     if (m.role === 'owner' && newRole !== 'owner' && (await activeOwners(tx, a.orgId)) <= 1) return no('LAST_OWNER', 'An organization must keep at least one owner.');
     if (m.role === newRole) return { ok: true } as const;
     await tx.membership.update({ where: { id: m.id }, data: { role: newRole } });
-    await auditOrg(tx, { orgId: a.orgId, actorType: 'user', actorId: a.actorId, action: 'member.role_changed', targetType: 'user', targetId: a.targetUserId, meta: { from: m.role, to: newRole } });
+    await auditOrg(tx, { orgId: a.orgId, actorType: 'user', actorId: a.actorId, action: 'member.role_changed', targetType: 'user', targetId: a.targetUserId, before: { role: m.role }, after: { role: newRole } });
     return { ok: true } as const;
   });
 }

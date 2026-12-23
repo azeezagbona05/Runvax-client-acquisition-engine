@@ -28,7 +28,7 @@ export function useApi<T>(url: string | null) {
   return { data, error, reload, loading: !data && !error };
 }
 
-export const SOURCE_LABEL: Record<string, string> = { ai_receptionist: 'AI Receptionist', website_form: 'Website form', website_chat: 'Website chat', prospecting: 'Prospecting', campaign: 'Campaign', whatsapp: 'WhatsApp', manual: 'Manual', referral: 'Referral', integration: 'Integration' };
+export const SOURCE_LABEL: Record<string, string> = { ai_receptionist: 'AI Receptionist', website_form: 'Website form', website_chat: 'Website chat', prospecting: 'Prospecting', campaign: 'Campaign', whatsapp: 'WhatsApp', telegram: 'Telegram', manual: 'Manual', referral: 'Referral', integration: 'Integration' };
 export const STATUS_LABEL: Record<string, string> = { new: 'New', contacted: 'Contacted', qualified: 'Qualified', unqualified: 'Unqualified', converted: 'Converted', lost: 'Lost' };
 export const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString([], { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
 export const day = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) : '—');

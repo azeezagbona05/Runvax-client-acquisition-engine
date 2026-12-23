@@ -1,3 +1,4 @@
+import { recordAuditSafe } from '@/lib/audit/service';
 import crypto from 'node:crypto';
 import https from 'node:https';
 import dns from 'node:dns';
@@ -147,6 +148,12 @@ export async function emitPostEvent(orgId: string, postId: string, type: Webhook
 // ── delivering ──────────────────────────────────────────────────────────────────────────────────────────────────
 const errText = (e: unknown) => (e instanceof Error ? e.message : 'failed').replace(/\s+/g, ' ').slice(0, 280);
 
+/** A webhook delivered or gave up. One event per webhook per hour per result (not one per message), so the feed shows the app is being reached without drowning in traffic. */
+async function hookEvent(hook: { id: string; orgId: string; url: string }, action: 'webhook.delivered' | 'webhook.failed', outcome: 'success' | 'failure', description: string, meta: Record<string, unknown> = {}) {
+  const host = (() => { try { return new URL(hook.url).hostname; } catch { return 'endpoint'; } })();
+  await recordAuditSafe(prisma, { orgId: hook.orgId, actorType: 'system', action, outcome, description, targetType: 'content_webhook', targetId: hook.id, targetName: host, meta, dedupeKey: `hook:${hook.id}:${action}:${new Date().toISOString().slice(0, 13)}` });
+}
+
 /** Sends one message now. Returns whether it was delivered. Claims the row first, so two runners never send the same message at once. */
 export async function attempt(deliveryId: string, o: { force?: boolean } = {}): Promise<'delivered' | 'retry' | 'dead' | 'skipped'> {
   const now = new Date(deps.now());
@@ -175,6 +182,7 @@ export async function attempt(deliveryId: string, o: { force?: boolean } = {}): 
   if (!error) {
     await end({ status: 'delivered', responseStatus: status, error: null, durationMs: ms, deliveredAt: new Date(deps.now()) });
     await prisma.contentWebhook.update({ where: { id: hook.id }, data: { failureStreak: 0, lastDeliveryAt: new Date(deps.now()), lastStatus: status } });
+    await hookEvent(hook, 'webhook.delivered', 'success', `Webhook delivered (${status})`);
     return 'delivered';
   }
   const gone = status === 410, dead = gone || d.attempts >= MAX_ATTEMPTS;
@@ -182,6 +190,7 @@ export async function attempt(deliveryId: string, o: { force?: boolean } = {}): 
   const streak = hook.failureStreak + 1;
   await prisma.contentWebhook.update({ where: { id: hook.id }, data: { failureStreak: streak, lastDeliveryAt: new Date(deps.now()), lastStatus: status || null, ...(gone || streak >= DISABLE_AFTER ? { status: 'disabled', disabledReason: gone ? 'Your endpoint answered 410 Gone.' : `Switched off after ${DISABLE_AFTER} failed attempts in a row.` } : {}) } });
   if (gone || streak >= DISABLE_AFTER) await auditOrg(prisma, { orgId: hook.orgId, actorType: 'system', action: 'content.webhook.disabled', targetType: 'content_webhook', targetId: hook.id });
+  if (dead) await hookEvent(hook, 'webhook.failed', 'failure', 'Webhook delivery failed after retries', { status: status || null });
   return dead ? 'dead' : 'retry';
 }
 

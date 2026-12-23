@@ -1,6 +1,6 @@
 /** Pure helpers for the CRM core: identity keys, vocabularies, custom-field checks and CSV. No database, no network. */
 
-export const LEAD_SOURCES = ['ai_receptionist', 'website_form', 'website_chat', 'prospecting', 'campaign', 'whatsapp', 'manual', 'referral', 'integration'] as const;
+export const LEAD_SOURCES = ['ai_receptionist', 'website_form', 'website_chat', 'prospecting', 'campaign', 'whatsapp', 'telegram', 'manual', 'referral', 'integration'] as const;
 export const LEAD_STATUSES = ['new', 'contacted', 'qualified', 'unqualified', 'converted', 'lost'] as const;
 export const OPEN_LEAD_STATUSES = ['new', 'contacted', 'qualified'] as const;
 export const QUALIFICATIONS = ['unknown', 'cold', 'warm', 'hot'] as const;
