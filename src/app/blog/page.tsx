@@ -5,12 +5,12 @@ import { SITE_URL, SITE_NAME } from '@/lib/seo';
 import { Calendar, Clock, ArrowRight, BookOpen } from 'lucide-react';
 
 export const metadata: Metadata = {
-  title: 'Blog — Guides for Web Designers & Agencies',
-  description: 'How to find web design clients, write cold emails that convert, and grow your agency in Nigeria, Ghana, Kenya, South Africa, the UK, and beyond.',
+  title: 'RUNVAX Blog | Lead Generation, Outreach and AI Customer Acquisition Guides',
+  description: 'Practical guides on finding leads, writing outreach that gets replies, following up, and using AI agents to win customers for your business.',
   alternates: { canonical: `${SITE_URL}/blog` },
   openGraph: {
-    title: 'Runvax Blog — Web Design Client Growth Guides',
-    description: 'Practical guides on finding local business leads, cold outreach, and scaling your web design agency in Africa and the UK.',
+    title: 'RUNVAX Blog | AI Customer Acquisition Guides',
+    description: 'Practical guides on finding leads, outreach, follow-up and using AI agents to grow your business.',
     url: `${SITE_URL}/blog`,
     siteName: SITE_NAME,
     type: 'website',
@@ -18,8 +18,8 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Runvax Blog — Web Design Client Growth Guides',
-    description: 'Find clients, write better cold emails, and grow your web design agency.',
+    title: 'RUNVAX Blog | AI Customer Acquisition Guides',
+    description: 'Guides on finding leads, outreach, follow-up and AI agents for business growth.',
     images: [`${SITE_URL}/og`],
   },
 };
