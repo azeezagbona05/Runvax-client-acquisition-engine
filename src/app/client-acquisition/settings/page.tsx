@@ -8,7 +8,7 @@ import { DEFAULT_RATE_CARD } from '@/lib/rateCard';
 import type { RateCard } from '@/lib/rateCard';
 import Link from 'next/link';
 import { useOrg } from '@/context/OrgContext';
-import SettingsRail, { orgRailGroups } from '@/components/settings/SettingsRail';
+import SettingsRail, { settingsRailGroups } from '@/components/settings/SettingsRail';
 
 // ── Auto-Prospecting Settings ─────────────────────────────────────────────────
 
@@ -301,9 +301,12 @@ interface PortfolioItem {
   category?: string;
 }
 
-type Tab = 'profile' | 'email' | 'payment' | 'goals' | 'ratecard' | 'portfolio' | 'whatsapp-api' | 'security';
+type Tab = 'profile' | 'payment' | 'goals' | 'ratecard' | 'portfolio' | 'security';
 
-const TAB_IDS: Tab[] = ['profile', 'email', 'payment', 'goals', 'ratecard', 'portfolio', 'whatsapp-api', 'security'];
+const TAB_IDS: Tab[] = ['profile', 'payment', 'goals', 'ratecard', 'portfolio', 'security'];
+
+/** Email (SMTP) and WhatsApp Business are connected from Integrations now; old links to those tabs go there. */
+const MOVED_TO_INTEGRATIONS = ['email', 'whatsapp-api'];
 
 export default function SettingsPage() {
   const { data: session } = useSession();
@@ -315,6 +318,7 @@ export default function SettingsPage() {
   // Suspense boundary.
   useEffect(() => {
     const requested = new URLSearchParams(window.location.search).get('tab');
+    if (requested && MOVED_TO_INTEGRATIONS.includes(requested)) { window.location.replace('/client-acquisition/integrations'); return; }
     if (requested && (TAB_IDS as string[]).includes(requested)) setTab(requested as Tab);
   }, []);
   const [settings, setSettings] = useState<Settings>(DEFAULTS);
@@ -557,13 +561,6 @@ export default function SettingsPage() {
     }
   };
 
-  // Auto-poll template status every 2 min while PENDING and WA tab is open
-  useEffect(() => {
-    if (tab !== 'whatsapp-api' || settings.waTemplateStatus !== 'PENDING') return;
-    const id = setInterval(waRefreshStatus, 2 * 60 * 1000);
-    return () => clearInterval(id);
-  }, [tab, settings.waTemplateStatus]); // eslint-disable-line react-hooks/exhaustive-deps
-
   const fetchMeta = async (i: number, url: string) => {
     if (!url.trim()) return;
     setFetchingSet((prev) => new Set(Array.from(prev).concat(i)));
@@ -612,20 +609,11 @@ export default function SettingsPage() {
   const { active: activeOrg } = useOrg();
   const tabs: { id: Tab; label: string; icon: typeof User; subtitle?: string }[] = [
     { id: 'profile',       label: 'Profile',          icon: User,          subtitle: settings.senderName || 'Your name & agency' },
-    { id: 'email',         label: 'Email & SMTP',      icon: Mail,          subtitle: settings.smtpHost || 'Connect your email' },
     { id: 'payment',       label: 'Bank & Payment',    icon: Landmark,      subtitle: settings.bankName || 'Bank account & links' },
     { id: 'goals',         label: 'Goals & Analytics', icon: Target,        subtitle: `${settings.dailyGoal} outreaches/day` },
     { id: 'ratecard',      label: 'Rate Card',         icon: Receipt,       subtitle: 'Your pricing packages' },
     { id: 'portfolio',     label: 'Portfolio',         icon: Globe,         subtitle: `${portfolioItems.length} project${portfolioItems.length !== 1 ? 's' : ''}` },
-    { id: 'whatsapp-api',  label: 'WhatsApp Business', icon: MessageCircle, subtitle: settings.waDisplayPhone || 'Connect WA API' },
     { id: 'security',      label: 'Security',          icon: Shield,        subtitle: bioCreds.length > 0 ? `${bioCreds.length} biometric device${bioCreds.length !== 1 ? 's' : ''}` : 'Face ID · Fingerprint · PIN' },
-  ];
-
-  const MOBILE_GROUPS = [
-    { label: 'Agency Profile', tabs: ['profile', 'ratecard', 'portfolio'] as Tab[] },
-    { label: 'Outreach',       tabs: ['email', 'whatsapp-api', 'payment'] as Tab[] },
-    { label: 'Performance',    tabs: ['goals'] as Tab[] },
-    { label: 'Security',       tabs: ['security'] as Tab[] },
   ];
 
   const selectTab = (id: Tab) => {
@@ -724,10 +712,7 @@ export default function SettingsPage() {
 
         <div className="lg:grid lg:grid-cols-[290px_minmax(0,1fr)] lg:gap-6 lg:items-start">
 
-        <SettingsRail active={tab} groups={[
-          ...orgRailGroups(activeOrg?.role ?? null),
-          ...MOBILE_GROUPS.map(({ label, tabs: ids }) => ({ label, items: ids.map((tid) => { const t = tabs.find((x) => x.id === tid)!; return { id: t.id, label: t.label, icon: t.icon, subtitle: t.subtitle, onSelect: () => selectTab(t.id) }; }) })),
-        ]} />
+        <SettingsRail active={tab} groups={settingsRailGroups(activeOrg?.role ?? null, { onTab: (id) => selectTab(id as Tab), subtitles: Object.fromEntries(tabs.map((t) => [t.id, t.subtitle ?? ''])) })} />
 
         <div className="flex-1 min-w-0">
         <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 space-y-5">
@@ -786,84 +771,6 @@ export default function SettingsPage() {
                 </div>
               </div>
 
-            </>
-          )}
-
-          {/* ── EMAIL & SMTP TAB ── */}
-          {tab === 'email' && (
-            <>
-              <div className="pb-4 border-b border-slate-200">
-                <p className="text-slate-900 font-semibold text-sm">Custom Email Server</p>
-                <p className="text-slate-500 text-xs mt-1">
-                  Emails are sent from your own account. Leave blank to use the platform's shared server.
-                  <br />For Gmail: use <span className="text-purple-700">smtp.gmail.com</span>, port <span className="text-purple-700">587</span>, and a <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener" className="text-purple-700 underline">Gmail App Password</a>.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className={labelCls}>SMTP Host</label>
-                  <input className={inputCls} value={settings.smtpHost} onChange={(e) => set('smtpHost', e.target.value)} placeholder="smtp.gmail.com" />
-                </div>
-                <div>
-                  <label className={labelCls}>Port</label>
-                  <input type="number" className={inputCls} value={settings.smtpPort} onChange={(e) => set('smtpPort', Number(e.target.value))} placeholder="587" />
-                </div>
-              </div>
-
-              <div>
-                <label className={labelCls}>SMTP Email / Username</label>
-                <input type="email" className={inputCls} value={settings.smtpUser} onChange={(e) => set('smtpUser', e.target.value)} placeholder="you@gmail.com" />
-              </div>
-
-              <div>
-                <label className={labelCls}>
-                  SMTP Password / App Password
-                  {hasExistingPass && !settings.smtpPass && (
-                    <span className="ml-2 text-green-700 font-normal text-[11px]">✓ Saved — leave blank to keep existing</span>
-                  )}
-                </label>
-                <div className="relative">
-                  <input
-                    type={showPass ? 'text' : 'password'}
-                    className={inputCls + ' pr-10'}
-                    value={settings.smtpPass}
-                    onChange={(e) => {
-                      set('smtpPass', e.target.value);
-                      if (e.target.value) setHasExistingPass(false);
-                    }}
-                    placeholder={hasExistingPass ? '••••••••  (saved)' : 'Your Gmail App Password'}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPass(!showPass)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-700"
-                  >
-                    {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-              </div>
-
-              <div>
-                <label className={labelCls}>From Name <span className="text-slate-500 font-normal">(shown to email recipients)</span></label>
-                <input className={inputCls} value={settings.smtpFrom} onChange={(e) => set('smtpFrom', e.target.value)} placeholder="e.g. WebCraft Studios" />
-              </div>
-
-              {testMsg && (
-                <div className={`flex items-center gap-2 text-sm p-3 rounded-xl ${testMsg.startsWith('Test email') ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-600'}`}>
-                  {testMsg.startsWith('Test email') ? <CheckCircle className="w-4 h-4 flex-shrink-0" /> : <AlertCircle className="w-4 h-4 flex-shrink-0" />}
-                  {testMsg}
-                </div>
-              )}
-
-              <button
-                onClick={testSmtp}
-                disabled={testing || !settings.smtpHost || !settings.smtpUser || (!settings.smtpPass && !hasExistingPass)}
-                className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 disabled:opacity-40 transition-colors border border-slate-200"
-              >
-                {testing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-                {testing ? 'Sending test…' : 'Send test email to myself'}
-              </button>
             </>
           )}
 
@@ -1180,225 +1087,6 @@ export default function SettingsPage() {
           })()}
 
 
-          {/* ── WHATSAPP BUSINESS API TAB ── */}
-          {tab === 'whatsapp-api' && (() => {
-            const waStep = !settings.waPhoneNumberId ? 1 : settings.waTemplateStatus !== 'APPROVED' ? 2 : 3;
-            const TEMPLATE_PREVIEW = "Hi! I noticed *[Business Name]* on Google Maps has no website yet. Customers searching online for your services can't find you easily. I help local businesses get professional websites quickly and affordably. Would you like to see what yours could look like?";
-
-            return (
-              <div className="space-y-5">
-
-                {/* Progress pills */}
-                <div className="flex items-center gap-2">
-                  {[
-                    { n: 1, label: 'Connect' },
-                    { n: 2, label: 'Template' },
-                    { n: 3, label: 'Ready' },
-                  ].map(({ n, label }, i, arr) => (
-                    <div key={n} className="flex items-center gap-2 flex-1">
-                      <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold flex-shrink-0 ${
- n < waStep ? 'bg-green-500/20 text-green-700 border border-green-200' :
- n === waStep ? 'bg-purple-600 text-white' :
- 'bg-slate-100 text-slate-500 border border-slate-200'
- }`}>
-                        {n < waStep ? <CheckCircle className="w-3 h-3" /> : <span>{n}</span>}
-                        {label}
-                      </div>
-                      {i < arr.length - 1 && <div className={`flex-1 h-px ${n < waStep ? 'bg-green-500/30' : 'bg-slate-100'}`} />}
-                    </div>
-                  ))}
-                </div>
-
-                {/* ── STEP 1: Paste token + pick number ── */}
-                {waStep === 1 && (
-                  <div className="space-y-5 pt-2">
-                    <div className="text-center py-3">
-                      <div className="w-14 h-14 bg-green-50 border border-green-200 rounded-2xl flex items-center justify-center mx-auto mb-3">
-                        <MessageCircle className="w-7 h-7 text-green-700" />
-                      </div>
-                      <p className="text-slate-900 font-bold text-base">Connect your WhatsApp Business number</p>
-                      <p className="text-slate-500 text-sm mt-1">Paste your access token — we&apos;ll find your numbers automatically.</p>
-                    </div>
-
-                    {/* Token field */}
-                    <div>
-                      <label className={labelCls}>Access Token <span className="text-slate-500 font-normal">(from Meta Developer App)</span></label>
-                      <div className="relative">
-                        <input
-                          type={showWaToken ? 'text' : 'password'}
-                          className={`${inputCls} pr-10`}
-                          value={settings.waAccessToken}
-                          onChange={(e) => { set('waAccessToken', e.target.value); setHasExistingWaToken(false); setWaPhones([]); setWaConnectError(''); }}
-                          placeholder={hasExistingWaToken ? '••••••••' : 'EAABsB…'}
-                        />
-                        <button type="button" onClick={() => setShowWaToken((v) => !v)}
-                          className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-700">
-                          {showWaToken ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Where to get token */}
-                    <details className="group">
-                      <summary className="text-xs text-purple-700 hover:text-purple-800 cursor-pointer list-none flex items-center gap-1.5 w-fit select-none">
-                        <span className="text-[10px] group-open:rotate-90 inline-block transition-transform">▶</span>
-                        Where do I get my Access Token?
-                      </summary>
-                      <div className="mt-3 pl-4 border-l-2 border-purple-200 space-y-2 text-xs text-slate-600">
-                        <p><span className="text-purple-700 font-bold">1.</span> Go to <strong className="text-slate-900">developers.facebook.com/apps</strong> → open your WhatsApp app</p>
-                        <p><span className="text-purple-700 font-bold">2.</span> WhatsApp → Getting Started → copy the <strong className="text-slate-900">Temporary access token</strong></p>
-                        <p className="text-orange-700"><strong>⚠ Temporary tokens expire in 24 hours.</strong> For a permanent token: Business Settings → System Users → Generate Token → select your app + whatsapp_business_messaging + whatsapp_business_management.</p>
-                      </div>
-                    </details>
-
-                    <button
-                      onClick={waDetectNumbers}
-                      disabled={waConnecting || (!settings.waAccessToken && !hasExistingWaToken)}
-                      className="w-full flex items-center justify-center gap-2 py-3 bg-green-600 hover:bg-green-700 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold rounded-xl transition-colors"
-                    >
-                      {waConnecting
-                        ? <><Loader2 className="w-4 h-4 animate-spin" /> Detecting your numbers…</>
-                        : <><Wifi className="w-4 h-4" /> Detect my WhatsApp numbers</>}
-                    </button>
-
-                    {waConnectError && (
-                      <div className="bg-red-50 border border-red-200 rounded-xl px-4 py-3 text-sm text-red-600">{waConnectError}</div>
-                    )}
-
-                    {/* Phone picker */}
-                    {waPhones.length > 0 && (
-                      <div className="space-y-2">
-                        <p className="text-xs font-bold text-slate-500 uppercase tracking-widest">Pick your number</p>
-                        {waPhones.map((p) => (
-                          <button
-                            key={p.id}
-                            onClick={() => waSelectPhone(p)}
-                            className="w-full text-left flex items-center gap-3 px-4 py-3 bg-slate-50 hover:bg-green-100 border border-slate-200 hover:border-green-200 rounded-xl transition-all"
-                          >
-                            <div className={`w-2 h-2 rounded-full flex-shrink-0 ${p.status === 'CONNECTED' ? 'bg-green-500' : 'bg-yellow-400'}`} />
-                            <div className="flex-1 min-w-0">
-                              <div className="text-slate-900 font-bold text-sm">{p.number}</div>
-                              <div className="text-slate-500 text-xs">{p.name} · {p.status}</div>
-                            </div>
-                            <span className="text-xs text-green-700 font-bold">Select →</span>
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* ── STEP 2: Auto-create template ── */}
-                {waStep === 2 && (
-                  <div className="space-y-5 pt-2">
-                    <div className="flex items-center gap-2.5">
-                      <span className="w-2 h-2 rounded-full bg-green-500 flex-shrink-0" />
-                      <p className="text-green-700 font-bold text-sm">Connected</p>
-                      <span className="text-slate-500 text-xs">{settings.waDisplayPhone || settings.waPhoneNumberId}</span>
-                    </div>
-
-                    <div>
-                      <p className="text-slate-900 font-bold text-sm">Set up your outreach template</p>
-                      <p className="text-slate-500 text-xs mt-1">
-                        WhatsApp requires a pre-approved template for cold messages. We&apos;ll create and submit it to Meta on your behalf — no copy-pasting needed.
-                      </p>
-                    </div>
-
-                    {/* Template preview (read-only) */}
-                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-4">
-                      <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2">Message that will be sent</p>
-                      <p className="text-sm text-slate-700 leading-relaxed">{TEMPLATE_PREVIEW}</p>
-                    </div>
-
-                    {/* Status display */}
-                    {settings.waTemplateStatus === 'PENDING' && (
-                      <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 space-y-2">
-                        <p className="text-amber-700 font-bold text-sm">⏳ Awaiting Meta review</p>
-                        <p className="text-amber-700 text-xs">Template submitted. Meta usually approves within 1–24 hours. Come back to check.</p>
-                        <button
-                          onClick={waRefreshStatus}
-                          disabled={waCheckingStatus}
-                          className="text-xs text-amber-700 hover:text-amber-800 font-bold flex items-center gap-1.5 transition-colors"
-                        >
-                          {waCheckingStatus ? <Loader2 className="w-3 h-3 animate-spin" /> : <RotateCcw className="w-3 h-3" />}
-                          Check status now
-                        </button>
-                      </div>
-                    )}
-
-                    {settings.waTemplateStatus === 'REJECTED' && (
-                      <div className="bg-red-50 border border-red-200 rounded-xl px-4 py-3">
-                        <p className="text-red-600 font-bold text-sm">❌ Template rejected by Meta</p>
-                        <p className="text-red-600 text-xs mt-1">This sometimes happens with cold outreach templates. Contact support and we&apos;ll help resubmit with a revised message.</p>
-                      </div>
-                    )}
-
-                    {waTemplateError && (
-                      <div className="bg-red-50 border border-red-200 rounded-xl px-4 py-3 text-sm text-red-600">{waTemplateError}</div>
-                    )}
-
-                    {!settings.waTemplateStatus && (
-                      <button
-                        onClick={waCreateTemplate}
-                        disabled={waCreatingTemplate}
-                        className="w-full flex items-center justify-center gap-2 py-3 bg-green-600 hover:bg-green-700 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold rounded-xl transition-colors"
-                      >
-                        {waCreatingTemplate
-                          ? <><Loader2 className="w-4 h-4 animate-spin" /> Submitting to Meta…</>
-                          : <><Send className="w-4 h-4" /> Create & Submit Template</>}
-                      </button>
-                    )}
-
-                    <button
-                      onClick={() => { set('waPhoneNumberId', ''); set('wabaId', ''); set('waDisplayPhone', ''); set('waTemplateStatus', ''); }}
-                      className="text-xs text-slate-500 hover:text-slate-700 transition-colors w-full text-center"
-                    >
-                      ← Change number
-                    </button>
-                  </div>
-                )}
-
-                {/* ── STEP 3: Ready ── */}
-                {waStep === 3 && (
-                  <div className="space-y-5 pt-2 text-center">
-                    <div className="py-5">
-                      <div className="w-16 h-16 bg-green-50 border border-green-200 rounded-2xl flex items-center justify-center mx-auto mb-4">
-                        <CheckCircle className="w-8 h-8 text-green-700" />
-                      </div>
-                      <p className="text-slate-900 font-bold text-lg">WhatsApp Business API is active</p>
-                      <p className="text-slate-500 text-sm mt-1">
-                        The <strong className="text-slate-900">API Send</strong> button now appears on every prospect card with a phone number.
-                      </p>
-                    </div>
-
-                    <div className="text-left space-y-3 bg-slate-50 border border-slate-200 rounded-xl px-4 py-4">
-                      <div className="flex items-center gap-2.5 text-sm">
-                        <span className="w-2 h-2 rounded-full bg-green-500 flex-shrink-0" />
-                        <span className="text-slate-500">Phone</span>
-                        <span className="text-slate-900 font-semibold text-sm ml-auto">{settings.waDisplayPhone || settings.waPhoneNumberId}</span>
-                      </div>
-                      <div className="flex items-center gap-2.5 text-sm">
-                        <span className="w-2 h-2 rounded-full bg-green-500 flex-shrink-0" />
-                        <span className="text-slate-500">Template</span>
-                        <span className="text-green-700 font-semibold text-sm ml-auto">✅ Approved</span>
-                      </div>
-                    </div>
-
-                    <button
-                      onClick={() => {
-                        set('waPhoneNumberId', ''); set('waAccessToken', ''); set('waTemplateName', '');
-                        set('wabaId', ''); set('waDisplayPhone', ''); set('waTemplateStatus', '');
-                        setHasExistingWaToken(false);
-                      }}
-                      className="text-xs text-slate-500 hover:text-slate-700 transition-colors"
-                    >
-                      Disconnect / change number
-                    </button>
-                  </div>
-                )}
-              </div>
-            );
-          })()}
 
           {/* Save button */}
           {tab !== 'security' && (

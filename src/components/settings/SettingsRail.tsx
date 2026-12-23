@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
-import { Activity, Bell, CreditCard, Globe, KeyRound, Landmark, Mail, MailCheck, MessageCircle, Palette, Receipt, Send, Shield, ShieldCheck, Sparkles, Target, User, Users, Webhook } from 'lucide-react';
+import { Activity, Bell, CreditCard, Globe, KeyRound, Landmark, MailCheck, Palette, Receipt, Send, Shield, ShieldCheck, Sparkles, Target, User, Users, Webhook } from 'lucide-react';
 import type { ComponentType } from 'react';
 import { SETTINGS_NAV, itemHref, visibleTo } from '@/lib/settingsNav';
 import type { Role } from '@/lib/org/roles';
@@ -11,25 +11,34 @@ type Icon = ComponentType<{ className?: string }>;
 export interface RailItem { id: string; label: string; icon: Icon; subtitle?: string; href?: string; onSelect?: () => void }
 export interface RailGroup { label: string; items: RailItem[] }
 
-/** The settings that belong to the person's own agency and sending (they open inside the main Settings page). */
-export const LEGACY_GROUPS: { label: string; items: { id: string; label: string; icon: Icon }[] }[] = [
-  { label: 'Agency Profile', items: [{ id: 'profile', label: 'Profile', icon: User }, { id: 'ratecard', label: 'Rate Card', icon: Receipt }, { id: 'portfolio', label: 'Portfolio', icon: Globe }] },
-  { label: 'Outreach', items: [{ id: 'email', label: 'Email & SMTP', icon: Mail }, { id: 'whatsapp-api', label: 'WhatsApp Business', icon: MessageCircle }, { id: 'payment', label: 'Bank & Payment', icon: Landmark }] },
-  { label: 'Performance', items: [{ id: 'goals', label: 'Goals & Analytics', icon: Target }] },
-  { label: 'Security', items: [{ id: 'security', label: 'Security', icon: Shield }] },
-];
+/** Settings that open as a tab of the main Settings page (the rest are their own pages). */
+const TAB_ITEMS: Record<string, { label: string; icon: Icon }> = {
+  profile: { label: 'Profile', icon: User }, security: { label: 'Security', icon: Shield }, goals: { label: 'Goals & Analytics', icon: Target },
+  ratecard: { label: 'Rate Card', icon: Receipt }, portfolio: { label: 'Portfolio', icon: Globe }, payment: { label: 'Bank & Payment', icon: Landmark },
+};
 
 const ORG_ICON: Record<string, Icon> = {
   appearance: Palette, notifications: Bell, team: Users, activity: Activity, 'security-audit': ShieldCheck, billing: CreditCard,
   ai: Sparkles, outreach: Send, 'api-keys': KeyRound, webhooks: Webhook, domains: Globe, 'email-infrastructure': MailCheck,
 };
 
-/** The organization sections as rail groups (Profile and Security are already in the agency groups above). */
-export function orgRailGroups(role: Role | null): RailGroup[] {
-  return SETTINGS_NAV.map((g) => ({
+/**
+ * The whole settings menu, one list. Tabs of the main Settings page use `onTab` when given (the page switches tab in place) and a link otherwise.
+ * Rate Card, Portfolio and Bank & Payment are what RUNVAX uses when it helps write a proposal, so they sit together under Proposals.
+ * Email and WhatsApp Business are connected from Integrations, so they are not here.
+ */
+export function settingsRailGroups(role: Role | null, o: { onTab?: (id: string) => void; subtitles?: Record<string, string> } = {}): RailGroup[] {
+  const tab = (id: string): RailItem => ({ id, ...TAB_ITEMS[id], subtitle: o.subtitles?.[id] || undefined, ...(o.onTab ? { onSelect: () => o.onTab!(id) } : { href: `/client-acquisition/settings?tab=${id}` }) });
+  const groups: RailGroup[] = SETTINGS_NAV.map((g) => ({
     label: g.label === 'General' ? 'Account' : g.label,
-    items: g.items.filter((i) => !['profile', 'security'].includes(i.id) && (i.built || i.href) && visibleTo(i, role)).map((i) => ({ id: i.id, label: i.label, icon: ORG_ICON[i.id] ?? Globe, href: itemHref(i) })),
+    items: g.items.filter((i) => (i.built || i.href) && visibleTo(i, role)).map((i) => (TAB_ITEMS[i.id] ? tab(i.id) : { id: i.id, label: i.label, icon: ORG_ICON[i.id] ?? Globe, href: itemHref(i) })),
   })).filter((g) => g.items.length);
+  const account = groups.find((g) => g.label === 'Account');
+  account?.items.push(tab('goals'));
+  const proposals: RailGroup = { label: 'Proposals', items: ['ratecard', 'portfolio', 'payment'].map(tab) };
+  const at = account ? groups.indexOf(account) + 1 : 0;
+  groups.splice(at, 0, proposals);
+  return groups;
 }
 
 /** One menu for every settings screen: the same look whether it opens a tab of the main page or an organization section. */

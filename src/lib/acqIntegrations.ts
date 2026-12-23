@@ -19,7 +19,7 @@ export interface IntegrationDef {
 }
 
 export const INTEGRATIONS: IntegrationDef[] = [
-  { id: 'wa', name: 'WhatsApp Business', desc: 'Chat with leads and send follow-ups on WhatsApp.', priority: 'Critical', uses: 'Send WhatsApp messages and templates to leads from your own business number.', settingsHref: '/client-acquisition/settings?tab=whatsapp-api',
+  { id: 'wa', name: 'WhatsApp Business', desc: 'Chat with leads and send follow-ups on WhatsApp.', priority: 'Critical', uses: 'Send WhatsApp messages and templates to leads from your own business number.',
     guided: 'whatsapp' },
   { id: 'gmail', name: 'Gmail / Google Workspace', desc: 'Send and receive email from your own Google mailbox.', priority: 'Critical', uses: 'Campaigns send from your Gmail and replies are read back into the Inbox automatically.', oauth: true,
     fields: [{ name: 'email', label: 'Gmail address', placeholder: 'you@gmail.com' }, { name: 'password', label: 'App password', type: 'password', placeholder: '16-character app password' }],
