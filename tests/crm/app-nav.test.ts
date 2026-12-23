@@ -5,6 +5,15 @@ import { locate, sections } from '@/lib/appNav';
 const on = sections(true), off = sections(false);
 const at = (p: string, all = on) => locate(all, p)?.section.id;
 
+describe('WhatsApp menu entry', () => {
+  it('appears under Channels & Integrations only when switched on, and its page belongs to it', () => {
+    expect(sections(true).some((s) => s.id === 'whatsapp')).toBe(false);
+    const w = sections(true, { whatsapp: true }); const i = w.findIndex((s) => s.id === 'whatsapp');
+    expect(w[i]).toMatchObject({ label: 'WhatsApp', group: 'Channels & Integrations', href: '/client-acquisition/channels/whatsapp' }); expect(w[i - 1].id).toBe('telegram');
+    expect(at('/client-acquisition/channels/whatsapp', w)).toBe('whatsapp');
+  });
+});
+
 describe('one menu, three outcomes', () => {
   it('has exactly the agreed main items', () => {
     expect(on.map((s) => s.label)).toEqual(['Campaign Studio', 'Find Prospects', 'Lead Lists', 'CRM', 'Inbox', 'Visibility Agent', 'AI Receptionist', 'Telegram', 'Other integrations', 'Settings']);

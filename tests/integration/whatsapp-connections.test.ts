@@ -6,6 +6,7 @@
  */
 import { describe, it, expect, beforeAll, beforeEach, afterAll } from 'vitest';
 import { prisma } from '@/lib/prisma';
+import { open as openSealedForTest } from '@/lib/integrations/crypto';
 import { setGraphTransport, type GraphRequest } from '@/lib/whatsapp/graph';
 import { completeSignup, disconnectConnection, getConnection, listConnections, openToken, startSignup, syncConnection, WaError } from '@/lib/whatsapp/connections';
 import { activateDeployment, createDeployment, deleteDeployment, detachDeploymentsFromAgent, listAssignableAgents, listDeployments, pauseDeployment, updateDeployment } from '@/lib/whatsapp/deployments';
@@ -16,16 +17,17 @@ const U = { aOwner: 'u_wa_a_owner', bOwner: 'u_wa_b_owner' };
 let orgA = '', orgB = '', agentA = '', agentDraftA = '', agentB = '';
 
 /** What the fake Meta knows. A code maps to a token; a token maps to what it may manage. */
-const meta = { codes: {} as Record<string, string>, tokens: {} as Record<string, { valid: boolean; appId: string; scopes: string[]; wabas: string[]; expiresAt?: number }>, wabas: {} as Record<string, { name: string; verification: string }>, phones: {} as Record<string, Array<Record<string, unknown>>>, subscribeFails: false, unsubscribeFails: false, rejectToken: false, calls: [] as string[] };
-const ph = (id: string, display = '+1 555 0100', quality = 'GREEN') => ({ id, display_phone_number: display, verified_name: 'Acme Ltd', quality_rating: quality, messaging_limit_tier: 'TIER_1K', status: 'CONNECTED' });
+const meta = { registered: [] as Array<{ id: string; pin: string }>, registerFails: false, codes: {} as Record<string, string>, tokens: {} as Record<string, { valid: boolean; appId: string; scopes: string[]; wabas: string[]; expiresAt?: number; hideGranular?: boolean }>, wabas: {} as Record<string, { name: string; verification: string }>, phones: {} as Record<string, Array<Record<string, unknown>>>, subscribeFails: false, unsubscribeFails: false, rejectToken: false, calls: [] as string[] };
+const ph = (id: string, display = '+1 555 0100', quality = 'GREEN', status = 'CONNECTED') => ({ id, display_phone_number: display, verified_name: 'Acme Ltd', quality_rating: quality, messaging_limit_tier: 'TIER_1K', status });
 function fakeMeta(req: GraphRequest) {
   meta.calls.push(`${req.method} ${req.path}`);
   const err = (status: number, code: number, message: string) => ({ status, json: { error: { message, code } } });
   if (req.path === 'oauth/access_token') { const t = meta.codes[req.query?.code ?? '']; return t ? { status: 200, json: { access_token: t, expires_in: 5184000 } } : err(400, 100, 'Invalid verification code'); }
-  if (req.path === 'debug_token') { const t = meta.tokens[req.query?.input_token ?? '']; return t ? { status: 200, json: { data: { is_valid: t.valid, app_id: t.appId, expires_at: t.expiresAt, scopes: t.scopes, granular_scopes: [{ scope: 'whatsapp_business_management', target_ids: t.wabas }] } } } : err(400, 190, 'bad token'); }
+  if (req.path === 'debug_token') { const t = meta.tokens[req.query?.input_token ?? '']; return t ? { status: 200, json: { data: { is_valid: t.valid, app_id: t.appId, expires_at: t.expiresAt, scopes: t.scopes, ...(t.hideGranular ? {} : { granular_scopes: [{ scope: 'whatsapp_business_management', target_ids: t.wabas }] }) } } } : err(400, 190, 'bad token'); }
   const tok = meta.tokens[req.token ?? '']; if (!tok || meta.rejectToken) return err(400, 190, `Error validating access token ${req.token}`);
   let m;
   if ((m = /^(\d+)\/subscribed_apps$/.exec(req.path))) { if (req.method === 'POST') return meta.subscribeFails ? err(400, 100, 'cannot subscribe') : { status: 200, json: { success: true } }; return meta.unsubscribeFails ? err(400, 190, 'token revoked') : { status: 200, json: { success: true } }; }
+  if ((m = /^(\d+)\/register$/.exec(req.path))) { if (meta.registerFails) return err(400, 133005, 'Two step verification PIN mismatch'); meta.registered.push({ id: m[1], pin: String((req.body as { pin: string }).pin) }); return { status: 200, json: { success: true } }; }
   if ((m = /^(\d+)\/phone_numbers$/.exec(req.path))) return tok.wabas.includes(m[1]) ? { status: 200, json: { data: meta.phones[m[1]] ?? [] } } : err(403, 200, 'no access');
   if ((m = /^(\d+)$/.exec(req.path))) { const w = meta.wabas[m[1]]; return w && tok.wabas.includes(m[1]) ? { status: 200, json: { id: m[1], name: w.name, business_verification_status: w.verification } } : err(403, 200, 'no access'); }
   return err(404, 100, 'unknown');
@@ -67,7 +69,7 @@ beforeAll(async () => {
 afterAll(async () => { setGraphTransport(null); await wipe(); for (const [k, v] of Object.entries(savedEnv)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } });
 beforeEach(async () => {
   Object.assign(process.env, ENV);
-  meta.codes = {}; meta.tokens = {}; meta.wabas = {}; meta.phones = {}; meta.subscribeFails = false; meta.unsubscribeFails = false; meta.rejectToken = false; meta.calls = [];
+  meta.codes = {}; meta.tokens = {}; meta.wabas = {}; meta.phones = {}; meta.subscribeFails = false; meta.unsubscribeFails = false; meta.rejectToken = false; meta.registerFails = false; meta.registered = []; meta.calls = []; delete process.env.WHATSAPP_COEXISTENCE;
   setGraphTransport(async (req) => fakeMeta(req));
   for (const t of ['whatsAppDeployment', 'whatsAppPhoneNumber', 'whatsAppConnection', 'whatsAppOAuthState'] as const) await (prisma[t] as unknown as { deleteMany: (a: unknown) => Promise<unknown> }).deleteMany({ where: { orgId: { in: [orgA, orgB] } } });
   await prisma.orgIntegration.deleteMany({ where: { orgId: { in: [orgA, orgB] } } }); await prisma.userSettings.deleteMany({ where: { userId: { startsWith: 'u_wa_' } } });
@@ -81,7 +83,8 @@ describe('sign-up state (CSRF)', () => {
   });
   it('stores only a hash, and exposes only the public app settings', async () => {
     const r = await startSignup(orgA, U.aOwner);
-    expect(r).toEqual({ state: expect.any(String), appId: APP, configId: '777', graphVersion: 'v99.0' }); expect(JSON.stringify(r)).not.toContain(ENV.META_APP_SECRET);
+    expect(r).toEqual({ state: expect.any(String), appId: APP, configId: '777', graphVersion: 'v99.0', extras: { setup: {}, version: 'v5', features: [{ name: 'whatsapp_business_app_onboarding', enabled: false }] }, coexistence: false }); // coexistence stays off unless switched on
+    expect(JSON.stringify(r)).not.toContain(ENV.META_APP_SECRET);
     const rows = await prisma.whatsAppOAuthState.findMany({ where: { orgId: orgA } }); expect(rows).toHaveLength(1); expect(rows[0].stateHash).not.toBe(r.state); expect(rows[0].stateHash).toHaveLength(64);
   });
   it('can be used once', async () => {
@@ -169,6 +172,45 @@ describe('completing a sign-up', () => {
   it('writes security-stream audit events without secrets', async () => {
     await run(orgA, U.aOwner); const rows = await prisma.orgAuditLog.findMany({ where: { orgId: orgA, action: 'integration.whatsapp.connected' } });
     expect(rows).toHaveLength(1); expect(rows[0].actorId).toBe(U.aOwner);
+  });
+});
+
+describe('which account, and proof of ownership', () => {
+  it('works out the account from the token when the browser does not say (Embedded Signup v5 reports it differently)', async () => {
+    const s = await signup(orgA, U.aOwner, { waba: '9100001' }); const out = await completeSignup(orgA, U.aOwner, { state: s.state, code: s.code });
+    expect(out.connection).toMatchObject({ wabaId: '9100001', status: 'connected' });
+  });
+  it('refuses to guess when the token covers more than one account, or none is reported', async () => {
+    let s = await signup(orgA, U.aOwner, { waba: '9200001' }); goodToken(s.token, ['9200001', '9200002']); await rejects(completeSignup(orgA, U.aOwner, { state: s.state, code: s.code }), 400, 'ambiguous_waba');
+    s = await signup(orgA, U.aOwner, { waba: '9300001' }); goodToken(s.token, ['9300001'], { hideGranular: true }); await rejects(completeSignup(orgA, U.aOwner, { state: s.state, code: s.code }), 400, 'bad_waba');
+  });
+  it('when Meta does not report which accounts a token manages, reading the account with that token is the proof: own account passes, someone else’s fails', async () => {
+    let s = await signup(orgA, U.aOwner, { waba: '9400001' }); goodToken(s.token, ['9400001'], { hideGranular: true });
+    expect((await completeSignup(orgA, U.aOwner, { state: s.state, code: s.code, wabaId: '9400001', phoneNumberId: s.phone })).connection.status).toBe('connected');
+    s = await signup(orgA, U.aOwner, { waba: '9500001' }); goodToken(s.token, ['9500001'], { hideGranular: true }); meta.wabas['9600001'] = { name: 'Not theirs', verification: 'verified' }; meta.phones['9600001'] = [ph('96000019')];
+    await rejects(completeSignup(orgA, U.aOwner, { state: s.state, code: s.code, wabaId: '9600001', phoneNumberId: '96000019' }), 403);
+    expect(await prisma.whatsAppConnection.count({ where: { wabaId: '9600001' } })).toBe(0);
+  });
+});
+
+describe('registering the number for sending', () => {
+  const pending = (waba: string) => { meta.phones[waba] = [ph(`${waba}9`, '+1 555 0100', 'GREEN', 'PENDING')]; };
+  it('registers a number that is not live yet with a six-digit PIN, keeps the PIN sealed and never returns it', async () => {
+    pending('9700001'); const { out } = await run(orgA, U.aOwner, { waba: '9700001' });
+    expect(meta.registered).toHaveLength(1); expect(meta.registered[0].id).toBe('97000019'); expect(meta.registered[0].pin).toMatch(/^\d{6}$/);
+    expect(out.connection.status).toBe('connected'); expect(out.connection.phones[0].metaStatus).toBe('CONNECTED'); expect(out).not.toHaveProperty('warning');
+    const row = await prisma.whatsAppPhoneNumber.findFirstOrThrow({ where: { phoneNumberId: '97000019' } });
+    expect(row.sealedPin).toBeTruthy(); expect(row.sealedPin).not.toContain(meta.registered[0].pin); expect(openSealedForTest(row.sealedPin)).toBe(meta.registered[0].pin);
+    expect(JSON.stringify([out, await listConnections(orgA)])).not.toContain(meta.registered[0].pin);
+  });
+  it('does not touch a number Meta already reports as connected', async () => {
+    await run(orgA, U.aOwner, { waba: '9800001' }); expect(meta.registered).toHaveLength(0); expect((await prisma.whatsAppPhoneNumber.findFirstOrThrow({ where: { phoneNumberId: '98000019' } })).sealedPin).toBeNull();
+  });
+  it('a registration Meta refuses keeps the connection but marks it as needing action, with a clear warning', async () => {
+    pending('9900001'); meta.registerFails = true; const { out } = await run(orgA, U.aOwner, { waba: '9900001' });
+    expect(out.connection).toMatchObject({ status: 'requires_action', lastErrorCode: 'register_meta_133005' }); expect((out as { warning?: string }).warning).toMatch(/register the number/);
+    expect((await prisma.whatsAppPhoneNumber.findFirstOrThrow({ where: { phoneNumberId: '99000019' } })).sealedPin).toBeNull();
+    meta.registerFails = false; const again = await run(orgA, U.aOwner, { waba: '9900001' }); expect(again.out.connection.status).toBe('connected'); expect(meta.registered).toHaveLength(1); // connecting again fixes it
   });
 });
 
@@ -271,3 +313,36 @@ describe('deployments', () => {
     expect(acts).toEqual(['integration.whatsapp.deployment_activated', 'integration.whatsapp.deployment_created', 'integration.whatsapp.deployment_paused']);
   });
 });
+
+describe('a number that is also used in the WhatsApp Business app (coexistence)', () => {
+  const onApp = (id: string, extra: Record<string, unknown> = {}) => ({ ...ph(id), is_on_biz_app: true, platform_type: 'CLOUD_API', ...extra });
+  const setup = (waba: string, phones: unknown[]) => { meta.wabas[waba] = { name: `WABA ${waba}`, verification: 'verified' }; meta.phones[waba] = phones as never; };
+  afterAll(() => { delete process.env.WHATSAPP_COEXISTENCE; });
+
+  it('is switched off by default: the launcher opts out, and a number in the app is refused BY THE SERVER whatever the browser claimed (nothing saved, not registered)', async () => {
+    const st = await startSignup(orgA, U.aOwner); expect(st.coexistence).toBe(false); expect(st.extras.features).toEqual([{ name: 'whatsapp_business_app_onboarding', enabled: false }]);
+    setup('1500001', [onApp('15000019')]); const e = await rejects(run(orgA, U.aOwner, { waba: '1500001' }), 400, 'business_app'); expect(e.message).toMatch(/also used in the WhatsApp Business app/);
+    expect(await prisma.whatsAppConnection.count({ where: { wabaId: '1500001' } })).toBe(0); expect(meta.registered).toHaveLength(0);
+  });
+  it('is only honoured on Embedded Signup v5', async () => {
+    process.env.WHATSAPP_COEXISTENCE = '1'; process.env.META_EMBEDDED_SIGNUP_VERSION = 'v4';
+    try { expect((await startSignup(orgA, U.aOwner)).coexistence).toBe(false); } finally { delete process.env.META_EMBEDDED_SIGNUP_VERSION; }
+  });
+  it('when switched on: the launcher stops opting out, the number is connected WITHOUT being registered, and it is marked', async () => {
+    process.env.WHATSAPP_COEXISTENCE = '1';
+    const st = await startSignup(orgA, U.aOwner); expect(st.coexistence).toBe(true); expect(st.extras.features).toBeUndefined(); expect(st.extras.version).toBe('v5');
+    setup('1500002', [onApp('15000029'), ph('15000028', '+1 555 0111', 'GREEN', 'PENDING')]);
+    const { out } = await run(orgA, U.aOwner, { waba: '1500002', phone: null });
+    expect(out.connection.status).toBe('connected'); expect(meta.registered.map((r) => r.id)).toEqual(['15000028']); // only the ordinary pending number was registered
+    const rows = await prisma.whatsAppPhoneNumber.findMany({ where: { connectionId: out.connection.id }, orderBy: { phoneNumberId: 'asc' } });
+    expect(rows.map((r) => [r.phoneNumberId, r.coexistence, !!r.sealedPin])).toEqual([['15000028', false, true], ['15000029', true, false]]);
+    expect(out.connection.phones.find((p: { phoneNumberId: string }) => p.phoneNumberId === '15000029')).toMatchObject({ coexistence: true });
+  });
+  it('a sync keeps the marker in step with Meta (a number that left the app is no longer marked)', async () => {
+    process.env.WHATSAPP_COEXISTENCE = '1'; setup('1500003', [onApp('15000039')]);
+    const { out } = await run(orgA, U.aOwner, { waba: '1500003' }); expect((await prisma.whatsAppPhoneNumber.findFirstOrThrow({ where: { phoneNumberId: '15000039' } })).coexistence).toBe(true);
+    meta.phones['1500003'] = [ph('15000039')] as never; await syncConnection(orgA, U.aOwner, out.connection.id);
+    expect((await prisma.whatsAppPhoneNumber.findFirstOrThrow({ where: { phoneNumberId: '15000039' } })).coexistence).toBe(false);
+  });
+});
+

@@ -29,6 +29,12 @@ export default function PrivacyPage() {
         </section>
 
         <section>
+          <h2 className="text-white font-bold text-lg mb-3">2a. WhatsApp (Meta)</h2>
+          <p className="mb-2">If a business connects a WhatsApp number through Meta&apos;s Embedded Signup, Runvax receives, on that business&apos;s behalf, the messages customers send to that number (text, sender phone number and profile name, message type and file references), delivery statuses and message template details. We store them as the business&apos;s conversation and CRM records and use them only to run that business&apos;s agent and inbox. Meta access tokens are stored encrypted and are never shown in the browser. Raw webhook payloads lose their message content after 30 days.</p>
+          <p>To disconnect or request deletion, see <Link href="/data-deletion" className="text-purple-400 hover:underline">Data deletion</Link>.</p>
+        </section>
+
+        <section>
           <h2 className="text-white font-bold text-lg mb-3">3. How We Use Your Data</h2>
           <ul className="list-disc pl-5 space-y-1.5">
             <li>To provide and operate the Service.</li>

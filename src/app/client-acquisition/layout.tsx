@@ -1,3 +1,4 @@
+import { whatsappStudioEnabled } from '@/lib/whatsapp/flag';
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import './acq.css';
@@ -15,7 +16,7 @@ export default function ClientAcquisitionLayout({ children }: { children: ReactN
   return (
     <OrgProvider>
       <AcqProvider>
-        <AcqShell crm={crmCoreEnabled()}>{children}</AcqShell>
+        <AcqShell crm={crmCoreEnabled()} whatsapp={whatsappStudioEnabled()}>{children}</AcqShell>
       </AcqProvider>
     </OrgProvider>
   );
