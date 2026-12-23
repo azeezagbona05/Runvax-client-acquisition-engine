@@ -50,10 +50,15 @@ export async function autopilotSweep(o: { now?: Date } = {}): Promise<{ publishe
   return { published };
 }
 
-export async function runContentTick(now = new Date()) {
+/** The whole tick (publishing, autopilot, webhook delivery) stops starting new work once this much time has passed. `budgetMs` is the total, not just the webhook part. */
+export const TICK_BUDGET_MS = 30_000;
+
+export async function runContentTick(now = new Date(), o: { budgetMs?: number } = {}) {
+  const t0 = Date.now(), total = o.budgetMs ?? TICK_BUDGET_MS;
   const due = await promoteDue({ now });
   const auto = await autopilotSweep({ now });
-  const hooks = await deliverDue({ budgetMs: 30_000 }).catch(() => ({ delivered: 0, retry: 0, dead: 0 }));
+  // A delivery can take up to 8 seconds, so deliverDue only starts one while it can still finish inside what is left.
+  const hooks = await deliverDue({ budgetMs: Math.max(0, total - (Date.now() - t0)) }).catch(() => ({ delivered: 0, retry: 0, dead: 0 }));
   if (now.getUTCHours() === 3) { await pruneDeliveries(now).catch(() => 0); await pruneRequestLogs(now).catch(() => 0); }
   return { scheduledPublished: due.published, scheduledFailed: due.failed, autopilotPublished: auto.published, webhooks: hooks };
 }
