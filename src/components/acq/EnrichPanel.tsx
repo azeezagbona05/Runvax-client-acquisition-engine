@@ -17,7 +17,10 @@ const summary = (j: Job) => j.kind === 'apollo_email'
   : `${j.verified} verified, ${j.unverified} still unconfirmed, ${j.invalid} invalid${j.skipped ? `, ${j.skipped} skipped` : ''}`;
 
 /** Bulk operations on one saved list. Always shows what will happen and what it costs before anything starts; progress survives leaving the page. */
-export default function EnrichPanel({ listId, canWrite, onChanged }: { listId: string; canWrite: boolean; onChanged: () => void }) {
+const ALL_KINDS: EnrichKind[] = ['find_email', 'verify_email', 'apollo_email'];
+
+/** `kinds` limits which operations are offered (the Prospecting Agent offers only the Apollo lookup right after saving people). */
+export default function EnrichPanel({ listId, canWrite, onChanged, kinds = ALL_KINDS, title = 'Enrich this list' }: { listId: string; canWrite: boolean; onChanged: () => void; kinds?: EnrichKind[]; title?: string }) {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [est, setEst] = useState<Estimate | null>(null);
   const [busy, setBusy] = useState(false);
@@ -73,11 +76,11 @@ export default function EnrichPanel({ listId, canWrite, onChanged }: { listId: s
   return (
     <div style={{ border: '1px solid #ede9fe', background: '#faf8ff', borderRadius: 10, padding: 12, margin: '0 0 12px' }}>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-        <b style={{ fontSize: 13 }}>Enrich this list</b>
+        <b style={{ fontSize: 13 }}>{title}</b>
         {canWrite && <>
-          <button type="button" className="acq-btn acq-btn-sm" disabled={busy} onClick={() => void preview('find_email')}><MailSearch size={14} /> {LABEL.find_email}</button>
-          <button type="button" className="acq-btn acq-btn-sm" disabled={busy} onClick={() => void preview('verify_email')}><MailCheck size={14} /> {LABEL.verify_email}</button>
-          <button type="button" className="acq-btn acq-btn-sm" disabled={busy} onClick={() => void preview('apollo_email')}><UserSearch size={14} /> {LABEL.apollo_email}</button>
+          {kinds.includes('find_email') && <button type="button" className="acq-btn acq-btn-sm" disabled={busy} onClick={() => void preview('find_email')}><MailSearch size={14} /> {LABEL.find_email}</button>}
+          {kinds.includes('verify_email') && <button type="button" className="acq-btn acq-btn-sm" disabled={busy} onClick={() => void preview('verify_email')}><MailCheck size={14} /> {LABEL.verify_email}</button>}
+          {kinds.includes('apollo_email') && <button type="button" className="acq-btn acq-btn-sm" disabled={busy} onClick={() => void preview('apollo_email')}><UserSearch size={14} /> {LABEL.apollo_email}</button>}
         </>}
         <span className="acq-faint" style={{ fontSize: 12 }}>Finding and checking are separate steps. Nothing is sent to anyone.</span>
       </div>
