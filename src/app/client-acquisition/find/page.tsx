@@ -6,12 +6,15 @@ import Link from 'next/link';
 import { useAcq } from '@/components/acq/AcqProvider';
 import ProspectFinder from '@/components/acq/ProspectFinder';
 import ProspectAiSearch from '@/components/acq/ProspectAiSearch';
+import PeopleSearchPanel from '@/components/acq/PeopleSearchPanel';
+import type { ProspectFilters } from '@/lib/prospecting/capabilities';
 
 /** The default page: find businesses, find their decision-makers, and add the verified ones to a campaign. */
 export default function FindProspectsPage() {
   const { gate, guest } = useAcq();
   const [notice, setNotice] = useState('');
   const [targets, setTargets] = useState<{ jobTitles?: string[]; levels?: string[] }>({});
+  const [peopleSeed, setPeopleSeed] = useState<{ nonce: number; filters?: ProspectFilters }>({ nonce: 0 });
   const [seed, setSeed] = useState<{ nonce: number; industry?: string; locality?: string }>({ nonce: 0 });
 
   const gateNote = gate === 'locked'
@@ -32,7 +35,8 @@ export default function FindProspectsPage() {
       <IntroVideo autoOpen={false} id="prospecting" title="Find prospects and run campaigns" blurb="A short tour: find businesses, reach the decision-maker, and launch a campaign." src="/welcome/runvax-demo.mp4" poster="/welcome/demo-poster.jpg" />
       {gateNote && <div className="acq-notice" role="status">{gateNote}</div>}
       {notice && <div className="acq-notice" role="status">{notice}</div>}
-      {!guest && <ProspectAiSearch onApply={(f) => { setTargets({ jobTitles: f.jobTitles, levels: f.levels }); setSeed({ nonce: Date.now(), industry: f.industry, locality: f.location?.locality }); }} />}
+      {!guest && <ProspectAiSearch onApply={(f) => { setPeopleSeed({ nonce: Date.now(), filters: f }); setTargets({ jobTitles: f.jobTitles, levels: f.levels }); setSeed({ nonce: Date.now(), industry: f.industry, locality: f.location?.locality }); }} />}
+      {!guest && <PeopleSearchPanel seed={peopleSeed} onSaved={(m) => setNotice(m)} />}
       <ProspectFinder onAdded={(m) => setNotice(m)} seed={seed} targets={targets} />
     </div>
   );
