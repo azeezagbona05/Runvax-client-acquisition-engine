@@ -794,7 +794,7 @@ export default function SettingsPage() {
             Organization settings:{' '}
             <a href="/client-acquisition/settings/activity" className="text-purple-300 hover:text-purple-200 underline underline-offset-2">Activity</a>{' · '}
             <a href="/client-acquisition/settings/security-audit" className="text-purple-300 hover:text-purple-200 underline underline-offset-2">Security &amp; Audit</a>{' · '}
-            <a href="/client-acquisition/crm" className="text-purple-300 hover:text-purple-200 underline underline-offset-2">Team</a>{' · '}
+            <a href="/client-acquisition/settings/team" className="text-purple-300 hover:text-purple-200 underline underline-offset-2">Team</a>{' · '}
             <a href="/client-acquisition/settings/api-keys" className="text-purple-300 hover:text-purple-200 underline underline-offset-2">API keys</a>
           </p>
         </div>

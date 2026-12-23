@@ -17,7 +17,7 @@ export const SETTINGS_NAV: SettingsGroup[] = [
     { id: 'security', label: 'Security', blurb: 'Face ID, fingerprint and PIN sign-in.', scope: 'personal', href: '/client-acquisition/settings?tab=security' },
   ] },
   { label: 'Organization', items: [
-    { id: 'team', label: 'Team', blurb: 'Members, roles and invitations.', scope: 'org', href: '/client-acquisition/crm' },
+    { id: 'team', label: 'Team', blurb: 'Members, roles and invitations.', scope: 'org', built: true },
     { id: 'activity', label: 'Activity', blurb: 'What has happened across your organization: team members, AI agents, automations and connected apps.', scope: 'org', built: true, min: 'manager' },
     { id: 'security-audit', label: 'Security & Audit', blurb: 'Who accessed the organization, which sensitive actions occurred and what changed.', scope: 'org', built: true, min: 'admin' },
     { id: 'billing', label: 'Billing & Plans', blurb: 'Your plan and payments.', scope: 'org', href: '/pricing' },
