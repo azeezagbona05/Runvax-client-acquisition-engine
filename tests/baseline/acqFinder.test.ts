@@ -148,7 +148,7 @@ describe('contact discovery state', () => {
     expect(contactState({ people: [{ ...ada, email: 'ada@x.com' }], verdicts: { 'ada@x.com': 'unknown' } })).toBe('unverified');
   });
   it('offers the next step for each state', () => {
-    expect(CONTACT_ACTION).toEqual({ untouched: 'find_dm', business_only: 'find_dm', person_no_email: 'find_email', unverified: 'verify', none: 'retry', verified: null });
+    expect(CONTACT_ACTION).toEqual({ untouched: 'find_dm', business_only: 'find_dm', person_no_email: 'find_email', unverified: null, none: 'retry', verified: null });
     expect(ACTION_LABEL.retry).toBe('Retry discovery');
   });
 });

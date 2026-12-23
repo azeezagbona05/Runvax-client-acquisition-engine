@@ -3,7 +3,7 @@
 export type Priority = 'Critical' | 'High' | 'Medium';
 export type FieldDef = { name: string; label: string; type?: 'text' | 'password' | 'url' | 'number'; placeholder?: string; optional?: boolean };
 export interface IntegrationDef {
-  id: 'wa' | 'gmail' | 'smtp' | 'apollo' | 'snov' | 'gcal' | 'airtable' | 'webhooks';
+  id: 'wa' | 'gmail' | 'smtp' | 'apollo' | 'gcal' | 'airtable' | 'webhooks';
   name: string; desc: string; priority: Priority;
   /** What it does for the user once connected. */
   uses: string;
