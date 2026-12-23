@@ -1,3 +1,4 @@
+import { detachBotsFromAgent } from '@/lib/telegram/bots';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { auditUser } from '@/lib/audit/route';
@@ -8,7 +9,8 @@ import { workspaceScope } from '@/lib/org/scope';
 import { presentAgent } from '@/lib/agents/present';
 import { newSecret, openSecrets, sealSecrets } from '@/lib/agents/store';
 import { goLiveCheck } from '@/lib/knowledge/discovery/golive';
-import type { AssistantConfig } from '@/lib/agents/kinds';
+import type { AssistantConfig, VisibilityConfig } from '@/lib/agents/kinds';
+import { can, isRole } from '@/lib/org/roles';
 
 export const dynamic = 'force-dynamic';
 type Ctx = { params: Promise<{ id: string }> };
@@ -34,7 +36,19 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
   const b = await req.json().catch(() => ({})) as { name?: unknown; status?: unknown; config?: unknown; secrets?: { wpPassword?: unknown; telegramToken?: unknown; rotateWebhookSecret?: unknown }; acknowledge?: unknown };
   const data: Record<string, unknown> = {};
   if (typeof b.name === 'string' && b.name.trim()) data.name = b.name.trim().slice(0, 120);
-  const cfg = b.config !== undefined ? sanitizeConfig(a.kind, b.config) : sanitizeConfig(a.kind, a.config);
+  // Publishing controls are only changed when the request names them: a form that does not know about them must not reset them.
+  const incoming = a.kind === 'visibility' && b.config && typeof b.config === 'object' ? (() => {
+    const was = sanitizeConfig('visibility', a.config) as VisibilityConfig, c = { ...(b.config as Record<string, unknown>) };
+    for (const k of ['publishMode', 'autopilotPaused', 'weeklyCap', 'locations', 'competitors', 'country', 'language'] as const) if (!(k in c)) c[k] = was[k];
+    return c;
+  })() : b.config;
+  const cfg = b.config !== undefined ? sanitizeConfig(a.kind, incoming) : sanitizeConfig(a.kind, a.config);
+  if (b.config !== undefined && a.kind === 'visibility') {
+    // Who may switch autopilot on, or change the weekly limit, is decided by role, wherever the change is sent from.
+    const was = sanitizeConfig('visibility', a.config) as VisibilityConfig, now = cfg as VisibilityConfig, role = (await u.scope()).agentRole;
+    if ((was.publishMode !== now.publishMode || was.autopilotPaused !== now.autopilotPaused || was.weeklyCap !== now.weeklyCap) && role && isRole(role) && !can(role, 'content.settings'))
+      return NextResponse.json({ error: 'Only an organization admin or owner can change how articles are published.' }, { status: 403 });
+  }
   if (b.config !== undefined) data.config = cfg as unknown as object;
   if (b.secrets) {
     const s = openSecrets(a.secret);
@@ -68,6 +82,7 @@ export async function DELETE(req: NextRequest, ctx: Ctx) {
   if ((await u.scope()).agentReadOnly) return NextResponse.json({ error: 'Viewers can look at agents but not change them.' }, { status: 403 });
   const { id } = await ctx.params; const a = await own(id, u);
   if (!a) return NextResponse.json({ error: 'Agent not found.' }, { status: 404 });
+  await detachBotsFromAgent(a.orgId, a.id).catch(() => 0);
   await prisma.customAgent.delete({ where: { id: a.id } });
   await auditUser(req, u, { action: 'agent.deleted', targetType: 'agent', targetId: a.id, targetName: a.name });
   return NextResponse.json({ ok: true });

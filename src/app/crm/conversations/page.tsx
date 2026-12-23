@@ -1,16 +1,19 @@
 'use client';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api, useApi, useMembers, when } from '@/components/crm/api';
 import { Err, Pill, Title } from '@/components/crm/parts';
 import { Card, EmptyState, Skeleton } from '@/components/acq/ui';
 
 interface Conv { id: string; visitorLabel: string | null; agentName: string | null; channel: string; status: string; assigneeId: string | null; takeoverBy: string | null; handoffAt: string | null; lastMessageAt: string; preview: string; lastFrom: string | null; messageCount: number; waiting: boolean; contactId: string | null }
 const CH: Record<string, string> = { web: 'Website chat', telegram: 'Telegram' };
+const CONV_VIEW_VALUES = ['open', 'needs_person', 'resolved', 'ai', 'with_staff'];
 
 export default function Conversations() {
   const [q, setQ] = useState(''); const [status, setStatus] = useState(''); const [channel, setChannel] = useState(''); const [assignee, setAssignee] = useState(''); const [from, setFrom] = useState(''); const [to, setTo] = useState('');
   const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false);
+  // Links from other screens (for example Telegram analytics) arrive with ?channel= and ?status=.
+  useEffect(() => { const p = new URLSearchParams(window.location.search); const c = p.get('channel'), s = p.get('status'); if (c === 'web' || c === 'telegram') setChannel(c); if (s && CONV_VIEW_VALUES.includes(s)) setStatus(s); }, []);
   const { members, name } = useMembers();
   const { data, error, reload } = useApi<{ total: number; counts: Record<string, number>; conversations: Conv[] }>(`/api/crm-core/conversations?q=${encodeURIComponent(q)}&status=${status}&channel=${channel}&assignee=${assignee}&from=${from}&to=${to}`);
   const importChats = async () => { setBusy(true); const r = await api<{ imported: number; linked: number }>('/api/crm-core/conversations', { method: 'POST', body: { action: 'import' } }); setBusy(false); setMsg(r.ok ? `Brought in ${r.j.imported} conversation(s); ${r.j.linked} are linked to a contact.` : r.error); reload(); };

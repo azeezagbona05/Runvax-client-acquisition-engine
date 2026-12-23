@@ -35,14 +35,15 @@ export function sections(crm: boolean, opts: { career?: boolean } = {}): Section
     { id: 'inbox', group: 'Convert customers', label: 'Inbox', href: `${AC}/inbox`, tabs: crm ? [{ label: 'Email replies', href: `${AC}/inbox` }, { label: 'Website & chat conversations', href: '/crm/conversations' }] : [] },
     { id: 'visibility', group: 'AI Agents', label: 'Visibility Agent', href: `${AC}/visibility`, menu: true, tabs: [
       { label: 'Overview', href: `${AC}/visibility` }, { label: 'My Visibility Agents', href: `${AC}/visibility/agents` }, { label: 'Knowledge & Sources', href: `${AC}/visibility/knowledge` },
-      { label: 'Content & Publishing', href: `${AC}/visibility/content` }, { label: 'SEO & GEO Performance', href: `${AC}/visibility/performance` }, { label: 'Settings', href: `${AC}/visibility/settings` },
+      { label: 'Content Studio', href: `${AC}/visibility/studio` }, { label: 'Content & Publishing', href: `${AC}/visibility/content` }, { label: 'SEO & GEO Performance', href: `${AC}/visibility/performance` }, { label: 'Settings', href: `${AC}/visibility/settings` },
       ...(opts.career ? [{ label: 'Career Agent (just you)', href: `${AC}/career`, quiet: true }] : []),
     ] },
     { id: 'receptionist', group: 'AI Agents', label: 'AI Receptionist', href: `${AC}/receptionist`, menu: true, tabs: [
       { label: 'Overview', href: `${AC}/receptionist`, also: [`${AC}/studio`] }, { label: 'My Receptionists', href: `${AC}/receptionist/agents` }, { label: 'Knowledge Base', href: `${AC}/receptionist/knowledge` },
       { label: 'Deployments', href: `${AC}/receptionist/deployments` }, { label: 'Analytics', href: `${AC}/receptionist/analytics` }, { label: 'Settings', href: `${AC}/receptionist/settings` },
     ] },
-    { id: 'integrations', group: 'Workspace', label: 'Integrations', href: `${AC}/integrations`, tabs: [] },
+    { id: 'telegram', group: 'Channels & Integrations', label: 'Telegram', href: `${AC}/channels/telegram`, tabs: [] },
+    { id: 'integrations', group: 'Channels & Integrations', label: 'Other integrations', href: `${AC}/integrations`, tabs: [] },
     { id: 'settings', group: 'Workspace', label: 'Settings', href: `${AC}/settings`, tabs: [] },
   ];
 }

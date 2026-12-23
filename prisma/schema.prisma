@@ -3542,3 +3542,85 @@ model EnrichmentItem {
   @@unique([jobId, itemId])
   @@index([jobId, status])
 }
+
+// Telegram Bot Studio. A Telegram bot connected by an organization (token from @BotFather). The bot is a channel: it is assigned to one of
+// the organization's chat agents (CustomAgent, kind assistant) and every message goes through the same agent engine as website chat.
+// `sealedToken` and `webhookSecret` are AES-GCM sealed (lib/integrations/crypto) and never leave the server. `telegramBotId` is unique across
+// organizations and is cleared on disconnect, so a bot can be connected again (here or elsewhere) while its history stays.
+model TelegramBot {
+  id              String    @id @default(cuid())
+  orgId           String    @db.VarChar(191)
+  name            String    @db.VarChar(120)
+  telegramBotId   String?   @unique @db.VarChar(20)
+  username        String?   @db.VarChar(64)
+  firstName       String?   @db.VarChar(120)
+  sealedToken     String?   @db.Text
+  webhookSecret   String?   @db.Text
+  assignedAgentId String?   @db.VarChar(40)
+  // pending (verified, not live) | active | error | disconnected
+  status          String    @default("pending") @db.VarChar(14)
+  // none | set | failed
+  webhookStatus   String    @default("none") @db.VarChar(8)
+  config          Json?
+  connectedById   String?   @db.VarChar(40)
+  connectedAt     DateTime  @default(now())
+  activatedAt     DateTime?
+  lastWebhookAt   DateTime?
+  lastMessageAt   DateTime?
+  lastErrorAt     DateTime?
+  lastErrorCode   String?   @db.VarChar(40)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  deletedAt       DateTime?
+  updates         TelegramUpdate[]
+  contacts        TelegramContact[]
+
+  @@index([orgId, status])
+  @@index([assignedAgentId])
+}
+
+// The inbox of webhook deliveries. A row is written before anything else happens, so a Telegram retry (same update_id) can never
+// answer twice and a failed run can be retried. `payload` keeps only what is needed to answer (never the whole update).
+model TelegramUpdate {
+  id            String      @id @default(cuid())
+  botId         String
+  bot           TelegramBot @relation(fields: [botId], references: [id], onDelete: Cascade)
+  updateId      String      @db.VarChar(20)
+  chatId        String?     @db.VarChar(20)
+  // new | processing | done | failed | skipped
+  status        String      @default("new") @db.VarChar(10)
+  attempts      Int         @default(0)
+  nextAttemptAt DateTime    @default(now())
+  lockedAt      DateTime?
+  payload       Json
+  reply         String?     @db.Text
+  lastError     String?     @db.VarChar(300)
+  receivedAt    DateTime    @default(now())
+  processedAt   DateTime?
+
+  @@unique([botId, updateId])
+  @@index([botId, receivedAt])
+  @@index([status, nextAttemptAt])
+  @@index([botId, chatId, status])
+}
+
+// Who is talking to a bot. Telegram's numeric user id is the identity (a username can change).
+model TelegramContact {
+  id             String      @id @default(cuid())
+  orgId          String      @db.VarChar(191)
+  botId          String
+  bot            TelegramBot @relation(fields: [botId], references: [id], onDelete: Cascade)
+  telegramUserId String      @db.VarChar(20)
+  username       String?     @db.VarChar(64)
+  firstName      String?     @db.VarChar(120)
+  lastName       String?     @db.VarChar(120)
+  languageCode   String?     @db.VarChar(12)
+  crmContactId   String?     @db.VarChar(40) // the CRM contact this person is, once an email or phone was given (never matched on a name or username)
+  isBlocked      Boolean     @default(false)
+  firstSeenAt    DateTime    @default(now())
+  lastSeenAt     DateTime    @default(now())
+
+  @@unique([botId, telegramUserId])
+  @@index([orgId, lastSeenAt])
+  @@index([crmContactId])
+}
