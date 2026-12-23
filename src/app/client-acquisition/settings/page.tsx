@@ -8,7 +8,7 @@ import { DEFAULT_RATE_CARD } from '@/lib/rateCard';
 import type { RateCard } from '@/lib/rateCard';
 import Link from 'next/link';
 import { useOrg } from '@/context/OrgContext';
-import { SETTINGS_NAV, itemHref, visibleTo } from '@/lib/settingsNav';
+import SettingsRail, { orgRailGroups } from '@/components/settings/SettingsRail';
 
 // ── Auto-Prospecting Settings ─────────────────────────────────────────────────
 
@@ -308,9 +308,6 @@ const TAB_IDS: Tab[] = ['profile', 'email', 'payment', 'goals', 'ratecard', 'por
 export default function SettingsPage() {
   const { data: session } = useSession();
   const [tab, setTab] = useState<Tab>('profile');
-  // The organization sections (Activity, Security & Audit, API keys, Domains...) sit in the same left rail. Profile and Security above already cover the personal ones.
-  const { active: activeOrg } = useOrg();
-  const orgGroups = SETTINGS_NAV.map((g) => ({ label: g.label === 'General' ? 'Account' : g.label, items: g.items.filter((i) => !['profile', 'security'].includes(i.id) && (i.built || i.href) && visibleTo(i, activeOrg?.role ?? null)) })).filter((g) => g.items.length);
 
   // Deep links like /settings?tab=ratecard — used by the assistant and by
   // upgrade/setup prompts to drop the user on the exact tab they need.
@@ -612,6 +609,7 @@ export default function SettingsPage() {
     );
   }
 
+  const { active: activeOrg } = useOrg();
   const tabs: { id: Tab; label: string; icon: typeof User; subtitle?: string }[] = [
     { id: 'profile',       label: 'Profile',          icon: User,          subtitle: settings.senderName || 'Your name & agency' },
     { id: 'email',         label: 'Email & SMTP',      icon: Mail,          subtitle: settings.smtpHost || 'Connect your email' },
@@ -726,73 +724,10 @@ export default function SettingsPage() {
 
         <div className="lg:grid lg:grid-cols-[290px_minmax(0,1fr)] lg:gap-6 lg:items-start">
 
-        {/* Sections: a list on large screens, scrolling pills on small ones */}
-        <aside className="mb-4 lg:mb-0 lg:sticky lg:top-20">
-          <div className="hidden lg:flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 mb-4">
-            <div className="w-11 h-11 rounded-xl bg-purple-600 flex items-center justify-center text-white font-bold flex-shrink-0">
-              {(session?.user?.name?.[0] ?? session?.user?.email?.[0] ?? '?').toUpperCase()}
-            </div>
-            <div className="min-w-0">
-              <p className="text-sm font-bold text-slate-900 truncate">{session?.user?.name ?? 'Your Account'}</p>
-              <p className="text-xs text-slate-500 truncate">{session?.user?.email}</p>
-              <span className="inline-block mt-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 uppercase tracking-wider">{(session?.user as { plan?: string })?.plan ?? 'free'} plan</span>
-            </div>
-          </div>
-
-          <nav aria-label="Settings sections" className="hidden lg:block rounded-2xl border border-slate-200 bg-white p-2 space-y-3">
-            {MOBILE_GROUPS.map(({ label, tabs: groupTabs }) => (
-              <div key={label}>
-                <p className="text-[11px] font-bold text-slate-400 uppercase tracking-widest px-3 pt-2 pb-1.5">{label}</p>
-                <div className="space-y-0.5">
-                  {groupTabs.map((tid) => {
-                    const t = tabs.find((x) => x.id === tid)!;
-                    const active = tab === tid;
-                    return (
-                      <button key={tid} onClick={() => selectTab(tid)} aria-current={active ? 'page' : undefined}
-                        className={`relative w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left transition-colors ${active ? 'bg-purple-50 text-purple-800' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'}`}>
-                        {active && <span className="absolute left-0 top-2 bottom-2 w-0.5 rounded-full bg-purple-600" />}
-                        <t.icon className={`w-4 h-4 flex-shrink-0 ${active ? 'text-purple-700' : 'text-slate-400'}`} />
-                        <span className="min-w-0 flex-1">
-                          <span className="block text-sm font-semibold truncate">{t.label}</span>
-                          {t.subtitle && <span className="block text-[11px] text-slate-500 truncate">{t.subtitle}</span>}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            ))}
-            {orgGroups.map((g) => (
-              <div key={g.label}>
-                <p className="text-[11px] font-bold text-slate-400 uppercase tracking-widest px-3 pt-2 pb-1.5">{g.label}</p>
-                <div className="space-y-0.5">
-                  {g.items.map((i) => (
-                    <Link key={i.id} href={itemHref(i)} className="relative w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors">
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-sm font-semibold truncate">{i.label}</span>
-                      </span>
-                    </Link>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </nav>
-
-          <div className="lg:hidden flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Settings sections">
-            {tabs.map((t) => {
-              const active = tab === t.id;
-              return (
-                <button key={t.id} role="tab" aria-selected={active} onClick={() => selectTab(t.id)}
-                  className={`flex-none flex items-center gap-2 rounded-full border px-3.5 py-2 text-sm font-semibold whitespace-nowrap transition-colors ${active ? 'border-purple-600 bg-purple-600 text-white' : 'border-slate-200 bg-white text-slate-600'}`}>
-                  <t.icon className="w-4 h-4" /> {t.label}
-                </button>
-              );
-            })}
-            {orgGroups.flatMap((g) => g.items).map((i) => (
-              <Link key={i.id} href={itemHref(i)} className="flex-none flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold whitespace-nowrap text-slate-600">{i.label}</Link>
-            ))}
-          </div>
-        </aside>
+        <SettingsRail active={tab} groups={[
+          ...orgRailGroups(activeOrg?.role ?? null),
+          ...MOBILE_GROUPS.map(({ label, tabs: ids }) => ({ label, items: ids.map((tid) => { const t = tabs.find((x) => x.id === tid)!; return { id: t.id, label: t.label, icon: t.icon, subtitle: t.subtitle, onSelect: () => selectTab(t.id) }; }) })),
+        ]} />
 
         <div className="flex-1 min-w-0">
         <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 space-y-5">
