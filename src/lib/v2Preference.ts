@@ -1,5 +1,6 @@
 /**
- * "Take me to RUNVAX 2.0 by default": remembered after someone switches once. It is a cookie, so the server can send a
+ * (Retired: RUNVAX 2.0 is the default for everyone, so the cookie below no longer decides anything. The helpers stay so older browsers that still hold it keep working.)
+ * Was: "Take me to RUNVAX 2.0 by default": remembered after someone switches once. It is a cookie, so the server can send a
  * signed-in person from the classic home page straight to the new experience, before the classic page is even drawn.
  * It is per browser. Going back to the classic app clears it.
  */
@@ -19,7 +20,8 @@ export function setPrefersV2(on: boolean): void {
   } catch { /* the choice is not remembered */ }
 }
 
-/** Where the classic home page should send a visitor, or null to show it. Only a signed-in person who chose 2.0 is sent. */
-export function homeRedirect(o: { pathname: string; cookie?: string | null; signedIn: boolean }): string | null {
-  return o.pathname === '/' && o.cookie === '1' && o.signedIn ? LANDING_HOME : null;
+/** RUNVAX 2.0 is the product now: a signed-in person who opens a classic entry page (the home page or the classic finder) is sent straight to it. No choice or cookie is needed. */
+export const CLASSIC_ENTRY_PATHS = ['/', '/find'];
+export function homeRedirect(o: { pathname: string; signedIn: boolean }): string | null {
+  return o.signedIn && CLASSIC_ENTRY_PATHS.includes(o.pathname) ? LANDING_HOME : null;
 }

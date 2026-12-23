@@ -41,15 +41,16 @@ describe('remembering that someone chose RUNVAX 2.0', () => {
   });
 });
 
-describe('where the classic home page sends someone', () => {
-  it('a signed-in person who chose 2.0 goes to Find Prospects', () => {
-    expect(homeRedirect({ pathname: '/', cookie: '1', signedIn: true })).toBe('/client-acquisition');
+describe('where the classic entry pages send someone', () => {
+  it('every signed-in person goes to RUNVAX 2.0 from the home page and the classic finder, with no choice needed', () => {
+    expect(homeRedirect({ pathname: '/', signedIn: true })).toBe('/client-acquisition');
+    expect(homeRedirect({ pathname: '/find', signedIn: true })).toBe('/client-acquisition');
   });
-  it('nobody else is moved: not signed out, not without the choice, not on other pages', () => {
-    expect(homeRedirect({ pathname: '/', cookie: '1', signedIn: false })).toBeNull();
-    expect(homeRedirect({ pathname: '/', cookie: null, signedIn: true })).toBeNull();
-    expect(homeRedirect({ pathname: '/', cookie: '', signedIn: true })).toBeNull();
-    expect(homeRedirect({ pathname: '/pricing', cookie: '1', signedIn: true })).toBeNull();
-    expect(homeRedirect({ pathname: '/dashboard', cookie: '1', signedIn: true })).toBeNull();
+  it('nobody else is moved: not signed out, not on other pages', () => {
+    expect(homeRedirect({ pathname: '/', signedIn: false })).toBeNull();
+    expect(homeRedirect({ pathname: '/find', signedIn: false })).toBeNull();
+    expect(homeRedirect({ pathname: '/pricing', signedIn: true })).toBeNull();
+    expect(homeRedirect({ pathname: '/dashboard', signedIn: true })).toBeNull();
+    expect(homeRedirect({ pathname: '/client-acquisition', signedIn: true })).toBeNull();
   });
 });

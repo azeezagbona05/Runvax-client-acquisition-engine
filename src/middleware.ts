@@ -1,18 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getToken } from 'next-auth/jwt';
-import { V2_COOKIE, homeRedirect } from '@/lib/v2Preference';
+import { homeRedirect } from '@/lib/v2Preference';
 import { adminTokenValid } from '@/lib/adminSessionShared';
 
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
-  // Someone who switched to RUNVAX 2.0 lands there from the classic home page, as soon as they are signed in.
-  if (pathname === '/') {
-    if (req.cookies.get(V2_COOKIE)?.value === '1') {
-      const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
-      const to = homeRedirect({ pathname, cookie: '1', signedIn: !!token });
-      if (to) return NextResponse.redirect(new URL(to, req.url));
-    }
+  // RUNVAX 2.0 is the default for everyone: signed in, the classic home page and classic finder hand on to it before they are drawn.
+  if (pathname === '/' || pathname === '/find') {
+    const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
+    const to = homeRedirect({ pathname, signedIn: !!token });
+    if (to) return NextResponse.redirect(new URL(to, req.url));
     return NextResponse.next();
   }
 
@@ -50,5 +48,5 @@ export async function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/', '/admin/:path*', '/growth', '/growth/:path*', '/acquisition', '/acquisition/:path*'],
+  matcher: ['/', '/find', '/admin/:path*', '/growth', '/growth/:path*', '/acquisition', '/acquisition/:path*'],
 };
