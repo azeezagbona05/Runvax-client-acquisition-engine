@@ -136,6 +136,25 @@ export function mergePeople(finder: PersonFound[], engine: PersonFound[]): Perso
   return [...out, ...engine.filter((e) => !used.has(key(e.name)))];
 }
 
+/**
+ * Gives every person who has an email but no status the free DNS-level check (does the domain receive mail, is it a
+ * throwaway domain, is it a shared inbox). Never a mailbox probe, so it can say "invalid" for a dead domain but never "verified".
+ * `check` is the engine's emailStatusOf; a failed check leaves the person as they were.
+ */
+export async function fillMissingStatuses(
+  people: PersonFound[],
+  check: (email: string, published: boolean) => Promise<{ status: string; statusNote?: string }>,
+  max = 12,
+): Promise<PersonFound[]> {
+  const todo = people.filter((p) => p.email && !p.status).slice(0, max);
+  if (!todo.length) return people;
+  const done = new Map<PersonFound, { status: string; statusNote?: string }>();
+  await Promise.all(todo.map(async (p) => {
+    try { const r = await check(p.email as string, p.emailBasis === 'published'); if (r.status && r.status !== 'UNKNOWN') done.set(p, r); } catch { /* leave unchecked */ }
+  }));
+  return people.map((p) => { const r = done.get(p); return r ? { ...p, status: r.status, ...(r.statusNote ? { statusNote: r.statusNote } : {}) } : p; });
+}
+
 export async function findPeople(input: PeopleInput, deps: PeopleDeps): Promise<PeopleResult> {
   const max = Math.max(1, Math.min(input.max, MAX_PEOPLE));
   const domain = domainOf(input.website);
