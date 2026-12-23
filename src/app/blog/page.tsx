@@ -5,7 +5,7 @@ import { SITE_URL, SITE_NAME } from '@/lib/seo';
 import { Calendar, Clock, ArrowRight, BookOpen } from 'lucide-react';
 
 export const metadata: Metadata = {
-  title: 'RUNVAX Blog | Lead Generation, Outreach and AI Customer Acquisition Guides',
+  title: 'RUNVAX Blog | AI Customer Acquisition Guides',
   description: 'Practical guides on finding leads, writing outreach that gets replies, following up, and using AI agents to win customers for your business.',
   alternates: { canonical: `${SITE_URL}/blog` },
   openGraph: {
