@@ -3,11 +3,14 @@ import { requireCampaignUser } from '@/lib/campaignAuth';
 import { rateLimit } from '@/lib/rateLimiter';
 import { extractJson, generate, hasProvider, providerFor } from '@/lib/ai';
 import { useUserKeys } from '@/lib/integrations/keys';
-import { apolloEnabled } from '@/lib/apollo';
+import { getConnection } from '@/lib/integrations/store';
 import { INTERPRET_SYSTEM, interpretPrompt, validateInterpretation } from '@/lib/prospecting/interpret';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 30;
+
+/** People search runs only on the user's own connected Apollo key, so that is what "ready" means. */
+const ownApolloKey = async (userId: string) => { const c = await getConnection(userId, 'apollo').catch(() => null); return c?.status === 'connected' && !!c.secrets.apiKey; };
 
 /**
  * POST { text } — turns a sentence into search filters for the user to review. Nothing is searched here and no credits are used.
@@ -28,7 +31,7 @@ export async function POST(req: NextRequest) {
   await useUserKeys(user.userId);
   try {
     const r = await generate({ prompt: interpretPrompt(text), system: INTERPRET_SYSTEM, json: true, temperature: 0, maxTokens: 700, feature: 'prospect_filter' });
-    return NextResponse.json({ ...validateInterpretation(extractJson(r.text)), peopleReady: apolloEnabled() });
+    return NextResponse.json({ ...validateInterpretation(extractJson(r.text)), peopleReady: await ownApolloKey(user.userId) });
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     console.error('[prospect-interpret] failed:', msg);

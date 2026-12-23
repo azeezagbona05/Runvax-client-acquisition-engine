@@ -716,6 +716,13 @@ export default function SettingsPage() {
         <div className="mb-5">
           <h1 className="acq-page-title">Settings</h1>
           <p className="acq-sub" style={{ marginTop: 2 }}>Your identity, email, payments and security. Used in all outreach, proposals and emails.</p>
+          <p className="acq-sub" style={{ marginTop: 6 }}>
+            Organization settings:{' '}
+            <a href="/settings/activity" style={{ textDecoration: 'underline' }}>Activity</a>{' · '}
+            <a href="/settings/security-audit" style={{ textDecoration: 'underline' }}>Security &amp; Audit</a>{' · '}
+            <a href="/client-acquisition/crm" style={{ textDecoration: 'underline' }}>Team</a>{' · '}
+            <a href="/settings/api-keys" style={{ textDecoration: 'underline' }}>API keys</a>
+          </p>
         </div>
 
         <div className="lg:grid lg:grid-cols-[290px_minmax(0,1fr)] lg:gap-6 lg:items-start">

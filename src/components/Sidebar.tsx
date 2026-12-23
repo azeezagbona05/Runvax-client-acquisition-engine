@@ -233,8 +233,8 @@ export default function Sidebar() {
               <Link href="/settings" onClick={closeMenu} className="flex items-center gap-3 px-4 py-2.5 text-sm text-gray-200 hover:bg-white/5 transition-colors">
                 <Settings className="w-4 h-4 text-gray-400 flex-shrink-0" /> Settings
               </Link>
-              <Link href="/settings/api-keys" onClick={closeMenu} className="flex items-center gap-3 px-4 py-2.5 text-sm text-gray-200 hover:bg-white/5 transition-colors">
-                <Settings className="w-4 h-4 text-gray-400 flex-shrink-0" /> Organization &amp; developer
+              <Link href="/settings/activity" onClick={closeMenu} className="flex items-center gap-3 px-4 py-2.5 text-sm text-gray-200 hover:bg-white/5 transition-colors">
+                <Settings className="w-4 h-4 text-gray-400 flex-shrink-0" /> Organization settings
               </Link>
             </div>
 

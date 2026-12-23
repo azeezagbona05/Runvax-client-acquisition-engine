@@ -790,6 +790,13 @@ export default function SettingsPage() {
           <p className="text-gray-500 text-sm mt-1">
             Personalize your identity and email settings — used in all outreach, proposals, and emails.
           </p>
+          <p className="text-gray-500 text-sm mt-2">
+            Organization settings:{' '}
+            <a href="/settings/activity" className="text-purple-300 hover:text-purple-200 underline underline-offset-2">Activity</a>{' · '}
+            <a href="/settings/security-audit" className="text-purple-300 hover:text-purple-200 underline underline-offset-2">Security &amp; Audit</a>{' · '}
+            <a href="/client-acquisition/crm" className="text-purple-300 hover:text-purple-200 underline underline-offset-2">Team</a>{' · '}
+            <a href="/settings/api-keys" className="text-purple-300 hover:text-purple-200 underline underline-offset-2">API keys</a>
+          </p>
         </div>
 
         <div className="sm:flex sm:gap-8 sm:items-start">

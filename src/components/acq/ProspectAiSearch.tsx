@@ -68,7 +68,10 @@ export default function ProspectAiSearch({ onApply }: { onApply: (f: ProspectFil
             </div>
           )}
           {people && !reply.peopleReady && (
-            <p className="acq-notice" role="status" style={{ margin: 0 }}>People search is not connected yet, so this will search businesses by industry and place. Titles, seniority and size are kept above for when it is. Open a business afterwards to find its decision-makers.</p>
+            <p className="acq-notice" role="status" style={{ margin: 0 }}>People search needs your own Apollo API key (Integrations). Until it is connected, this searches businesses by industry and place. Titles, seniority and size are kept above for when it is.</p>
+          )}
+          {people && reply.peopleReady && (
+            <p className="acq-notice" role="status" style={{ margin: 0 }}>These filters also fill the people search below. Press Search people there to run it.</p>
           )}
           {reply.unsupported.length > 0 && (
             <div className="acq-notice" role="status" style={{ margin: 0 }}>
@@ -77,7 +80,7 @@ export default function ProspectAiSearch({ onApply }: { onApply: (f: ProspectFil
             </div>
           )}
           {reply.notes.map((n) => <p key={n} className="acq-faint" style={{ margin: 0, fontSize: 12 }}>{n}</p>)}
-          <div><button type="button" className="acq-btn acq-btn-primary" disabled={!filters.industry && !filters.location} onClick={() => onApply(filters)}>Use these filters</button> <span className="acq-faint" style={{ fontSize: 12 }}>This fills the search form below. Nothing is searched until you press Find.</span></div>
+          <div><button type="button" className="acq-btn acq-btn-primary" disabled={!activeCount(filters)} onClick={() => onApply(filters)}>Use these filters</button> <span className="acq-faint" style={{ fontSize: 12 }}>This fills the search form below. Nothing is searched until you press Find.</span></div>
         </div>
       )}
     </Card>
