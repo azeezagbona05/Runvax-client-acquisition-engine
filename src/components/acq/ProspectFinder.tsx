@@ -87,6 +87,8 @@ export default function ProspectFinder({ onAdded, seed, targets }: { onAdded: (m
   const [progress, setProgress] = useState('');
   const [people, setPeople] = useState<Record<string, People>>({});
   const [findingDm, setFindingDm] = useState(false);
+  const stopBulk = useRef(false);
+  const [bulk, setBulk] = useState<{ done: number; total: number } | null>(null);
   const [credits, setCredits] = useState<{ on: boolean; balance: number | null } | null>(null);
   const [verdicts, setVerdicts] = useState<Record<string, Verdict>>({});
   const [verifying, setVerifying] = useState<Set<string>>(new Set());
@@ -354,14 +356,29 @@ export default function ProspectFinder({ onAdded, seed, targets }: { onAdded: (m
     if (needAccount('Finding decision-makers needs an account.')) return;
     void findContact(b, n);
   };
+  /** Looks up the people at each business, two at a time (each can chain several provider calls). Stops between pairs when asked. */
+  const findContactsFor = async (todo: FinderBusiness[]) => {
+    if (!todo.length) return;
+    setFindingDm(true); stopBulk.current = false; setBulk({ done: 0, total: todo.length });
+    try {
+      for (let i = 0; i < todo.length && !stopBulk.current; i += 2) {
+        await Promise.all(todo.slice(i, i + 2).map((b) => findContact(b)));
+        setBulk({ done: Math.min(todo.length, i + 2), total: todo.length });
+      }
+    } finally { setFindingDm(false); setBulk(null); }
+  };
   const findPeopleForSelected = async () => {
     if (needAccount('Finding decision-makers needs an account.')) return;
-    const todo = (results ?? []).filter((b) => picked.has(b.id) && !people[b.id]);
-    if (!todo.length) return;
-    setFindingDm(true);
-    // Two at a time: each can chain several provider calls.
-    for (let i = 0; i < todo.length; i += 2) await Promise.all(todo.slice(i, i + 2).map((b) => findContact(b)));
-    setFindingDm(false);
+    await findContactsFor((results ?? []).filter((b) => picked.has(b.id) && !people[b.id]));
+  };
+  /** Every business on screen (after search and filters) that has not been looked up yet. Asks first because each lookup can use email reveals. */
+  const findContactsForAll = async () => {
+    if (needAccount('Finding decision-makers needs an account.')) return;
+    const todo = shown.filter((b) => !people[b.id]);
+    if (!todo.length) { setError('Every business on screen has already been looked up.'); return; }
+    const cost = credits?.on && autoCredits ? ` Each email found uses 1 email reveal (you have ${credits.balance ?? 'some'} left).` : '';
+    if (!window.confirm(`Look up the people at ${todo.length} business${todo.length === 1 ? '' : 'es'}? This can take a few minutes; you can stop it any time.${cost}`)) return;
+    await findContactsFor(todo);
   };
   const peopleOf = (b: FinderBusiness): Person[] | null => { const p = people[b.id]; return p?.state === 'done' ? rankPeople(p.people, targets) : null; };
   const emailOf = (b: FinderBusiness) => { const e = emails[b.id]; return e?.state === 'done' ? e.email : null; };
@@ -679,6 +696,9 @@ export default function ProspectFinder({ onAdded, seed, targets }: { onAdded: (m
                 <b style={{ fontSize: 14 }}>{shown.length !== results.length ? `${shown.length} of ${results.length}` : results.length} prospects{cached ? ' (first search from a recent search)' : ''}</b>
                 <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13 }}><input type="checkbox" checked={allOn} onChange={() => setPicked(allOn ? new Set() : new Set(shown.map((b) => b.id)))} style={{ accentColor: '#9333ea' }} /> Select all {shown.length.toLocaleString('en-US')}</label>
                 <span style={{ marginLeft: 'auto', display: 'inline-flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                  {bulk
+                    ? <button className="acq-btn acq-btn-sm" onClick={() => { stopBulk.current = true; }} title="Stops after the lookups already running"><Square size={13} /> Stop ({bulk.done} of {bulk.total} looked up)</button>
+                    : <button className="acq-btn acq-btn-primary acq-btn-sm" disabled={findingDm} onClick={() => void findContactsForAll()} title="Looks up the people at every business on screen that has not been looked up yet">{findingDm ? <Loader2 size={14} className="animate-spin" /> : null} Find contacts for all {shown.filter((b) => !people[b.id]).length || ''}</button>}
                   <button className="acq-btn acq-btn-sm" onClick={exportCsv} title="Download the rows on screen as a CSV">Export CSV</button>
                   <button className="acq-btn acq-btn-sm" onClick={() => { if (!needAccount('Messaging businesses needs an account.')) setQuickFire(picked.size ? shown.filter((b) => picked.has(b.id)).map(toBusiness) : shown.map(toBusiness)); }} title="WhatsApp businesses with no website, one after another"><Zap size={14} /> Quick-fire WhatsApp</button>
                   <span role="group" aria-label="View" style={{ display: 'inline-flex', gap: 4 }}>
