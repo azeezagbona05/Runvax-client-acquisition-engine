@@ -11,11 +11,8 @@ type Tab = 'videos' | 'docs' | 'tickets';
 type Ticket = { id: string; ref: string; subject: string; category: string; status: TicketStatus; lastBy: 'user' | 'staff'; createdAt: string; lastReplyAt: string };
 type Msg = { id: string; author: 'user' | 'staff'; authorName: string | null; body: string; createdAt: string };
 
-const VIDEOS = [
-  { id: 'promo', title: 'RUNVAX in action', text: 'A full walkthrough of finding prospects, building a campaign and winning replies.', src: '/help/promo.mp4', poster: '/help/promo.jpg', length: '7 min' },
-  { id: 'showcase', title: 'What is new in RUNVAX 2.0', text: 'The Client Acquisition portal and your AI workforce, shown start to finish.', src: '/help/showcase.mp4', poster: '/help/showcase.jpg', length: '5 min' },
-  { id: 'ai-agent', title: 'Create an AI agent', text: 'Describe your business, try your agent, then put it on your website.', src: '/help/ai-agent.mp4', poster: '/help/ai-agent.jpg', length: '4 min' },
-];
+// Demo videos are removed for now (Vercel storage). Restore the entries and public/help/*.mp4 to bring them back.
+const VIDEOS: { id: string; title: string; text: string; src: string; poster: string; length: string }[] = [];
 
 const fmt = (iso: string) => new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const tone = (s: TicketStatus) => (s === 'open' ? 'acq-pill-blue' : s === 'pending' ? 'acq-pill-amber' : s === 'resolved' ? 'acq-pill-green' : 'acq-pill-gray');
@@ -31,6 +28,7 @@ function Blocks({ blocks }: { blocks: DocBlock[] }) {
 
 function Videos() {
   const [open, setOpen] = useState<string | null>(null);
+  if (VIDEOS.length === 0) return <EmptyState title="Videos are coming back soon" body="The demo videos are paused for now. The Docs tab has step-by-step guides for everything." />;
   return (
     <div style={{ display: 'grid', gap: 16, gridTemplateColumns: 'repeat(auto-fill,minmax(300px,1fr))' }}>
       {VIDEOS.map((v) => (

@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Play, X } from 'lucide-react';
 
 export interface IntroVideoProps { id: string; title: string; blurb: string; src: string; poster: string; /** false: opens only from the "Watch the demo" button. */ autoOpen?: boolean }
+/** Demo videos are removed from the deploy for now (Vercel storage). Set true and restore public/welcome/*.mp4 to bring them back. */
+export const VIDEOS_ENABLED = false;
 const eventOf = (id: string) => `runvax:open-intro:${id}`;
 export const openIntro = (id: string) => window.dispatchEvent(new Event(eventOf(id)));
 
@@ -18,7 +20,7 @@ export default function IntroVideo({ id, title, blurb, src, poster, autoOpen = t
   }, [key, autoOpen]);
   useEffect(() => { const on = () => setOpen(true); window.addEventListener(eventOf(id), on); return () => window.removeEventListener(eventOf(id), on); }, [id]);
   useEffect(() => { if (!open) return; const k = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [open, close]);
-  if (!open) return null;
+  if (!VIDEOS_ENABLED || !open) return null;
   return (
     <div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/80 p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}>
       <div className="w-full max-w-4xl overflow-hidden rounded-2xl bg-white shadow-2xl">
@@ -37,5 +39,6 @@ export default function IntroVideo({ id, title, blurb, src, poster, autoOpen = t
 }
 
 export function WatchDemo({ id }: { id: string }) {
+  if (!VIDEOS_ENABLED) return null;
   return <button type="button" className="acq-btn acq-btn-sm" onClick={() => openIntro(id)}><Play size={13} /> Watch the demo</button>;
 }
