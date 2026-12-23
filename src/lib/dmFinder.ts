@@ -3,7 +3,7 @@
  *
  * Free sources run first and in parallel: the business's own website, and public web
  * search (which surfaces LinkedIn profile pages without us ever fetching linkedin.com).
- * Paid sources — Hunter, Snov.io, Apollo, an Apify actor — run only when the caller asks for a
+ * Paid sources — Hunter, Apollo, an Apify actor — run only when the caller asks for a
  * deeper search, one at a time, and stop as soon as a strong answer appears so credits
  * are not spent confirming what we already know.
  *
@@ -16,7 +16,7 @@ import { webSearch, webSearchConfigured } from '@/lib/webSearch';
 import { classifyHits, planTeamQueries } from '@/lib/teamIntel';
 import { enrichEmails } from '@/lib/emailEnrich';
 import { apolloEnabled, domainFromUrl, findDecisionMaker } from '@/lib/apollo';
-import { domainContacts, findEmail as snovFindEmail, snovEnabled, verifyEmails } from '@/lib/snov';
+import { snovEnabled, verifyEmails } from '@/lib/snov';
 import { emailPatterns } from '@/lib/emailPatterns';
 import { channelsOf, crawlSite, rankedPeople, type ContactChannel, type SiteIntel } from '@/lib/siteIntel';
 import {
@@ -162,44 +162,6 @@ const hunter: Provider = {
   },
 };
 
-// ── Paid: Snov.io ────────────────────────────────────────────────────────────
-
-/**
- * With a person already named, Email Finder returns that person's address. Either way, Domain Search
- * then lists other people Snov knows at the business's domain (filtered to this industry's
- * decision-maker titles) and looks up each one's email, so one business can yield several contacts.
- * Only runs on a deeper search, which is capped per user per day.
- */
-const snov: Provider = {
-  id: 'snov', paid: true, enabled: snovEnabled,
-  async run({ domain, knownPerson, category, categoryTypes }) {
-    if (!domain) return [];
-    const out: DmCandidate[] = [];
-    const label = (st?: string, reason?: string) => (st === 'valid' ? 'Email check: valid' : `Email check: ${st ?? 'unknown'}${reason ? ` (${reason})` : ''}`);
-    try {
-      if (knownPerson?.name) {
-        const found = await snovFindEmail(domain, knownPerson.name);
-        if (found) {
-          out.push({
-            name: knownPerson.name, title: knownPerson.title ?? '', source: 'snov',
-            confidence: found.smtpStatus === 'valid' ? 'high' : 'medium', email: found.email, emailStatus: label(found.smtpStatus, found.reason),
-          });
-        }
-      }
-    } catch { /* fall through to the domain list */ }
-    try {
-      const people = await domainContacts(domain, { positions: industryTitles(category, categoryTypes), max: 3 });
-      for (const p of people) {
-        out.push({
-          name: p.name, title: p.position, source: 'snov', confidence: p.smtpStatus === 'valid' ? 'high' : 'medium',
-          ...(p.email ? { email: p.email, emailStatus: label(p.smtpStatus) } : {}),
-        });
-      }
-    } catch { /* a failing lookup contributes nothing */ }
-    return out;
-  },
-};
-
 // ── Paid: Apollo ─────────────────────────────────────────────────────────────
 
 const apollo: Provider = {
@@ -253,7 +215,7 @@ const apify: Provider = {
 
 const FREE: Provider[] = [website, search];
 // Cheapest first, so a strong early hit saves the dearer calls.
-const PAID: Provider[] = [hunter, snov, apollo, apify];
+const PAID: Provider[] = [hunter, apollo, apify];
 
 export function paidProvidersConfigured(): boolean {
   return PAID.some((p) => p.enabled());
