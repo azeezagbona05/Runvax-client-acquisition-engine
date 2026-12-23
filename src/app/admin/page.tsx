@@ -20,6 +20,8 @@ import SupportPanel from './SupportPanel';
 import CareerPilotPanel from './CareerPilotPanel';
 import { CAREER_AGENT_ENABLED } from '@/lib/careerFlag';
 import AdminSecurity from './AdminSecurity';
+import PlatformOverview from './PlatformOverview';
+import OrganizationsPanel from './OrganizationsPanel';
 import { ALL_FEATURES, FEATURE_LABELS, FeatureId } from '@/lib/features';
 import { AREAS, TIER_CONFIG } from '@/lib/areas';
 import { useTheme } from '@/context/ThemeContext';
@@ -875,7 +877,7 @@ function botScore(u: AdminUser): number {
   return score;
 }
 
-type AdminTab = 'overview' | 'users' | 'operations' | 'campaigns' | 'behaviour' | 'payments' | 'revenue' | 'plans' | 'costs' | 'site' | 'support' | 'prospect-lab' | 'career-pilot';
+type AdminTab = 'overview' | 'users' | 'operations' | 'campaigns' | 'behaviour' | 'payments' | 'revenue' | 'plans' | 'costs' | 'site' | 'support' | 'prospect-lab' | 'organizations' | 'career-pilot';
 
 /** Sidebar structure: every section of the admin panel sits under one category. */
 const ADMIN_NAV: Array<{ heading: string; items: Array<{ id: AdminTab; label: string; desc: string; icon: typeof Users }> }> = [
@@ -884,6 +886,7 @@ const ADMIN_NAV: Array<{ heading: string; items: Array<{ id: AdminTab; label: st
   ] },
   { heading: 'Users', items: [
     { id: 'users', label: 'All users', desc: 'Accounts, plans, suspensions and limits', icon: Users },
+    { id: 'organizations', label: 'Organizations', desc: 'Every business using RUNVAX: team, agents, channels, billing', icon: Users },
     { id: 'plans', label: 'Plan limits', desc: 'What each plan includes', icon: SlidersVertical },
   ] },
   { heading: 'Finance', items: [
@@ -1353,6 +1356,8 @@ export default function AdminPage() {
           setSelectedUsers(new Set(ids));
         }} />
 
+        <PlatformOverview />
+
         {/* Summary stats */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           <div className="bg-gray-900 border border-white/10 rounded-2xl p-5">
@@ -1392,6 +1397,7 @@ export default function AdminPage() {
         </div>
         </>)}
 
+        {tab === 'organizations' && <OrganizationsPanel />}
         {tab === 'site' && <SiteControlsPanel />}
         {tab === 'support' && <SupportPanel />}
         {CAREER_AGENT_ENABLED && tab === 'career-pilot' && <CareerPilotPanel />}
