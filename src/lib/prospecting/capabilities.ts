@@ -1,7 +1,7 @@
 /**
  * What Find Prospects can actually filter on today, per discovery mode, and which asks it cannot honour.
  * The AI filter reads from this list, so it can never promise a filter RUNVAX does not have.
- * Snov.io is switched off for now, so no people-search provider is wired in: people mode describes the filters a people
+ * No people-search provider is wired in yet: people mode describes the filters a people
  * provider adapter must support (to be confirmed against that provider's docs) and the screen must not run it until one is configured.
  * Companies come from the location (maps) search.
  */
@@ -16,13 +16,13 @@ export interface ProspectFilters {
   /** One industry from the list for this mode. */
   industry?: string;
   location?: { locality: string; type: LocationKind };
-  /** People only: Snov's size buckets that the request covers. */
+  /** People only: the provider's size buckets that the request covers. */
   sizes?: string[];
   /** People only. */
   levels?: ManagementLevel[];
   /** People only: free-text job titles. */
   jobTitles?: string[];
-  /** People only: company specialties (exact wording on Snov's side). */
+  /** People only: company specialties (exact wording on the provider's side). */
   keywords?: string[];
 }
 

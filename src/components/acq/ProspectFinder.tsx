@@ -89,12 +89,7 @@ export default function ProspectFinder({ onAdded, seed, targets }: { onAdded: (m
   const [findingDm, setFindingDm] = useState(false);
   const stopBulk = useRef(false);
   const [bulk, setBulk] = useState<{ done: number; total: number } | null>(null);
-  const [credits, setCredits] = useState<{ on: boolean; balance: number | null } | null>(null);
   const [verdicts, setVerdicts] = useState<Record<string, Verdict>>({});
-  // Whether finding a contact may spend credits on its own (email reveals; none are offered now, so this stays hidden). On by default; remembered in this browser.
-  const [autoCredits, setAutoCredits] = useState(true);
-  useEffect(() => { try { if (localStorage.getItem('acq-auto-credits') === '0') setAutoCredits(false); } catch { /* storage blocked: keep the default */ } }, []);
-  const toggleAuto = (v: boolean) => { setAutoCredits(v); try { localStorage.setItem('acq-auto-credits', v ? '1' : '0'); } catch { /* ignore */ } };
   // What each row is doing right now ("Reading the website…"), so a long lookup never looks stuck.
   const [steps, setSteps] = useState<Record<string, string>>({});
   const setStep = (id: string, text?: string) => setSteps((m) => { const n = { ...m }; if (text) n[id] = text; else delete n[id]; return n; });
@@ -128,14 +123,6 @@ export default function ProspectFinder({ onAdded, seed, targets }: { onAdded: (m
     fetch(`/api/finder/geo?country=${encodeURIComponent(country)}`).then((r) => r.json()).then((j: { regions?: Array<{ code: string; name: string }> }) => { if (live) setRegions(j.regions ?? []); }).catch(() => {});
     return () => { live = false; };
   }, [country]);
-
-  // Whether the credit-based people lookup is on for this account, so the page can say what a lookup costs.
-  useEffect(() => {
-    if (guest || !results || credits) return;
-    let live = true;
-    fetch('/api/client-acquisition/people').then((r) => (r.ok ? r.json() : null)).then((j: { credits?: boolean; balance?: number | null } | null) => { if (live) setCredits({ on: !!j?.credits, balance: j?.balance ?? null }); }).catch(() => { if (live) setCredits({ on: false, balance: null }); });
-    return () => { live = false; };
-  }, [guest, results, credits]);
 
   const countryOptions = useMemo<SearchOption[]>(() => [
     ...FINDER_COUNTRIES.filter((c) => c.code !== 'OTHER').map((c) => ({ value: c.code, label: c.name, group: 'Popular' })),
@@ -295,12 +282,10 @@ export default function ProspectFinder({ onAdded, seed, targets }: { onAdded: (m
 
   const findEmail = async (b: FinderBusiness) => {
     if (needAccount('Finding business emails needs an account.')) return;
-    const useCredits = !!b.website && autoCredits;
     setEmails((m) => ({ ...m, [b.id]: { state: 'loading' } }));
     try {
-      const res = await fetch('/api/enrich-email', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ website: b.website, name: b.name, location: b.address, phone: b.phone, useCredits }) });
-      const j = await res.json().catch(() => ({})) as { email?: string | null; balance?: number | null; status?: string; statusNote?: string };
-      if (typeof j.balance === 'number') setCredits((c) => (c ? { ...c, balance: j.balance ?? null } : c));
+      const res = await fetch('/api/enrich-email', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ website: b.website, name: b.name, location: b.address, phone: b.phone }) });
+      const j = await res.json().catch(() => ({})) as { email?: string | null; status?: string; statusNote?: string };
       const found = j.email && EMAIL_OK.test(j.email) ? j.email : null;
       setEmails((m) => ({ ...m, [b.id]: { state: 'done', email: found, ...(found && isEmailStatus(j.status) ? { status: j.status, statusNote: j.statusNote } : {}) } }));
     } catch { setEmails((m) => ({ ...m, [b.id]: { state: 'done', email: null } })); }
@@ -322,10 +307,9 @@ export default function ProspectFinder({ onAdded, seed, targets }: { onAdded: (m
         setPeople((m) => ({ ...m, [b.id]: { state: 'done', people: j.candidates ?? [], channels: j.channels ?? [], note: res.ok ? undefined : (res.status === 403 ? 'A deeper email search needs a paid plan.' : j.error ?? 'Lookup failed.') } }));
         return;
       }
-      const res = await fetch('/api/client-acquisition/people', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: b.name, address: b.address, website: b.website, category: b.category, max: opts.max ?? 5, useCredits: autoCredits }) });
+      const res = await fetch('/api/client-acquisition/people', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: b.name, address: b.address, website: b.website, category: b.category, max: opts.max ?? 5 }) });
       const j = await res.json().catch(() => ({})) as { people?: Array<{ name: string; title: string; email?: string; emailState?: 'confirmed' | 'unconfirmed'; linkedin?: string; sourcePage?: string; match?: 'confirmed' | 'likely'; evidence?: { url: string; snippet: string }; emailBasis?: 'published' | 'inferred' | 'guess'; emailSource?: string; status?: string; statusNote?: string }>; channels?: Channel[]; note?: string; error?: string; balance?: number | null };
       if (!res.ok) { setPeople((m) => ({ ...m, [b.id]: { state: 'done', people: [], channels: [], note: j.error ?? 'Lookup failed.' } })); return; }
-      if (typeof j.balance === 'number') setCredits((c) => (c ? { ...c, balance: j.balance ?? null } : c));
       const list: Person[] = (j.people ?? []).map((p) => ({ name: p.name, title: p.title, source: 'lookup', ...(p.email ? { email: p.email, emailStatus: p.emailState === 'confirmed' ? 'valid' : 'unconfirmed' } : {}), ...(p.linkedin ? { linkedin: p.linkedin } : {}), ...(p.sourcePage ? { sourcePage: p.sourcePage } : {}), ...(p.match ? { match: p.match } : {}), ...(p.evidence ? { evidence: p.evidence } : {}), ...(p.emailBasis ? { emailBasis: p.emailBasis } : {}), ...(p.emailSource ? { emailSource: p.emailSource } : {}), ...(p.email && isEmailStatus(p.status) ? { status: p.status, ...(p.statusNote ? { statusNote: p.statusNote } : {}) } : {}) }));
       const ranked = rankPeople(list, targetsRef.current);
       setPeople((m) => ({ ...m, [b.id]: { state: 'done', people: ranked, channels: j.channels ?? [], note: ranked.length ? undefined : j.note } }));
@@ -365,8 +349,7 @@ export default function ProspectFinder({ onAdded, seed, targets }: { onAdded: (m
     if (needAccount('Finding decision-makers needs an account.')) return;
     const todo = shown.filter((b) => !people[b.id]);
     if (!todo.length) { setError('Every business on screen has already been looked up.'); return; }
-    const cost = credits?.on && autoCredits ? ` Each email found uses 1 email reveal (you have ${credits.balance ?? 'some'} left).` : '';
-    if (!window.confirm(`Look up the people at ${todo.length} business${todo.length === 1 ? '' : 'es'}? This can take a few minutes; you can stop it any time.${cost}`)) return;
+    if (!window.confirm(`Look up the people at ${todo.length} business${todo.length === 1 ? '' : 'es'}? This can take a few minutes; you can stop it any time.`)) return;
     await findContactsFor(todo);
   };
   const peopleOf = (b: FinderBusiness): Person[] | null => { const p = people[b.id]; return p?.state === 'done' ? rankPeople(p.people, targets) : null; };
@@ -691,12 +674,6 @@ export default function ProspectFinder({ onAdded, seed, targets }: { onAdded: (m
                 </div>
               )}
               {elig && <CampaignEligibility result={elig} onClose={() => setElig(null)} />}
-              {credits?.on && (
-                <div className="acq-sub" style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap', fontSize: 12.5, marginBottom: 8 }}>
-                  <span><b>{credits.balance ?? '—'}</b> email reveals left. Each email found uses 1; nothing is charged when none is found.</span>
-                  <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={autoCredits} onChange={(e) => toggleAuto(e.target.checked)} style={{ accentColor: '#9333ea' }} /> Use credits automatically</label>
-                </div>
-              )}
               <div style={{ margin: '0 0 8px' }}><button type="button" className="acq-btn acq-btn-sm" aria-expanded={sidebar} onClick={() => setSidebar((v) => !v)}><ListFilter size={14} /> {sidebar ? 'Hide filter panel' : 'Filter panel'}{activeRuleCount(group) > 0 ? ` (${activeRuleCount(group)})` : ''}</button></div>
               <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start', flexWrap: 'wrap' }}>
               {sidebar && <ProspectFilterSidebar group={group} onGroup={setGroup} />}

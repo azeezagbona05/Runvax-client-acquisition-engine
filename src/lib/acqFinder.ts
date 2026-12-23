@@ -140,7 +140,7 @@ export const ACTION_LABEL: Record<ContactAction, string> = {
   find_dm: 'Find decision-maker', find_email: 'Find email', retry: 'Retry discovery',
 };
 
-/** Did the source that found this address already confirm it exists? ("Snov.io: valid", "verified", "deliverable"; never "not_valid"/"invalid"). */
+/** Did the source that found this address already confirm it exists? ("valid", "verified", "deliverable"; never "not_valid"/"invalid"). */
 export function isVerifiedStatus(status?: string): boolean {
   if (!status) return false;
   if (/not[\s_-]?valid|invalid|undeliverable|unknown|catch/i.test(status)) return false;
