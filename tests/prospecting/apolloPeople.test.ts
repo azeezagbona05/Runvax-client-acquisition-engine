@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { buildQuery, parsePerson, apolloPeople, MAX_PER_PAGE, MAX_PAGE } from '@/lib/prospecting/providers/apollo';
+import { buildQuery, parsePerson, apolloPeople, revealEmails, MAX_PER_PAGE, MAX_PAGE } from '@/lib/prospecting/providers/apollo';
 import { cleanFilters, hasAnyFilter } from '@/lib/prospecting/peopleQuery';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -64,4 +64,32 @@ describe('cleanFilters', () => {
     expect(f).toEqual({ jobTitles: ['Owner'], levels: ['c_level'], sizes: ['1-10'] });
   });
   it('treats an empty body as no filters', () => { expect(hasAnyFilter(cleanFilters(null))).toBe(false); });
+});
+
+describe('revealEmails', () => {
+  const stub = (status: number, json: unknown) => vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(json), { status })));
+  it('asks by id only, never for phone numbers or personal emails, with the key in a header', async () => {
+    stub(200, { matches: [] });
+    await revealEmails('KEY', ['a', 'b']);
+    const [url, init] = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(String(url)).toContain('/people/bulk_match'); expect(String(url)).toContain('reveal_phone_number=false'); expect(String(url)).toContain('reveal_personal_emails=false'); expect(String(url)).not.toContain('KEY');
+    expect(JSON.parse(String((init as RequestInit).body))).toEqual({ details: [{ id: 'a' }, { id: 'b' }] });
+  });
+  it('matches by id (not position), skips nulls and unknown ids, and drops placeholder or malformed addresses', async () => {
+    stub(200, { credits_consumed: 1, matches: [null, { id: 'b', email: 'B@Co.test', email_status: 'verified', linkedin_url: 'https://www.linkedin.com/in/b' }, { id: 'a', email: 'email_not_unlocked@domain.com' }, { id: 'zzz', email: 'x@y.test' }, { id: 'c', email: 'not-an-email' }] });
+    const r = await revealEmails('K', ['a', 'b', 'c']);
+    expect(r.ok && r.result.creditsConsumed).toBe(1);
+    expect(r.ok && r.result.matches.b).toMatchObject({ email: 'b@co.test', emailStatus: 'verified' });
+    expect(r.ok && r.result.matches.a.email).toBeNull(); expect(r.ok && r.result.matches.c.email).toBeNull();
+    expect(r.ok && 'zzz' in r.result.matches).toBe(false);
+  });
+  it('sends at most 10 people per call', async () => {
+    stub(200, { matches: [] });
+    await revealEmails('K', Array.from({ length: 15 }, (_, i) => `id${i}`));
+    const [, init] = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(JSON.parse(String((init as RequestInit).body)).details).toHaveLength(10);
+  });
+  it.each([[401, 'key_rejected'], [429, 'rate_limited'], [422, 'bad_filters'], [503, 'unavailable']])('maps HTTP %i to %s', async (status, kind) => {
+    stub(status, {}); const r = await revealEmails('K', ['a']); expect(!r.ok && r.error.kind).toBe(kind);
+  });
 });

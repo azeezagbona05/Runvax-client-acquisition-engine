@@ -34,7 +34,7 @@ describe('enrichment rules', () => {
 type Row = Record<string, unknown>;
 const H = vi.hoisted(() => {
   type R = Record<string, unknown>;
-  const db = { lists: [] as R[], items: [] as R[], jobs: [] as R[], eitems: [] as R[], n: 0, engineCalls: 0, engine: (_site: string): unknown => null, status: (_e: string) => ({ status: 'UNKNOWN' }) as { status: string; statusNote?: string }, ctx: { userId: 'u1', orgId: 'org1', role: 'owner' as string | null } };
+  const db = { lists: [] as R[], items: [] as R[], jobs: [] as R[], eitems: [] as R[], n: 0, engineCalls: 0, hasKey: true, revealCalls: [] as string[][], reveal: (_ids: string[]): unknown => ({ ok: true, result: { matches: {}, creditsConsumed: 0, asked: 0 } }), engine: (_site: string): unknown => null, status: (_e: string) => ({ status: 'UNKNOWN' }) as { status: string; statusNote?: string }, ctx: { userId: 'u1', orgId: 'org1', role: 'owner' as string | null } };
   const dup = () => Object.assign(new Error('dup'), { code: 'P2002' });
   const match = (r: R, w: R): boolean => Object.entries(w).every(([k, v]) => {
     if (k === 'OR') return (v as R[]).some((x) => match(r, x));
@@ -64,6 +64,9 @@ const db = H.db;
 vi.mock('@/lib/prisma', () => ({ prisma: { leadList: H.table(() => H.db.lists, 'l'), leadListItem: H.table(() => H.db.items, 'i'), enrichmentJob: H.table(() => H.db.jobs, 'j', [['openKey']]), enrichmentItem: H.table(() => H.db.eitems, 'e') } }));
 vi.mock('@/lib/emailEngineApp', () => ({ runEngine: async (s: string) => { db.engineCalls++; return db.engine(s); }, emailStatusOf: async (e: string) => db.status(e) }));
 vi.mock('@/lib/campaignAuth', () => ({ requireCampaignUser: async () => ({ ok: true, userId: db.ctx.userId, scope: async () => ({ orgId: db.ctx.orgId, role: db.ctx.role, where: { orgId: db.ctx.orgId } }) }) }));
+
+vi.mock('@/lib/integrations/store', () => ({ getConnection: async () => (db.hasKey ? { status: 'connected', secrets: { apiKey: 'KEY' } } : null) }));
+vi.mock('@/lib/prospecting/providers/apollo', () => ({ REVEAL_BATCH: 10, revealEmails: async (_k: string, ids: string[]) => { db.revealCalls.push(ids); return db.reveal(ids); } }));
 
 import { cancelJob, progressOf, retryFailed, startJob, tick } from '@/lib/prospecting/enrichJobs';
 import { POST as enrichPost, GET as enrichGet } from '@/app/api/client-acquisition/lead-lists/[id]/enrich/route';
@@ -181,5 +184,96 @@ describe('enrichment routes', () => {
   });
   it('rejects an unknown kind', async () => {
     expect((await enrichPost(post({ kind: 'scrape_linkedin' }), p)).status).toBe(400);
+  });
+});
+
+describe('Apollo email lookup (paid, your own key)', () => {
+  const people = (n: number, org = 'org1', list = 'L1') => Array.from({ length: n }, (_, k) => ({ id: `p${org}${k}`, orgId: org, listId: list, kind: 'person', source: 'apollo', sourceRef: `ap${k}`, name: `P${k}`, email: null, linkedinUrl: null }));
+  const matchAll = (ids: string[], email = (id: string) => `${id}@co.test`, credits?: number) => ({ ok: true, result: { matches: Object.fromEntries(ids.map((id) => [id, { providerId: id, email: email(id), emailStatus: 'verified', linkedinUrl: 'https://www.linkedin.com/in/x-' + id }])), creditsConsumed: credits ?? ids.length, asked: ids.length } });
+  const start = () => startJob({ orgId: 'org1', userId: 'u1', listId: 'L1', kind: 'apollo_email' });
+  const post = (body: unknown) => enrichPost(new NextRequest('http://x/api', { method: 'POST', body: JSON.stringify(body) }), { params: { id: 'L1' } });
+  beforeEach(() => { seed(); db.items.push(...people(3)); db.revealCalls = []; db.hasKey = true; db.reveal = (ids) => matchAll(ids); });
+
+  it('only people saved from an Apollo search without an email are eligible; the estimate is the most it can cost', async () => {
+    db.items.push({ id: 'm1', orgId: 'org1', listId: 'L1', kind: 'person', source: 'manual', email: null }, { id: 'm2', orgId: 'org1', listId: 'L1', kind: 'person', source: 'apollo', sourceRef: 'x', email: 'has@co.test' });
+    const r = await start();
+    expect(r).toMatchObject({ ok: true, estimate: { willProcess: 3, credits: 3, paid: true, account: 'your Apollo account' } });
+    expect((r as { estimate: { skipped: object } }).estimate.skipped).toMatchObject({ not_apollo: 3, has_email: 2 });
+  });
+  it('will not start without the caller\'s own Apollo key, or without confirming the credit maximum', async () => {
+    db.hasKey = false;
+    expect((await post({ kind: 'apollo_email', confirmCredits: 3 })).status).toBe(409);
+    db.hasKey = true;
+    const noConfirm = await post({ kind: 'apollo_email' });
+    expect(noConfirm.status).toBe(400); expect(await noConfirm.json()).toMatchObject({ needsConfirm: true, maxCredits: 3 });
+    expect((await post({ kind: 'apollo_email', confirmCredits: 1 })).status).toBe(400);
+    expect(db.jobs).toHaveLength(0); expect(db.revealCalls).toHaveLength(0);
+    expect((await post({ kind: 'apollo_email', confirmCredits: 3 })).status).toBe(201);
+  });
+  it('saves a revealed email as unconfirmed with provider basis, keeps Apollo\'s label as a note, and reports Apollo\'s credits', async () => {
+    db.reveal = (ids) => { const r = matchAll(ids, (id) => `${id}@co.test`, 2) as { result: { matches: Record<string, { email: string | null }> } }; r.result.matches.ap1.email = null; return r; };
+    await start(); await tick({ orgId: 'org1' });
+    const a = db.items.find((i) => i.sourceRef === 'ap0')!;
+    expect(a).toMatchObject({ email: 'ap0@co.test', emailStatus: 'unverified', emailBasis: 'provider', linkedinUrl: 'https://www.linkedin.com/in/x-ap0' });
+    expect(db.eitems.find((e) => e.itemId === a.id)!.result).toMatchObject({ method: 'apollo', apolloStatus: 'verified', status: 'unverified' });
+    expect(db.items.find((i) => i.sourceRef === 'ap1')!.email).toBeNull(); // Apollo had no usable address for this person
+    expect(await progressOf('org1', db.jobs[0].id as string)).toMatchObject({ status: 'done', found: 2, notFound: 1, creditsUsed: 2 });
+  });
+  it('sends people in groups of at most 10 and never the same person twice', async () => {
+    db.items.push(...people(22).map((p, k) => ({ ...p, id: `q${k}`, sourceRef: `bq${k}` })));
+    await start(); await tick({ orgId: 'org1', budgetMs: 60_000 });
+    expect(db.revealCalls.map((c) => c.length)).toEqual([10, 10, 5]);
+    expect(new Set(db.revealCalls.flat()).size).toBe(25);
+  });
+  it('an unclear failure is not retried on its own; a manual retry asks only the failed people', async () => {
+    db.reveal = () => ({ ok: false, error: { kind: 'unavailable', message: 'Could not reach Apollo.' } });
+    await start(); await tick({ orgId: 'org1' });
+    expect(db.revealCalls).toHaveLength(1); // one attempt, no automatic second one
+    expect(await progressOf('org1', db.jobs[0].id as string)).toMatchObject({ status: 'done', failed: 3, found: 0 });
+    db.reveal = (ids) => matchAll(ids);
+    expect(await retryFailed('org1', db.jobs[0].id as string)).toBe('ok'); await tick({ orgId: 'org1' });
+    expect(db.revealCalls).toHaveLength(2);
+    expect(await progressOf('org1', db.jobs[0].id as string)).toMatchObject({ found: 3, failed: 0 });
+    expect(await retryFailed('org1', db.jobs[0].id as string)).toBe('nothing'); // done people are never asked again
+  });
+  it('marks people as sent BEFORE the paid call, so a crash afterwards can never ask Apollo for them again on its own', async () => {
+    let during: unknown[] = [];
+    db.reveal = (ids) => { during = db.eitems.map((e) => ({ status: e.status, error: e.error })); return matchAll(ids); };
+    await start(); await tick({ orgId: 'org1' });
+    expect(during).toHaveLength(3);
+    for (const d of during as Array<{ status: string; error: string }>) { expect(d.status).toBe('failed'); expect(d.error).toMatch(/Sent to Apollo/); }
+    expect(db.eitems.every((e) => e.status === 'done' && e.error === null)).toBe(true);
+  });
+  it('a rate limit leaves everyone queued for later: nothing is failed or charged', async () => {
+    db.reveal = () => ({ ok: false, error: { kind: 'rate_limited', message: 'slow' } });
+    await start(); const r = await tick({ orgId: 'org1' });
+    expect(r).toMatchObject({ state: 'released' });
+    expect(await progressOf('org1', db.jobs[0].id as string)).toMatchObject({ status: 'queued', pending: 3, failed: 0, processed: 0 });
+    expect((db.jobs[0].runAfter as Date).getTime()).toBeGreaterThan(Date.now() + 5 * 60_000);
+  });
+  it('a rejected key fails the people without touching them, and the list stays as it was', async () => {
+    db.reveal = () => ({ ok: false, error: { kind: 'key_rejected', message: 'Apollo did not accept your API key.' } });
+    await start(); await tick({ orgId: 'org1' });
+    expect(db.items.filter((i) => i.kind === 'person' && i.email).length).toBe(0);
+    expect(db.eitems[0].error).toMatch(/did not accept/);
+  });
+  it('never overwrites an address saved while the lookup ran', async () => {
+    db.reveal = (ids) => { db.items.find((i) => i.sourceRef === 'ap0')!.email = 'typed@co.test'; return matchAll(ids); };
+    await start(); await tick({ orgId: 'org1' });
+    const a = db.items.find((i) => i.sourceRef === 'ap0')!;
+    expect(a.email).toBe('typed@co.test');
+    expect(db.eitems.find((e) => e.itemId === a.id)!.outcome).toBe('skipped');
+  });
+  it('another organization\'s people are never looked up', async () => {
+    db.items.push(...people(2, 'org2', 'L2'));
+    expect(await startJob({ orgId: 'org1', userId: 'u1', listId: 'L2', kind: 'apollo_email' })).toMatchObject({ ok: false, reason: 'nothing_to_do' });
+    await start(); await tick({ orgId: 'org1' });
+    expect(db.revealCalls.flat().sort()).toEqual(['ap0', 'ap1', 'ap2']);
+    expect(db.items.filter((i) => i.orgId === 'org2' && i.email).length).toBe(0);
+  });
+  it('without a connected key at run time, the people fail with a plain message and Apollo is not called', async () => {
+    await start(); db.hasKey = false; await tick({ orgId: 'org1' });
+    expect(db.revealCalls).toHaveLength(0);
+    expect(db.eitems[0].error).toMatch(/No Apollo key/);
   });
 });
