@@ -672,21 +672,34 @@ export default function ProspectFinder({ onAdded, seed }: { onAdded: (msg: strin
               <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}>
                 <b style={{ fontSize: 14 }}>{shown.length !== results.length ? `${shown.length} of ${results.length}` : results.length} prospects{cached ? ' (first search from a recent search)' : ''}</b>
                 <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13 }}><input type="checkbox" checked={allOn} onChange={() => setPicked(allOn ? new Set() : new Set(shown.map((b) => b.id)))} style={{ accentColor: '#9333ea' }} /> Select all {shown.length.toLocaleString('en-US')}</label>
-                <button className="acq-btn acq-btn-primary acq-btn-sm" disabled={!picked.size || findingDm} onClick={() => void findPeopleForSelected()}>{findingDm ? <Loader2 size={14} className="animate-spin" /> : null} Find contacts for {picked.size || 'selected'}</button>
-                <button className="acq-btn acq-btn-sm" disabled={!picked.size || verifyingAll} onClick={() => void verifySelected()}>{verifyingAll ? <Loader2 size={14} className="animate-spin" /> : null} Verify emails for {picked.size || 'selected'}</button>
-                <button className="acq-btn acq-btn-sm" onClick={exportCsv} title="Download the rows on screen as a CSV">Export CSV</button>
-                {!guest && <SaveToList count={picked.size} build={listItems} onError={setError} onDone={(m) => onAdded(m)} />}
-                <button className="acq-btn acq-btn-sm" onClick={() => { if (!needAccount('Messaging businesses needs an account.')) setQuickFire(picked.size ? shown.filter((b) => picked.has(b.id)).map(toBusiness) : shown.map(toBusiness)); }} title="WhatsApp businesses with no website, one after another"><Zap size={14} /> Quick-fire WhatsApp</button>
-                <span role="group" aria-label="View" style={{ display: 'inline-flex', gap: 4 }}>
-                  <button type="button" className={`acq-btn acq-btn-sm${view === 'list' ? ' acq-btn-primary' : ''}`} aria-pressed={view === 'list'} onClick={() => chooseView('list')}><List size={14} /> List</button>
-                  <button type="button" className={`acq-btn acq-btn-sm${view === 'cards' ? ' acq-btn-primary' : ''}`} aria-pressed={view === 'cards'} onClick={() => chooseView('cards')}><LayoutGrid size={14} /> Cards</button>
+                <span style={{ marginLeft: 'auto', display: 'inline-flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <button className="acq-btn acq-btn-sm" onClick={exportCsv} title="Download the rows on screen as a CSV">Export CSV</button>
+                  <button className="acq-btn acq-btn-sm" onClick={() => { if (!needAccount('Messaging businesses needs an account.')) setQuickFire(picked.size ? shown.filter((b) => picked.has(b.id)).map(toBusiness) : shown.map(toBusiness)); }} title="WhatsApp businesses with no website, one after another"><Zap size={14} /> Quick-fire WhatsApp</button>
+                  <span role="group" aria-label="View" style={{ display: 'inline-flex', gap: 4 }}>
+                    <button type="button" className={`acq-btn acq-btn-sm${view === 'list' ? ' acq-btn-primary' : ''}`} aria-pressed={view === 'list'} onClick={() => chooseView('list')}><List size={14} /> List</button>
+                    <button type="button" className={`acq-btn acq-btn-sm${view === 'cards' ? ' acq-btn-primary' : ''}`} aria-pressed={view === 'cards'} onClick={() => chooseView('cards')}><LayoutGrid size={14} /> Cards</button>
+                  </span>
                 </span>
-                <select className="acq-select" aria-label="Add to campaign" style={{ width: 'auto', minWidth: 200, height: 36, marginLeft: 'auto' }} value={target} onChange={(e) => setTarget(e.target.value)}>
-                  <option value="">Choose a campaign…</option>{campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </select>
-                <button className="acq-btn acq-btn-sm" disabled={!target || !picked.size || checking} onClick={() => void checkEligibility()}>{checking ? <Loader2 size={14} className="animate-spin" /> : null} Check who can be added</button>
-                <button className="acq-btn acq-btn-primary acq-btn-sm" disabled={!target || !ready.length || adding} onClick={() => void add()}>{adding ? <Loader2 size={14} className="animate-spin" /> : null} Add {ready.length} ready to campaign</button>
               </div>
+              {picked.size > 0 && (
+                <div style={{ display: 'grid', gap: 8, marginBottom: 10, padding: 10, background: '#faf5ff', border: '1px solid #f3e8ff', borderRadius: 12 }}>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                    <b style={{ fontSize: 13 }}>{picked.size} selected</b>
+                    <button className="acq-btn acq-btn-primary acq-btn-sm" disabled={findingDm} onClick={() => void findPeopleForSelected()}>{findingDm ? <Loader2 size={14} className="animate-spin" /> : null} Find contacts</button>
+                    <button className="acq-btn acq-btn-sm" disabled={verifyingAll} onClick={() => void verifySelected()}>{verifyingAll ? <Loader2 size={14} className="animate-spin" /> : null} Verify emails</button>
+                    {!guest && <SaveToList count={picked.size} build={listItems} onError={setError} onDone={(m) => onAdded(m)} />}
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                    <select className="acq-select" aria-label="Add to campaign" style={{ width: 'auto', minWidth: 200, height: 34 }} value={target} onChange={(e) => setTarget(e.target.value)}>
+                      <option value="">Choose a campaign…</option>{campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                    </select>
+                    <button className="acq-btn acq-btn-sm" disabled={!target || checking} onClick={() => void checkEligibility()}>{checking ? <Loader2 size={14} className="animate-spin" /> : null} Check who can be added</button>
+                    <button className="acq-btn acq-btn-primary acq-btn-sm" disabled={!target || !ready.length || adding} onClick={() => void add()}>{adding ? <Loader2 size={14} className="animate-spin" /> : null} Add {ready.length} ready</button>
+                    <label className="acq-faint" style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 12 }} title="Only verified contacts are added to a campaign, so nothing bounces."><input type="checkbox" checked={includeUnverified} onChange={(e) => setIncludeUnverified(e.target.checked)} style={{ accentColor: '#9333ea' }} /> Also add unverified and business-only emails</label>
+                  </div>
+                  <p className="acq-faint" style={{ fontSize: 12 }}>Only verified contacts are added, so nothing bounces.{notReady > 0 ? ` ${notReady} of your ${picked.size} selected ${notReady === 1 ? 'is' : 'are'} not ready yet.` : ''}{campaigns.length === 0 ? ' Create a campaign first to add prospects to it.' : ''}</p>
+                </div>
+              )}
               {elig && <CampaignEligibility result={elig} onClose={() => setElig(null)} />}
               {credits?.on && (
                 <div className="acq-sub" style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap', fontSize: 12.5, marginBottom: 8 }}>
@@ -700,7 +713,9 @@ export default function ProspectFinder({ onAdded, seed }: { onAdded: (msg: strin
               <div style={{ flex: '1 1 480px', minWidth: 0 }}>
               <ProspectToolbar query={query} onQuery={setQuery} searching={searching} group={group} onGroup={setGroup} sorting={sorting} onSorting={setSorting}
                 columns={COLUMN_PICKER} visibility={colVis} onVisibility={setColVis} shown={shown.length} total={results.length} />
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', margin: '4px 0 10px', padding: 10, background: '#faf5ff', border: '1px solid #f3e8ff', borderRadius: 12 }}>
+              <details open={running || undefined} style={{ margin: '4px 0 10px', padding: '8px 10px', background: '#faf5ff', border: '1px solid #f3e8ff', borderRadius: 12 }}>
+                <summary style={{ cursor: 'pointer', fontSize: 13, fontWeight: 600 }}>Find more prospects{running ? ' (running…)' : ''}</summary>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 8 }}>
                 {running
                   ? <button className="acq-btn acq-btn-sm" onClick={() => { stop.current = true; }}><Square size={13} /> Stop</button>
                   : <>
@@ -709,11 +724,8 @@ export default function ProspectFinder({ onAdded, seed }: { onAdded: (msg: strin
                     </>}
                 {!running && <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 12.5 }}>Up to <input {...NO_AUTOFILL} name="pf-runs" type="number" min={1} inputMode="numeric" className="acq-input" aria-label="Searches per run" style={{ width: 90, height: 30 }} value={maxRun} onChange={(e) => setMaxRun(Math.max(1, Math.floor(Number(e.target.value)) || 1))} /> searches</label>}
                 <span className="acq-sub" style={{ fontSize: 12.5 }} role="status">{running && <Loader2 size={13} className="animate-spin" style={{ display: 'inline', marginRight: 6 }} />}{progress || (ctx && multiStep(ctx) ? `Tries the same location first, then nearby areas, then a wider area${ctx.ctxs.length > 1 ? `, taking turns across your ${ctx.ctxs.length} category and location pairs` : ''}. Up to ${multiStepsLeft(ctx)} searches left; each counts toward your daily searches.` : 'Everything nearby has been tried.')}</span>
-              </div>
-              <p className="acq-faint" style={{ fontSize: 12, marginBottom: 6, display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
-                <span>Only <b>verified</b> contacts are added to a campaign, so nothing bounces.{picked.size > 0 && notReady > 0 ? ` ${notReady} of your ${picked.size} selected ${notReady === 1 ? 'is' : 'are'} not ready yet.` : ''}{campaigns.length === 0 ? ' Create a campaign first to add prospects to it.' : ''}</span>
-                <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={includeUnverified} onChange={(e) => setIncludeUnverified(e.target.checked)} style={{ accentColor: '#9333ea' }} /> Also add unverified and business-only emails</label>
-              </p>
+                </div>
+              </details>
               {pager}
               {view === 'cards' ? (
                 <>
