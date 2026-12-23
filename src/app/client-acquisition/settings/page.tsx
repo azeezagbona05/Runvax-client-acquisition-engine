@@ -6,6 +6,9 @@ import { Save, Loader2, CheckCircle, AlertCircle, Send, User, Mail, Target, Eye,
 import RateCardTab from '@/components/acq/settings/RateCardPanel';
 import { DEFAULT_RATE_CARD } from '@/lib/rateCard';
 import type { RateCard } from '@/lib/rateCard';
+import Link from 'next/link';
+import { useOrg } from '@/context/OrgContext';
+import { SETTINGS_NAV, itemHref, visibleTo } from '@/lib/settingsNav';
 
 // ── Auto-Prospecting Settings ─────────────────────────────────────────────────
 
@@ -305,6 +308,9 @@ const TAB_IDS: Tab[] = ['profile', 'email', 'payment', 'goals', 'ratecard', 'por
 export default function SettingsPage() {
   const { data: session } = useSession();
   const [tab, setTab] = useState<Tab>('profile');
+  // The organization sections (Activity, Security & Audit, API keys, Domains...) sit in the same left rail. Profile and Security above already cover the personal ones.
+  const { active: activeOrg } = useOrg();
+  const orgGroups = SETTINGS_NAV.map((g) => ({ label: g.label === 'General' ? 'Account' : g.label, items: g.items.filter((i) => !['profile', 'security'].includes(i.id) && (i.built || i.href) && visibleTo(i, activeOrg?.role ?? null)) })).filter((g) => g.items.length);
 
   // Deep links like /settings?tab=ratecard — used by the assistant and by
   // upgrade/setup prompts to drop the user on the exact tab they need.
@@ -716,13 +722,6 @@ export default function SettingsPage() {
         <div className="mb-5">
           <h1 className="acq-page-title">Settings</h1>
           <p className="acq-sub" style={{ marginTop: 2 }}>Your identity, email, payments and security. Used in all outreach, proposals and emails.</p>
-          <p className="acq-sub" style={{ marginTop: 6 }}>
-            Organization settings:{' '}
-            <a href="/settings/activity" style={{ textDecoration: 'underline' }}>Activity</a>{' · '}
-            <a href="/settings/security-audit" style={{ textDecoration: 'underline' }}>Security &amp; Audit</a>{' · '}
-            <a href="/client-acquisition/crm" style={{ textDecoration: 'underline' }}>Team</a>{' · '}
-            <a href="/settings/api-keys" style={{ textDecoration: 'underline' }}>API keys</a>
-          </p>
         </div>
 
         <div className="lg:grid lg:grid-cols-[290px_minmax(0,1fr)] lg:gap-6 lg:items-start">
@@ -763,6 +762,20 @@ export default function SettingsPage() {
                 </div>
               </div>
             ))}
+            {orgGroups.map((g) => (
+              <div key={g.label}>
+                <p className="text-[11px] font-bold text-slate-400 uppercase tracking-widest px-3 pt-2 pb-1.5">{g.label}</p>
+                <div className="space-y-0.5">
+                  {g.items.map((i) => (
+                    <Link key={i.id} href={itemHref(i)} className="relative w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors">
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm font-semibold truncate">{i.label}</span>
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            ))}
           </nav>
 
           <div className="lg:hidden flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Settings sections">
@@ -775,6 +788,9 @@ export default function SettingsPage() {
                 </button>
               );
             })}
+            {orgGroups.flatMap((g) => g.items).map((i) => (
+              <Link key={i.id} href={itemHref(i)} className="flex-none flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold whitespace-nowrap text-slate-600">{i.label}</Link>
+            ))}
           </div>
         </aside>
 
