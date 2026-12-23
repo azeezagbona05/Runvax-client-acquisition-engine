@@ -293,9 +293,13 @@ describe('delivery reports', () => {
 });
 
 describe('other Meta notifications', () => {
-  it('account and template notifications are kept as skipped events, never dropped', async () => {
-    const r = await post(wrap(WABA_A, { event: 'APPROVED', message_template_name: 'promo' }, 'message_template_status_update')); expect(r.status).toBe(200);
+  it('account and other template notifications are kept as skipped events, never dropped', async () => {
+    const r = await post(wrap(WABA_A, { event: 'x', message_template_name: 'promo' }, 'message_template_quality_update')); expect(r.status).toBe(200);
     const e = await prisma.whatsAppEvent.findFirstOrThrow({ where: { phoneNumberId: `waba:${WABA_A}` } }); expect(e).toMatchObject({ kind: 'template', status: 'skipped', lastError: 'not handled in this version' }); await prisma.whatsAppEvent.deleteMany({ where: { phoneNumberId: `waba:${WABA_A}` } });
+  });
+  it('a template status update for a template we do not hold is recorded as skipped (a sync brings new templates)', async () => {
+    const r = await post(wrap(WABA_A, { event: 'APPROVED', message_template_name: 'promo', message_template_language: 'en' }, 'message_template_status_update')); expect(r.status).toBe(200);
+    const e = await prisma.whatsAppEvent.findFirstOrThrow({ where: { phoneNumberId: `waba:${WABA_A}` } }); expect(e).toMatchObject({ kind: 'template', status: 'skipped', lastError: 'no matching template or account' }); await prisma.whatsAppEvent.deleteMany({ where: { phoneNumberId: `waba:${WABA_A}` } });
   });
 });
 

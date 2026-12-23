@@ -7,6 +7,11 @@ import { rateLimit } from '@/lib/rateLimiter';
 import { flagConnection, openToken } from './connections';
 import { redactMeta, sendText, WaGraphError } from './graph';
 import { waExternalId } from './crm';
+import { applyTemplateEvent } from './templates';
+import { appendMessages } from '@/lib/crm/core/conversations';
+import { APP_HANDLER } from './flag';
+import { INBOUND_KINDS, safeFilename, safeMime, type MediaKind, type MediaRef } from './media';
+import { SERVICE_WINDOW_MS, windowOpen } from './window';
 
 /**
  * WhatsApp webhook events, stored first and worked second (the same design as the Telegram inbox, with two differences Meta forces):
@@ -18,8 +23,7 @@ export const MAX_ATTEMPTS = 5;
 const LOCK_MS = 2 * 60_000;
 const backoff = (attempts: number) => Math.min(30 * 60_000, 30_000 * 2 ** Math.max(0, attempts - 1));
 /** Meta allows free-form (non-template) messages for this long after the customer's last message. Kept in one place; confirm the figure against Meta's current pricing/messaging docs. */
-export const SERVICE_WINDOW_MS = 24 * 60 * 60_000;
-export const windowOpen = (lastInboundAt: Date | null | undefined, now = Date.now()) => !!lastInboundAt && now - lastInboundAt.getTime() < SERVICE_WINDOW_MS;
+export { SERVICE_WINDOW_MS, windowOpen };
 
 const UNSUPPORTED_REPLY = 'I can only read text messages for now. Please type your message.';
 const STATUS_RANK: Record<string, number> = { received: 0, queued: 1, sent: 2, delivered: 3, read: 4 };
@@ -27,12 +31,15 @@ const STATUS_RANK: Record<string, number> = { received: 0, queued: 1, sent: 2, d
 // ── Parsing ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export type Slim =
-  | { kind: 'text'; wamid: string; waId: string; name?: string; text: string; ts: number; wabaId: string; mtype: string }
-  | { kind: 'unsupported'; wamid: string; waId: string; name?: string; ts: number; wabaId: string; mtype: string }
+  | { kind: 'text'; wamid: string; waId: string; name?: string; text: string; ts: number; wabaId: string; mtype: string; media?: MediaRef }
+  | { kind: 'unsupported'; wamid: string; waId: string; name?: string; ts: number; wabaId: string; mtype: string; media?: MediaRef }
   | { kind: 'status'; wamid: string; status: string; ts: number; recipientId: string; errorCode?: string; errorTitle?: string; wabaId: string }
   | { kind: 'account'; field: string; entryId: string }
+  | { kind: 'template'; wabaId: string; event: string; templateId: string | null; name: string | null; language: string | null; reason: string | null }
+  | { kind: 'echo'; wamid: string; waId: string; ts: number; text: string; mtype: string; wabaId: string }
+  | { kind: 'account_event'; wabaId: string; event: string; reason: string | null }
   | { kind: 'ignored'; mtype: string };
-export interface Item { phoneNumberId: string; eventKey: string; kind: 'message' | 'status' | 'account' | 'template' | 'other'; waId: string | null; skip?: string; slim: Slim }
+export interface Item { phoneNumberId: string; eventKey: string; kind: 'message' | 'status' | 'account' | 'template' | 'echo' | 'other'; waId: string | null; skip?: string; slim: Slim }
 
 const str = (v: unknown, n: number) => (typeof v === 'string' && v ? v.slice(0, n) : undefined);
 const digits = (v: unknown) => (typeof v === 'string' && /^\d{5,20}$/.test(v) ? v : null);
@@ -43,7 +50,7 @@ export function parsePayload(raw: unknown): { items: Item[]; wabaIds: string[] }
   const body = raw as { object?: unknown; entry?: unknown } | null;
   if (!body || body.object !== 'whatsapp_business_account' || !Array.isArray(body.entry)) return null;
   const items: Item[] = []; const wabaIds = new Set<string>();
-  for (const e of body.entry as Array<{ id?: unknown; changes?: unknown }>) {
+  for (const e of body.entry as Array<{ id?: unknown; time?: unknown; changes?: unknown }>) {
     const entryId = String(e?.id ?? ''); if (/^\d{5,30}$/.test(entryId)) wabaIds.add(entryId);
     for (const ch of (Array.isArray(e?.changes) ? e.changes : []) as Array<{ field?: unknown; value?: Record<string, unknown> }>) {
       const field = String(ch?.field ?? ''); const v = ch?.value ?? {};
@@ -55,6 +62,16 @@ export function parsePayload(raw: unknown): { items: Item[]; wabaIds: string[] }
           const base = { wamid, waId: from, name: names.get(from), ts: seconds(m.timestamp), wabaId: entryId, mtype: String(m.type ?? 'unknown').slice(0, 16) };
           const eventKey = `m:${wamid}`.slice(0, 160); const t = String(m.type ?? '');
           const text = t === 'text' ? str(m.text?.body, 4000) : t === 'button' ? str(m.button?.text, 4000) : t === 'interactive' ? str(m.interactive?.button_reply?.title ?? m.interactive?.list_reply?.title, 4000) : undefined;
+          // A file: kept as details only (the file stays with Meta). A caption is what the customer said, so the agent answers that; a file with no caption gets the plain "text only" reply.
+          const mk = INBOUND_KINDS.find((k) => k === t) as MediaKind | undefined; const mo = mk ? (m[mk] as Record<string, unknown> | undefined) : undefined;
+          const mid = typeof mo?.id === 'string' && /^\d{5,30}$/.test(mo.id) ? mo.id : null;
+          const media: MediaRef | undefined = mk && mid ? { kind: mk, id: mid, mime: safeMime(mo?.mime_type), ...(mk === 'document' && str(mo?.filename, 200) ? { filename: safeFilename(mo?.filename) } : {}) } : undefined;
+          const caption = media && mk !== 'audio' && mk !== 'sticker' ? str(mo?.caption, 1000) : undefined;
+          const place = t === 'location' ? m.location as Record<string, unknown> | undefined : undefined;
+          const placeText = place && Number.isFinite(Number(place.latitude)) && Number.isFinite(Number(place.longitude)) ? `Shared a location${str(place.name, 120) ? `: ${str(place.name, 120)}` : ''}${str(place.address, 200) ? `, ${str(place.address, 200)}` : ''} (${Number(place.latitude).toFixed(5)}, ${Number(place.longitude).toFixed(5)})` : undefined;
+          if (media && caption && caption.trim()) { items.push({ phoneNumberId, eventKey, kind: 'message', waId: from, slim: { kind: 'text', ...base, text: caption, media } }); continue; }
+          if (placeText) { items.push({ phoneNumberId, eventKey, kind: 'message', waId: from, slim: { kind: 'text', ...base, text: placeText } }); continue; }
+          if (media) { items.push({ phoneNumberId, eventKey, kind: 'message', waId: from, slim: { kind: 'unsupported', ...base, media } }); continue; }
           if (t === 'reaction' || t === 'system' || t === 'request_welcome') items.push({ phoneNumberId, eventKey, kind: 'message', waId: from, skip: `${t} is not answered`, slim: { kind: 'ignored', mtype: t } });
           else if (text && text.trim()) items.push({ phoneNumberId, eventKey, kind: 'message', waId: from, slim: { kind: 'text', ...base, text } });
           else items.push({ phoneNumberId, eventKey, kind: 'message', waId: from, slim: { kind: 'unsupported', wamid, waId: from, name: base.name, ts: base.ts, wabaId: entryId, mtype: base.mtype } });
@@ -64,6 +81,26 @@ export function parsePayload(raw: unknown): { items: Item[]; wabaIds: string[] }
           const err = Array.isArray(s.errors) ? s.errors[0] : null;
           items.push({ phoneNumberId, eventKey: `s:${wamid}:${status}`.slice(0, 160), kind: 'status', waId: null, slim: { kind: 'status', wamid, status, ts: seconds(s.timestamp), recipientId: rcpt, wabaId: entryId, errorCode: err?.code != null ? String(err.code).slice(0, 20) : undefined, errorTitle: str(err?.title ?? err?.message, 200) } });
         }
+      } else if (field === 'smb_message_echoes' && phoneNumberId) {
+        // A message the business sent from its own WhatsApp Business app (coexistence). Identified by the customer's phone number; one without a phone number (username-only) cannot be matched and is recorded as skipped.
+        for (const em of (Array.isArray(v.message_echoes) ? v.message_echoes : []) as Array<Record<string, any>>) { // eslint-disable-line @typescript-eslint/no-explicit-any
+          const wamid = str(em?.id, 120); if (!wamid) continue; const to = digits(em?.to); const etype = String(em?.type ?? 'unknown').slice(0, 16);
+          const eventKey = `e:${wamid}`.slice(0, 160);
+          if (!to) { items.push({ phoneNumberId, eventKey, kind: 'echo', waId: null, skip: 'the customer has no phone number to match', slim: { kind: 'ignored', mtype: etype } }); continue; }
+          if (etype === 'revoke' || etype === 'edit') { items.push({ phoneNumberId, eventKey, kind: 'echo', waId: to, skip: `${etype} is not tracked`, slim: { kind: 'ignored', mtype: etype } }); continue; }
+          const body = etype === 'text' ? str(em?.text?.body, 1000) : undefined;
+          items.push({ phoneNumberId, eventKey, kind: 'echo', waId: to, slim: { kind: 'echo', wamid, waId: to, ts: seconds(em.timestamp), text: body && body.trim() ? body : `Sent ${etype === 'unknown' ? 'a message' : `a ${etype}`} from the WhatsApp Business app`, mtype: etype, wabaId: entryId } });
+        }
+      } else if (field === 'account_update' && /^\d{5,30}$/.test(entryId) && typeof v.event === 'string' && /^(PARTNER_REMOVED|ACCOUNT_OFFBOARDED|ACCOUNT_RECONNECTED)$/.test(v.event)) {
+        const key = `u:${crypto.createHash('sha256').update(JSON.stringify(v) + String(e?.time ?? '')).digest('hex').slice(0, 32)}`;
+        const info = v.disconnection_info as { reason?: unknown } | undefined; const wi = v.waba_info as { waba_id?: unknown } | undefined;
+        const target = typeof wi?.waba_id === 'string' && /^\d{5,30}$/.test(wi.waba_id) ? wi.waba_id : entryId;
+        items.push({ phoneNumberId: `waba:${target}`.slice(0, 40), eventKey: key, kind: 'account', waId: null, slim: { kind: 'account_event', wabaId: target, event: v.event, reason: str(info?.reason, 40) ?? null } });
+      } else if (field === 'message_template_status_update' && /^\d{5,30}$/.test(entryId) && typeof v.event === 'string') {
+        // The entry's time is part of the key: the same status can legitimately arrive twice (paused, restored, paused again) and each is real.
+        const key = `t:${crypto.createHash('sha256').update(JSON.stringify(v) + String(e?.time ?? '')).digest('hex').slice(0, 32)}`;
+        const tid = v.message_template_id != null ? String(v.message_template_id).slice(0, 40) : null;
+        items.push({ phoneNumberId: `waba:${entryId}`.slice(0, 40), eventKey: key, kind: 'template', waId: null, slim: { kind: 'template', wabaId: entryId, event: String(v.event).slice(0, 30), templateId: tid && /^\d+$/.test(tid) ? tid : null, name: str(v.message_template_name, 120) ?? null, language: str(v.message_template_language, 12) ?? null, reason: str(v.reason, 300) ?? null } });
       } else if (field) {
         // Account, number-quality and template notifications are kept (never dropped silently) but acted on in a later phase.
         const key = `a:${field}:${crypto.createHash('sha256').update(JSON.stringify(v)).digest('hex').slice(0, 32)}`;
@@ -117,17 +154,61 @@ export async function processEvent(id: string): Promise<Outcome> {
     if (earlier > 0) { await release({ status: 'new', attempts: { decrement: 1 } }); return 'deferred'; }
   }
   const slim = row.payload as unknown as Slim;
+  if (slim.kind === 'template') { // account-level: there is no phone number in it, so the account itself is looked up (and must be one RUNVAX holds)
+    try { const r = await applyTemplateEvent(slim.wabaId, slim); if (r === 'done') { await release({ status: 'done', lastError: null, processedAt: new Date() }); return 'done'; } return await skip('no matching template or account'); }
+    catch (e) { return failBare(row, redactMeta(e instanceof Error ? e.message : 'error')); }
+  }
+  if (slim.kind === 'account_event') {
+    try { const r = await applyAccountEvent(slim); if (r === 'done') { await release({ status: 'done', lastError: null, processedAt: new Date() }); return 'done'; } return await skip('no matching account'); }
+    catch (e) { return failBare(row, redactMeta(e instanceof Error ? e.message : 'error')); }
+  }
   const phone = await phoneFor(row.phoneNumberId);
   if (!phone) return skip('unknown number');
   const wabaId = 'wabaId' in slim ? slim.wabaId : null;
   if (wabaId && wabaId !== phone.connection.wabaId) return skip('account does not match the number'); // a payload can't borrow another account's number
   try {
     if (slim.kind === 'status') return await applyStatus(row, phone, slim, release);
+    if (slim.kind === 'echo') return await applyEcho(row, phone, slim, release, skip);
     if (slim.kind === 'text' || slim.kind === 'unsupported') return await answerMessage(row, phone, slim, release, skip);
     return await skip('nothing to do');
   } catch (e) {
     return fail(row, phone, redactMeta(e instanceof Error ? e.message : 'error'), 'exception');
   }
+}
+
+/**
+ * A message the business typed in its own WhatsApp Business app, echoed by Meta. If the customer already has a conversation here, it is added to the transcript as a staff message
+ * and the AI stops answering (a person is clearly handling it). With no conversation yet it is only recorded: it never starts one. A repeat is ignored.
+ */
+async function applyEcho(row: WhatsAppEvent, phone: Phone, s: Extract<Slim, { kind: 'echo' }>, release: (d: Prisma.WhatsAppEventUpdateInput) => Promise<unknown>, skip: (why: string) => Promise<Outcome>): Promise<Outcome> {
+  if (!phone.coexistence) return skip('this number is not marked as also used in the Business app');
+  if (phone.connection.status === 'disconnected') return skip('connection not active');
+  const mine = await prisma.whatsAppMessage.findUnique({ where: { phoneRowId_providerMessageId: { phoneRowId: phone.id, providerMessageId: s.wamid } } });
+  if (mine) return skip('already recorded'); // for example a message RUNVAX itself sent
+  const chat = await prisma.customAgentChat.findFirst({ where: { channel: 'whatsapp', externalId: waExternalId(phone.id, s.waId), agent: { orgId: phone.orgId } }, select: { id: true } });
+  try { await prisma.whatsAppMessage.create({ data: { orgId: phone.orgId, phoneRowId: phone.id, waId: s.waId, chatId: chat?.id ?? null, direction: 'out', providerMessageId: s.wamid, type: s.mtype.slice(0, 16), status: 'sent', sentAt: new Date(s.ts) } }); }
+  catch (e) { if ((e as { code?: string }).code === 'P2002') return skip('already recorded'); throw e; }
+  if (chat) {
+    const when = new Date(s.ts);
+    await appendMessages(chat.id, [{ r: 's', t: s.text, at: s.ts, via: 'app' }]);
+    await prisma.crmConversation.updateMany({ where: { chatId: chat.id, orgId: phone.orgId }, data: { lastStaffAt: when, lastMessageAt: when, staffTurns: { increment: 1 } } });
+    await prisma.crmConversation.updateMany({ where: { chatId: chat.id, orgId: phone.orgId, status: 'open', takeoverBy: null }, data: { takeoverBy: APP_HANDLER, takeoverAt: when } });
+  }
+  await release({ status: 'done', lastError: null, processedAt: new Date() });
+  return 'done';
+}
+
+/** Meta says the account was disconnected from RUNVAX (the business removed it or left the Business app), or reconnected. Shown to the owner as "needs action"; never silently ignored. */
+async function applyAccountEvent(s: Extract<Slim, { kind: 'account_event' }>): Promise<'done' | 'skipped'> {
+  const conn = await prisma.whatsAppConnection.findUnique({ where: { liveKey: s.wabaId } }); if (!conn) return 'skipped';
+  if (s.event === 'ACCOUNT_RECONNECTED') {
+    if (!conn.lastErrorCode?.startsWith('offboarded')) return 'skipped';
+    await prisma.whatsAppConnection.update({ where: { id: conn.id }, data: { status: conn.status === 'requires_action' ? 'connected' : conn.status, lastErrorAt: null, lastErrorCode: null } });
+    return 'done';
+  }
+  await prisma.whatsAppConnection.update({ where: { id: conn.id }, data: { status: 'requires_action', lastErrorAt: new Date(), lastErrorCode: `offboarded${s.reason ? `_${s.reason.toLowerCase()}` : ''}`.slice(0, 40) } });
+  await recordAuditSafe(prisma, { orgId: conn.orgId, actorType: 'system', action: 'whatsapp.offboarded', targetType: 'whatsapp_connection', targetId: conn.id, targetName: conn.wabaName ?? conn.wabaId, outcome: 'failure', meta: { event: s.event, reason: s.reason }, dedupeKey: `waoff:${conn.id}:${s.event}:${s.reason ?? ''}:${Math.floor(Date.now() / 3_600_000)}` });
+  return 'done';
 }
 
 /** A delivery report. Applied by rank so an out-of-order report can never move a message backwards; a report for a message we have not stored yet creates it. */
@@ -188,7 +269,7 @@ async function answerMessage(row: WhatsAppEvent, phone: Phone, s: Extract<Slim, 
       if (chat) await linkContact(phone, s.waId, chat.id);
     }
     // The customer's own message is recorded with the chat it belongs to (the text itself lives in the chat).
-    await prisma.whatsAppMessage.upsert({ where: { phoneRowId_providerMessageId: { phoneRowId: phone.id, providerMessageId: s.wamid } }, create: { orgId: phone.orgId, phoneRowId: phone.id, waId: s.waId, chatId, direction: 'in', providerMessageId: s.wamid, type: s.mtype, status: 'received' }, update: { chatId: chatId ?? undefined } });
+    await prisma.whatsAppMessage.upsert({ where: { phoneRowId_providerMessageId: { phoneRowId: phone.id, providerMessageId: s.wamid } }, create: { orgId: phone.orgId, phoneRowId: phone.id, waId: s.waId, chatId, direction: 'in', providerMessageId: s.wamid, type: s.mtype, status: 'received', ...(s.media ? { media: s.media as unknown as Prisma.InputJsonValue } : {}) }, update: { chatId: chatId ?? undefined } });
     // Kept before sending, so a retry after a failed send repeats only the send and never asks the agent again.
     await prisma.whatsAppEvent.update({ where: { id: row.id }, data: { reply } });
   }
@@ -236,6 +317,11 @@ async function permanent(row: WhatsAppEvent, phone: Phone, code: string, message
   return 'failed';
 }
 
+/** A failure on an account-level event (no number to blame): retried with backoff, then left as failed. */
+async function failBare(row: WhatsAppEvent, message: string): Promise<Outcome> {
+  await prisma.whatsAppEvent.update({ where: { id: row.id }, data: { status: 'failed', lockedAt: null, lastError: redactMeta(message).slice(0, 300), nextAttemptAt: new Date(Date.now() + backoff(row.attempts)) } });
+  return row.attempts >= MAX_ATTEMPTS ? 'failed' : 'retry';
+}
 async function fail(row: WhatsAppEvent, phone: Phone, message: string, code: string): Promise<Outcome> {
   const last = row.attempts >= MAX_ATTEMPTS;
   await prisma.whatsAppEvent.update({ where: { id: row.id }, data: { status: 'failed', lockedAt: null, lastError: redactMeta(message).slice(0, 300), nextAttemptAt: new Date(Date.now() + backoff(row.attempts)) } });
@@ -261,9 +347,9 @@ export async function drainChat(phoneNumberId: string, waId: string, budgetMs = 
 /** Works what the webhook just stored: delivery reports first (cheap), then each customer's messages in order. */
 export async function workStored(stored: Stored[], budgetMs = 22_000): Promise<void> {
   const end = Date.now() + budgetMs;
-  for (const s of stored) if (!s.duplicate && s.item.kind === 'status' && Date.now() < end) await processEvent(s.id).catch((e) => console.error('[whatsapp-webhook]', redactMeta(e instanceof Error ? e.message : 'error').slice(0, 160)));
+  for (const s of stored) if (!s.duplicate && (s.item.kind === 'status' || ((s.item.kind === 'template' || (s.item.kind === 'account' && s.item.slim.kind === 'account_event')) && !s.item.skip)) && Date.now() < end) await processEvent(s.id).catch((e) => console.error('[whatsapp-webhook]', redactMeta(e instanceof Error ? e.message : 'error').slice(0, 160)));
   const chats = new Map<string, { phoneNumberId: string; waId: string }>();
-  for (const s of stored) if (!s.duplicate && s.item.kind === 'message' && s.item.waId && !s.item.skip) chats.set(`${s.item.phoneNumberId}:${s.item.waId}`, { phoneNumberId: s.item.phoneNumberId, waId: s.item.waId });
+  for (const s of stored) if (!s.duplicate && (s.item.kind === 'message' || s.item.kind === 'echo') && s.item.waId && !s.item.skip) chats.set(`${s.item.phoneNumberId}:${s.item.waId}`, { phoneNumberId: s.item.phoneNumberId, waId: s.item.waId });
   for (const c of Array.from(chats.values())) { const left = end - Date.now(); if (left <= 0) break; await drainChat(c.phoneNumberId, c.waId, left).catch((e) => console.error('[whatsapp-webhook]', redactMeta(e instanceof Error ? e.message : 'error').slice(0, 160))); }
 }
 

@@ -1,6 +1,7 @@
 'use client';
 
 import { useAppPathname } from '@/lib/useAppPathname';
+
 import CelebrationHost from './CelebrationHost';
 import { celebrate, markSwitched, takeSwitchCelebration } from '@/lib/celebrate';
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -25,7 +26,7 @@ import { CAREER_AGENT_ENABLED } from '@/lib/careerFlag';
 import OrgSwitcher from '@/components/org/OrgSwitcher';
 import { ORG_CHANGED_EVENT, useOrg } from '@/context/OrgContext';
 
-const SECTION_ICON: Record<string, typeof Home> = { studio: Wand2, find: MapPin, lists: Users, crm: Contact, inbox: MessageCircle, visibility: Search, receptionist: MessagesSquare, telegram: Send, integrations: Zap, settings: Settings };
+const SECTION_ICON: Record<string, typeof Home> = { studio: Wand2, find: MapPin, lists: Users, crm: Contact, inbox: MessageCircle, visibility: Search, receptionist: MessagesSquare, telegram: Send, whatsapp: MessageCircle, integrations: Zap, settings: Settings };
 
 /** One icon per submenu page, by address. A page not listed here gets a plain dot. */
 const AC = '/client-acquisition';
@@ -195,7 +196,7 @@ function GateCard({ gate }: { gate: 'signin' | 'locked' | 'unverified' | 'setup'
   );
 }
 
-export default function AcqShell({ children, crm = false }: { children: ReactNode; crm?: boolean }) {
+export default function AcqShell({ children, crm = false, whatsapp = false }: { children: ReactNode; crm?: boolean; whatsapp?: boolean }) {
   const { pricingVisible } = useSiteStatus();
   const pathname = useAppPathname();
   const { data, gate, guest, reload } = useAcq();
@@ -233,7 +234,7 @@ export default function AcqShell({ children, crm = false }: { children: ReactNod
 
   useEffect(() => { const on = () => { void reload(); }; window.addEventListener(ORG_CHANGED_EVENT, on); return () => window.removeEventListener(ORG_CHANGED_EVENT, on); }, [reload]);
 
-  const all = useMemo(() => sections(crm, { career: CAREER_AGENT_ENABLED }), [crm]);
+  const all = useMemo(() => sections(crm, { career: CAREER_AGENT_ENABLED, whatsapp }), [crm, whatsapp]);
   const at = locate(all, pathname);
   const current = at?.section.id;
   const groups = Array.from(new Set(all.map((x) => x.group)));

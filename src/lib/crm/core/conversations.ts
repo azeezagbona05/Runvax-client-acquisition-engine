@@ -11,11 +11,13 @@ import { crmCoreEnabled } from './flag';
 import { phoneMatches, type Actor, CrmError, canSeeAll, canWrite, logInteraction, recordEnquiry } from './service';
 import { cleanText } from './normalize';
 import { recordAuditSafe } from '@/lib/audit/service';
+import { sendStaffReply as sendWaStaffReply, sendStaffTemplate as sendWaStaffTemplate, sendStaffMedia as sendWaStaffMedia, fetchStaffMedia as fetchWaStaffMedia, WaStaffSendError, whatsappInfo } from '@/lib/whatsapp/staff';
 import { parseTgExternalId, sendStaffReply, StaffSendError, telegramIdentity, telegramInfo } from '@/lib/telegram/crm';
 import { parseWaExternalId, whatsappIdentity } from '@/lib/whatsapp/crm';
+import { listOrgTemplates } from '@/lib/whatsapp/templates';
 
 interface Visitor { name?: string; email?: string; phone?: string; company?: string; need?: string; order?: string }
-export interface StoredMsg { r: 'v' | 'a' | 's'; t: string; at: number; by?: string }
+export interface StoredMsg { r: 'v' | 'a' | 's'; t: string; at: number; by?: string; /** A staff message typed in the business's own WhatsApp Business app (coexistence). */ via?: 'app' }
 const msgs = (m: unknown): StoredMsg[] => (Array.isArray(m) ? (m as StoredMsg[]) : []);
 
 // ── Written by the live chat (never allowed to break it) ─────────────────────────────────────────────────────────────
@@ -149,7 +151,8 @@ export async function getConversation(a: Actor, id: string) {
     prisma.crmContactTask.findMany({ where: { ...related, doneAt: null }, orderBy: { dueAt: 'asc' }, take: 10 }),
   ]) : [[], []];
   const telegram = await telegramInfo(a.orgId, chat?.externalId).catch(() => null);
-  return { conversation: conv, telegram, messages: msgs(chat?.messages), visitor: (chat?.visitor as Visitor | null) ?? {}, contact: related ? resolvedContact : null, lead: related ? lead : null, notes, appointments, tasks, summaryStale: !!conv.summary && msgs(chat?.messages).length > conv.summaryCount };
+  const whatsapp = await whatsappInfo(a.orgId, chat?.externalId, conv.chatId).catch(() => null);
+  return { conversation: conv, telegram, whatsapp, messages: msgs(chat?.messages), visitor: (chat?.visitor as Visitor | null) ?? {}, contact: related ? resolvedContact : null, lead: related ? lead : null, notes, appointments, tasks, summaryStale: !!conv.summary && msgs(chat?.messages).length > conv.summaryCount };
 }
 
 export async function addConversationNote(a: Actor, id: string, text: unknown) {
@@ -174,6 +177,7 @@ export async function takeOver(a: Actor, id: string) {
   if (c.status !== 'open') throw new CrmError(409, 'Reopen the conversation first.');
   if (c.takeoverBy && c.takeoverBy !== a.userId && !atLeast(a.role, 'manager')) throw new CrmError(409, 'Someone else is already handling this conversation.');
   await prisma.crmConversation.update({ where: { id: c.id }, data: { takeoverBy: a.userId, takeoverAt: new Date(), assigneeId: c.assigneeId ?? a.userId } });
+  if (c.channel === 'whatsapp') await recordAuditSafe(prisma, { orgId: a.orgId, actorType: 'user', actorId: a.userId, action: 'whatsapp.takeover', targetType: 'crm_conversation', targetId: c.id, targetName: c.visitorLabel });
   if (c.channel === 'telegram') await recordAuditSafe(prisma, { orgId: a.orgId, actorType: 'user', actorId: a.userId, action: 'telegram.takeover', targetType: 'crm_conversation', targetId: c.id, targetName: c.visitorLabel });
 }
 
@@ -182,6 +186,7 @@ export async function releaseToAi(a: Actor, id: string) {
   await must(a); const c = await loadConv(a, id);
   if (c.takeoverBy && c.takeoverBy !== a.userId && !atLeast(a.role, 'manager')) throw new CrmError(403, 'Only the person handling this, or a manager, can hand it back.');
   await prisma.crmConversation.update({ where: { id: c.id }, data: { takeoverBy: null, takeoverAt: null, handoffAt: null } });
+  if (c.channel === 'whatsapp') await recordAuditSafe(prisma, { orgId: a.orgId, actorType: 'user', actorId: a.userId, action: 'whatsapp.released', targetType: 'crm_conversation', targetId: c.id, targetName: c.visitorLabel });
   if (c.channel === 'telegram') await recordAuditSafe(prisma, { orgId: a.orgId, actorType: 'user', actorId: a.userId, action: 'telegram.released', targetType: 'crm_conversation', targetId: c.id, targetName: c.visitorLabel });
 }
 
@@ -197,18 +202,36 @@ export async function reopenConversation(a: Actor, id: string) {
   await prisma.crmConversation.update({ where: { id: c.id }, data: { status: 'open', resolvedAt: null, resolvedBy: null } });
 }
 
+/** A file from this WhatsApp conversation, for a staff member to open. Never stored by RUNVAX. */
+export async function conversationMedia(a: Actor, id: string, messageId: string) {
+  await must(a); const c = await loadConv(a, id);
+  const chat = await prisma.customAgentChat.findUnique({ where: { id: c.chatId }, select: { channel: true, externalId: true } });
+  if (chat?.channel !== 'whatsapp') throw new CrmError(404, 'That file was not found.');
+  try { return await fetchWaStaffMedia(a.orgId, chat.externalId, messageId); } catch (e) { if (e instanceof WaStaffSendError) throw new CrmError(e.status, e.message); throw e; }
+}
+
+/** The approved templates staff can send in this WhatsApp conversation (those of the account the customer wrote to). */
+export async function conversationTemplates(a: Actor, id: string) {
+  await must(a); const c = await loadConv(a, id);
+  const chat = await prisma.customAgentChat.findUnique({ where: { id: c.chatId }, select: { channel: true, externalId: true } });
+  const p = chat?.channel === 'whatsapp' ? parseWaExternalId(chat.externalId) : null; if (!p) return [];
+  const phone = await prisma.whatsAppPhoneNumber.findFirst({ where: { id: p.phoneRowId, orgId: a.orgId }, select: { connectionId: true } }); if (!phone) return [];
+  return (await listOrgTemplates(a.orgId, phone.connectionId)).filter((t) => t.status === 'APPROVED');
+}
+
 /**
  * A person writes to the visitor. Telegram is sent immediately (a failed send is reported and nothing is saved). On the website the message is
  * saved and the visitor's widget picks it up on its next check. Replying takes the conversation over, so the AI stops answering.
  */
-export async function staffReply(a: Actor, id: string, text: unknown): Promise<{ delivered: 'sent' | 'queued' }> {
+export async function staffReply(a: Actor, id: string, text: unknown, template?: { id: unknown; params: unknown }, file?: { bytes: Uint8Array; mime: string; name: unknown; caption: unknown }): Promise<{ delivered: 'sent' | 'queued' }> {
   await must(a); const c = await loadConv(a, id);
-  const t = cleanText(text, 1000);
-  if (!t) throw new CrmError(400, 'Write a message first.');
+  let t: string = template || file ? '' : (cleanText(text, 1000) ?? '');
+  if (!template && !file && !t) throw new CrmError(400, 'Write a message first.');
   if (c.status !== 'open') throw new CrmError(409, 'Reopen the conversation to reply.');
   if (c.takeoverBy && c.takeoverBy !== a.userId && !atLeast(a.role, 'manager')) throw new CrmError(409, 'Someone else is handling this conversation.');
   const chat = await prisma.customAgentChat.findUnique({ where: { id: c.chatId }, include: { agent: true } });
   if (!chat) throw new CrmError(404, 'The original conversation is gone.');
+  if ((template || file) && chat.channel !== 'whatsapp') throw new CrmError(409, template ? 'Templates are only for WhatsApp conversations.' : 'Files can only be sent in WhatsApp conversations.');
   let delivered: 'sent' | 'queued' = 'queued';
   if (chat.channel === 'telegram') {
     if (parseTgExternalId(chat.externalId)) {
@@ -219,6 +242,10 @@ export async function staffReply(a: Actor, id: string, text: unknown): Promise<{
       const r = await sendMessage(token, chat.externalId, t);
       if (!r.ok) throw new CrmError(502, 'Telegram did not accept the message. Nothing was sent.');
     }
+    delivered = 'sent';
+  } else if (chat.channel === 'whatsapp') {
+    if (!parseWaExternalId(chat.externalId)) throw new CrmError(409, 'This WhatsApp conversation is not linked to a number.');
+    try { if (file) t = await sendWaStaffMedia(c.orgId, a.userId, chat.externalId, file, file.caption, chat.id); else if (template) t = await sendWaStaffTemplate(c.orgId, a.userId, chat.externalId, template.id, template.params, chat.id); else await sendWaStaffReply(c.orgId, chat.externalId, t, chat.id); } catch (e) { if (e instanceof WaStaffSendError) throw new CrmError(e.status, e.message); throw e; }
     delivered = 'sent';
   } else if (chat.channel !== 'web') throw new CrmError(409, `Replying on ${chat.channel} is not supported yet.`);
   const now = new Date();

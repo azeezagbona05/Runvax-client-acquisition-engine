@@ -1,4 +1,6 @@
 'use client';
+import WaMediaSender from '@/components/acq/channels/WaMediaSender';
+import WaTemplateSender from '@/components/acq/channels/WaTemplateSender';
 import Link from 'next/link';
 import { useState } from 'react';
 import { useParams } from 'next/navigation';
@@ -9,9 +11,10 @@ import { ApptRows, type Appt } from '@/components/crm/History';
 import { AddTask, TaskRows, type Task } from '@/components/crm/TaskList';
 
 interface Detail {
+  whatsapp?: { number: { display: string; verifiedName: string | null; connected: boolean }; person: { phone: string; name: string }; window: { open: boolean; closesAt: string | null }; lastOutbound: string | null; files: { id: string; direction: 'customer' | 'staff'; at: string; kind: string; filename: string | null; mime: string }[]; undelivered: { at: string; reason: string | null }[] } | null;
   telegram?: { bot: { name: string; username: string | null; connected: boolean }; person: { username: string | null; name: string; blocked: boolean } | null; undelivered: { at: string; reason: string | null }[] } | null;
   conversation: { id: string; visitorLabel: string | null; status: string; channel: string; agentName: string | null; assigneeId: string | null; takeoverBy: string | null; handoffAt: string | null; summary: string | null; summaryAt: string | null; lastMessageAt: string };
-  messages: { r: 'v' | 'a' | 's'; t: string; at: number; by?: string }[]; visitor: Record<string, string | undefined>; summaryStale: boolean;
+  messages: { r: 'v' | 'a' | 's'; t: string; at: number; by?: string; via?: 'app' }[]; visitor: Record<string, string | undefined>; summaryStale: boolean;
   notes: { id: string; body: string; authorId: string; createdAt: string }[]; appointments: Appt[]; tasks: Task[];
   contact: { id: string; name: string | null; email: string | null; phone: string | null; status: string } | null;
   lead: { id: string; status: string; qualification: string; priority: string; service: string | null; source: string; nextAction: string | null } | null;
@@ -24,14 +27,32 @@ export default function ConversationPage() {
   const [text, setText] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [note, setNote] = useState(''); const [staffNote, setStaffNote] = useState('');
   const act = async (body: Record<string, unknown>) => { setBusy(true); const r = await api(`/api/crm-core/conversations/${id}`, { method: 'PATCH', body }); setBusy(false); if (!r.ok) setErr(r.error); else { setErr(''); reload(); } };
   const summarise = async () => { setBusy(true); const r = await api<{ source: string }>(`/api/crm-core/conversations/${id}`, { method: 'PATCH', body: { action: 'summarise' } }); setBusy(false); if (r.ok) { setNote(r.j.source === 'ai' ? '' : 'Written from the conversation data (AI summaries are not available right now).'); setErr(''); reload(); } else setErr(r.error); };
-  const send = async () => { setBusy(true); const r = await api<{ delivered: string }>(`/api/crm-core/conversations/${id}/reply`, { method: 'POST', body: { text } }); setBusy(false); if (r.ok) { setText(''); setErr(''); setNote(r.j.delivered === 'queued' ? 'Saved. The visitor sees it the next time their chat window checks (every few seconds while it is open).' : 'Sent on Telegram.'); reload(); } else setErr(r.error); };
+  const send = async () => { setBusy(true); const r = await api<{ delivered: string }>(`/api/crm-core/conversations/${id}/reply`, { method: 'POST', body: { text } }); setBusy(false); if (r.ok) { setText(''); setErr(''); setNote(r.j.delivered === 'queued' ? 'Saved. The visitor sees it the next time their chat window checks (every few seconds while it is open).' : `Sent on ${data?.whatsapp ? 'WhatsApp' : 'Telegram'}.`); reload(); } else setErr(r.error); };
   const addNote = async () => { const r = await api(`/api/crm-core/conversations/${id}`, { method: 'PATCH', body: { action: 'note', text: staffNote } }); if (r.ok) { setStaffNote(''); setErr(''); reload(); } else setErr(r.error); };
   if (!data) return error ? <Err msg={error} /> : <Skeleton h={200} />;
   const c = data.conversation, v = data.visitor, open = c.status === 'open';
   return (
     <>
-      <Title title={data.contact?.name || v.name || v.email || v.phone || c.visitorLabel || 'Anonymous visitor'} sub={`${c.agentName ?? 'Receptionist'} · ${c.channel === 'telegram' ? 'Telegram' : 'Website chat'} · last message ${when(c.lastMessageAt)}`} right={<Link className="acq-btn" href="/crm/conversations">← Conversations</Link>} />
+      <Title title={data.contact?.name || v.name || v.email || v.phone || c.visitorLabel || 'Anonymous visitor'} sub={`${c.agentName ?? 'Receptionist'} · ${c.channel === 'telegram' ? 'Telegram' : c.channel === 'whatsapp' ? 'WhatsApp' : 'Website chat'} · last message ${when(c.lastMessageAt)}`} right={<Link className="acq-btn" href="/crm/conversations">← Conversations</Link>} />
       <Err msg={err} />{note && <div className="crm-ok">{note}</div>}
+      {data.whatsapp && (
+        <div className="acq-faint" style={{ marginBottom: 12, fontSize: 13 }}>
+          WhatsApp · {data.whatsapp.person.name ? `${data.whatsapp.person.name} (${data.whatsapp.person.phone})` : data.whatsapp.person.phone} · via {data.whatsapp.number.display}{data.whatsapp.number.connected ? '' : ' (not connected)'}
+          {data.whatsapp.window.open
+            ? <span> · You can reply until {when(data.whatsapp.window.closesAt)}.</span>
+            : <span style={{ color: '#b45309' }}> · The 24-hour reply window has closed: WhatsApp only accepts a new message after the customer writes again.</span>}
+          {data.whatsapp.lastOutbound === 'failed' && <span style={{ color: '#b91c1c' }}> · The last message could not be delivered.</span>}
+          {data.whatsapp.undelivered.length > 0 && <span style={{ color: '#b91c1c' }}> · {data.whatsapp.undelivered.length === 1 ? '1 message' : `${data.whatsapp.undelivered.length} messages`} could not be delivered to WhatsApp.</span>}
+        </div>
+      )}
+      {data.whatsapp && data.whatsapp.files.length > 0 && (
+        <div className="acq-faint" style={{ marginBottom: 12, fontSize: 13 }}>
+          <strong>Files</strong>{' '}
+          {data.whatsapp.files.map((f) => (
+            <span key={f.id} style={{ marginRight: 12 }}>{f.direction === 'customer' ? 'Customer sent' : 'You sent'} {f.kind}{f.filename ? ` “${f.filename}”` : ''} · {when(f.at)} · <a href={`/api/crm-core/conversations/${id}/media/${f.id}`} target="_blank" rel="noopener noreferrer">{['image'].includes(f.kind) ? 'Open' : 'Download'}</a></span>
+          ))}
+        </div>
+      )}
       {data.telegram && (
         <div className="acq-faint" style={{ marginBottom: 12, fontSize: 13 }}>
           Telegram{data.telegram.person ? ` · ${data.telegram.person.name || 'Unnamed'}${data.telegram.person.username ? ` (@${data.telegram.person.username})` : ''}` : ''} · via {data.telegram.bot.username ? `@${data.telegram.bot.username}` : data.telegram.bot.name}{data.telegram.bot.connected ? '' : ' (disconnected)'}
@@ -40,17 +61,19 @@ export default function ConversationPage() {
         </div>
       )}
       <div style={{ display: 'grid', gap: 16, gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', alignItems: 'start' }}>
-        <Card title="Conversation" right={<span style={{ display: 'inline-flex', gap: 6 }}>{c.status === 'resolved' ? <Pill tone="acq-pill-gray">Resolved</Pill> : c.takeoverBy ? <Pill tone="acq-pill-blue">With {name(c.takeoverBy)}</Pill> : c.handoffAt ? <Pill tone="acq-pill-red">Needs a person</Pill> : <Pill tone="acq-pill-green">AI handling</Pill>}</span>}>
+        <Card title="Conversation" right={<span style={{ display: 'inline-flex', gap: 6 }}>{c.status === 'resolved' ? <Pill tone="acq-pill-gray">Resolved</Pill> : c.takeoverBy ? <Pill tone="acq-pill-blue">With {c.takeoverBy === 'whatsapp-app' ? 'the WhatsApp Business app' : name(c.takeoverBy)}</Pill> : c.handoffAt ? <Pill tone="acq-pill-red">Needs a person</Pill> : <Pill tone="acq-pill-green">AI handling</Pill>}</span>}>
           <div style={{ display: 'grid', gap: 8, maxHeight: 460, overflowY: 'auto', marginBottom: 12 }}>
             {data.messages.map((m, i) => (
               <div key={i} style={{ justifySelf: m.r === 'v' ? 'start' : 'end', maxWidth: '85%', padding: '8px 12px', borderRadius: 12, background: m.r === 'v' ? '#f1f5f9' : m.r === 's' ? '#dbeafe' : 'var(--brand-faint)', whiteSpace: 'pre-wrap' }}>
-                <div className="acq-faint" style={{ fontSize: 11.5 }}>{m.r === 'v' ? 'Customer' : m.r === 's' ? `Staff${m.by ? ` · ${name(m.by)}` : ''}` : 'AI Receptionist'} · {m.at ? when(new Date(m.at).toISOString()) : ''}</div>{m.t}
+                <div className="acq-faint" style={{ fontSize: 11.5 }}>{m.r === 'v' ? 'Customer' : m.r === 's' ? `Staff${m.via === 'app' ? ' · WhatsApp Business app' : m.by ? ` · ${name(m.by)}` : ''}` : 'AI Receptionist'} · {m.at ? when(new Date(m.at).toISOString()) : ''}</div>{m.t}
               </div>))}
           </div>
           {open && (
             <div className="crm-form" style={{ maxWidth: 'none' }}>
               {!c.takeoverBy && <p className="acq-faint" style={{ fontSize: 12.5 }}>Sending a reply takes the conversation over: the AI stops answering until you hand it back.</p>}
               <textarea className="acq-input" aria-label="Reply to the customer" rows={2} placeholder="Write a reply…" value={text} onChange={(e) => setText(e.target.value)} style={{ height: 'auto', padding: 8 }} maxLength={1000} />
+              {data.whatsapp?.window.open && <WaMediaSender conversationId={id} onSent={(m) => { setNote(m); setErr(''); reload(); }} />}
+              {data.whatsapp && <WaTemplateSender conversationId={id} windowOpen={data.whatsapp.window.open} onSent={(m) => { setNote(m); setErr(''); reload(); }} />}
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <button className="acq-btn acq-btn-primary" disabled={busy || !text.trim()} onClick={send}>Send reply</button>
                 {!c.takeoverBy ? <button className="acq-btn" disabled={busy} onClick={() => void act({ action: 'takeover' })}>Take over</button> : <button className="acq-btn" disabled={busy} onClick={() => void act({ action: 'release' })}>Hand back to AI</button>}
