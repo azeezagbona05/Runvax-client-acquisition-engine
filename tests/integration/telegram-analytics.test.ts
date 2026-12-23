@@ -29,13 +29,13 @@ const say = async (botId: string, chat: number, text: string, from: Record<strin
 };
 const get = async (qs = '', user: string | null = 'u_ta_owner', org?: string) => { authed.userId = user; const r = await analyticsGet(new NextRequest(`http://localhost/api/x?${qs}`, { headers: org ? { 'x-org-id': org } : {} })); return { status: r.status, body: await r.json() as any }; }; // eslint-disable-line @typescript-eslint/no-explicit-any
 async function wipe() {
-  const orgs = (await prisma.organization.findMany({ where: { slug: { startsWith: 'ta-' } }, select: { id: true } })).map((o) => o.id);
+  const orgs = (await prisma.organization.findMany({ where: { slug: { startsWith: 'tga-' } }, select: { id: true } })).map((o) => o.id);
   if (orgs.length) { await prisma.orgAuditLog.deleteMany({ where: { orgId: { in: orgs } } }); await prisma.telegramBot.deleteMany({ where: { orgId: { in: orgs } } }); await prisma.customAgent.deleteMany({ where: { orgId: { in: orgs } } }); }
-  await prisma.organization.deleteMany({ where: { slug: { startsWith: 'ta-' } } }); await prisma.user.deleteMany({ where: { id: { in: USERS } } });
+  await prisma.organization.deleteMany({ where: { slug: { startsWith: 'tga-' } } }); await prisma.user.deleteMany({ where: { id: { in: USERS } } });
 }
 beforeAll(async () => {
   await wipe(); for (const id of USERS) await prisma.user.create({ data: { id, email: `${id}@ta.test`, name: id, emailVerified: new Date() } });
-  orgA = (await prisma.organization.create({ data: { name: 'A', slug: 'ta-a', kind: 'business', createdById: 'u_ta_owner' } })).id; orgB = (await prisma.organization.create({ data: { name: 'B', slug: 'ta-b', kind: 'business', createdById: 'u_ta_b' } })).id;
+  orgA = (await prisma.organization.create({ data: { name: 'A', slug: 'tga-a', kind: 'business', createdById: 'u_ta_owner' } })).id; orgB = (await prisma.organization.create({ data: { name: 'B', slug: 'tga-b', kind: 'business', createdById: 'u_ta_b' } })).id;
   for (const [u, r] of [['u_ta_owner', 'owner'], ['u_ta_mgr', 'manager'], ['u_ta_agent', 'agent']]) await prisma.membership.create({ data: { orgId: orgA, userId: u, role: r } });
   await prisma.membership.create({ data: { orgId: orgB, userId: 'u_ta_b', role: 'owner' } });
   agentA = (await prisma.customAgent.create({ data: { userId: 'u_ta_owner', orgId: orgA, kind: 'assistant', name: 'Front desk', status: 'active', publicKey: 'rva_tatesttatesttatest01', config: { business: { name: 'Clinic', about: 'A dental clinic.' }, skills: ['knowledge', 'leadCapture', 'handoff'], channels: { web: true, telegram: false, telegramBot: '' } } } })).id;

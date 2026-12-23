@@ -36,16 +36,16 @@ const chatOf = (botId: string, chat: number) => prisma.customAgentChat.findFirst
 const convOf = async (botId: string, chat: number) => prisma.crmConversation.findUniqueOrThrow({ where: { chatId: (await chatOf(botId, chat)).id } });
 
 async function wipe() {
-  const orgs = (await prisma.organization.findMany({ where: { slug: { startsWith: 'tc-' } }, select: { id: true } })).map((o) => o.id);
+  const orgs = (await prisma.organization.findMany({ where: { slug: { startsWith: 'tgc-' } }, select: { id: true } })).map((o) => o.id);
   if (orgs.length) { await prisma.orgAuditLog.deleteMany({ where: { orgId: { in: orgs } } }); await prisma.telegramBot.deleteMany({ where: { orgId: { in: orgs } } }); await prisma.customAgent.deleteMany({ where: { orgId: { in: orgs } } }); }
-  await prisma.organization.deleteMany({ where: { slug: { startsWith: 'tc-' } } });
+  await prisma.organization.deleteMany({ where: { slug: { startsWith: 'tgc-' } } });
   await prisma.user.deleteMany({ where: { id: { in: USERS } } });
 }
 beforeAll(async () => {
   await wipe();
   for (const id of USERS) await prisma.user.create({ data: { id, email: `${id}@tc.test`, name: id, emailVerified: new Date() } });
-  orgA = (await prisma.organization.create({ data: { name: 'A', slug: 'tc-a', kind: 'business', createdById: 'u_tc_owner' } })).id;
-  orgB = (await prisma.organization.create({ data: { name: 'B', slug: 'tc-b', kind: 'business', createdById: 'u_tc_b' } })).id;
+  orgA = (await prisma.organization.create({ data: { name: 'A', slug: 'tgc-a', kind: 'business', createdById: 'u_tc_owner' } })).id;
+  orgB = (await prisma.organization.create({ data: { name: 'B', slug: 'tgc-b', kind: 'business', createdById: 'u_tc_b' } })).id;
   await prisma.membership.create({ data: { orgId: orgA, userId: 'u_tc_owner', role: 'owner' } }); await prisma.membership.create({ data: { orgId: orgA, userId: 'u_tc_mgr', role: 'manager' } }); await prisma.membership.create({ data: { orgId: orgB, userId: 'u_tc_b', role: 'owner' } });
   agentId = (await prisma.customAgent.create({ data: { userId: 'u_tc_owner', orgId: orgA, kind: 'assistant', name: 'Front desk', status: 'active', publicKey: 'rva_tctesttctesttctest01', config: { business: { name: 'Clinic', about: 'A dental clinic.' }, skills: ['knowledge', 'leadCapture', 'handoff'], channels: { web: true, telegram: false, telegramBot: '' } } } })).id;
   const mk = (id: string, name: string, tgId: string, user: string, token: string) => prisma.telegramBot.create({ data: { id, orgId: orgA, name, telegramBotId: tgId, username: user, sealedToken: sealToken(token), assignedAgentId: agentId, status: 'active', webhookStatus: 'set' } }).then((b) => b.id);

@@ -47,14 +47,14 @@ const hook = (botId: string, sec: string | null, body: unknown, headers: Record<
   new NextRequest('http://localhost/hook', { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body), headers: { 'content-type': 'application/json', ...(sec ? { 'x-telegram-bot-api-secret-token': sec } : {}), ...headers } }), { params: Promise.resolve({ botId }) });
 const sealedSecret = async (id: string) => { const { open } = await import('@/lib/integrations/crypto'); return open<string>((await prisma.telegramBot.findUniqueOrThrow({ where: { id } })).webhookSecret)!; };
 async function wipe() {
-  const orgs = (await prisma.organization.findMany({ where: { slug: { startsWith: 'th-' } }, select: { id: true } })).map((o) => o.id);
+  const orgs = (await prisma.organization.findMany({ where: { slug: { startsWith: 'tgh-' } }, select: { id: true } })).map((o) => o.id);
   if (orgs.length) { await prisma.orgAuditLog.deleteMany({ where: { orgId: { in: orgs } } }); await prisma.telegramBot.deleteMany({ where: { orgId: { in: orgs } } }); await prisma.customAgent.deleteMany({ where: { orgId: { in: orgs } } }); }
-  await prisma.organization.deleteMany({ where: { slug: { startsWith: 'th-' } } }); await prisma.user.deleteMany({ where: { id: { in: Object.values(U) } } });
+  await prisma.organization.deleteMany({ where: { slug: { startsWith: 'tgh-' } } }); await prisma.user.deleteMany({ where: { id: { in: Object.values(U) } } });
 }
 beforeAll(async () => {
   process.env.TELEGRAM_WEBHOOK_BASE = 'https://app.example.test'; await wipe();
   for (const id of Object.values(U)) await prisma.user.create({ data: { id, email: `${id}@th.test`, name: id, emailVerified: new Date() } });
-  orgA = (await prisma.organization.create({ data: { name: 'A', slug: 'th-a', kind: 'business', createdById: U.owner } })).id; orgB = (await prisma.organization.create({ data: { name: 'B', slug: 'th-b', kind: 'business', createdById: U.b } })).id;
+  orgA = (await prisma.organization.create({ data: { name: 'A', slug: 'tgh-a', kind: 'business', createdById: U.owner } })).id; orgB = (await prisma.organization.create({ data: { name: 'B', slug: 'tgh-b', kind: 'business', createdById: U.b } })).id;
   for (const r of ['owner', 'admin', 'manager', 'agent', 'viewer']) await prisma.membership.create({ data: { orgId: orgA, userId: (U as Record<string, string>)[r], role: r } });
   await prisma.membership.create({ data: { orgId: orgB, userId: U.b, role: 'owner' } });
   agentA = (await prisma.customAgent.create({ data: { userId: U.owner, orgId: orgA, kind: 'assistant', name: 'Front desk', status: 'active', publicKey: 'rva_thtestthtestthtest01', config: {} } })).id;

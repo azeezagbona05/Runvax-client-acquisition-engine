@@ -49,9 +49,9 @@ const P = (id: string) => ({ params: Promise.resolve({ id }) });
 type H = (r: NextRequest, c: { params: Promise<{ id: string }> }) => Promise<Response>;
 
 async function wipe() {
-  const orgs = (await prisma.organization.findMany({ where: { slug: { startsWith: 'tg-' } }, select: { id: true } })).map((o) => o.id);
+  const orgs = (await prisma.organization.findMany({ where: { slug: { startsWith: 'tgs-' } }, select: { id: true } })).map((o) => o.id);
   if (orgs.length) { await prisma.orgAuditLog.deleteMany({ where: { orgId: { in: orgs } } }); await prisma.telegramBot.deleteMany({ where: { orgId: { in: orgs } } }); await prisma.customAgent.deleteMany({ where: { orgId: { in: orgs } } }); }
-  await prisma.organization.deleteMany({ where: { slug: { startsWith: 'tg-' } } });
+  await prisma.organization.deleteMany({ where: { slug: { startsWith: 'tgs-' } } });
   await prisma.user.deleteMany({ where: { id: { startsWith: 'u_tg_' } } });
 }
 const mkAgent = (orgId: string, userId: string, name: string, status: string, kind = 'assistant') => prisma.customAgent.create({ data: { userId, orgId, kind, name, status, publicKey: 'rva_' + Math.random().toString(36).slice(2).padEnd(20, 'x').slice(0, 20), config: {} } }).then((a) => a.id);
@@ -60,7 +60,7 @@ beforeAll(async () => {
   process.env.TELEGRAM_WEBHOOK_BASE = 'https://app.example.test';
   await wipe();
   for (const id of Object.values(U)) await prisma.user.create({ data: { id, email: `${id}@tg.test`, name: id, emailVerified: new Date() } });
-  const mk = async (slug: string, members: Array<[string, string]>) => { const o = await prisma.organization.create({ data: { name: slug, slug: `tg-${slug}`, kind: 'business' } }); for (const [u, r] of members) await prisma.membership.create({ data: { orgId: o.id, userId: u, role: r } }); return o.id; };
+  const mk = async (slug: string, members: Array<[string, string]>) => { const o = await prisma.organization.create({ data: { name: slug, slug: `tgs-${slug}`, kind: 'business' } }); for (const [u, r] of members) await prisma.membership.create({ data: { orgId: o.id, userId: u, role: r } }); return o.id; };
   orgA = await mk('a', [[U.aOwner, 'owner'], [U.aAdmin, 'admin'], [U.aManager, 'manager'], [U.aAgent, 'agent']]); orgB = await mk('b', [[U.bOwner, 'owner']]);
   agentA = await mkAgent(orgA, U.aOwner, 'Receptionist A', 'active'); agentDraftA = await mkAgent(orgA, U.aOwner, 'Draft A', 'draft'); agentB = await mkAgent(orgB, U.bOwner, 'Receptionist B', 'active');
 });
