@@ -141,7 +141,7 @@ None.
 | client-acquisition/leads/route.ts |  | user | user |
 | client-acquisition/mcp-token/route.ts | GET,POST,DELETE | user | user |
 | client-acquisition/overview/route.ts |  | user | user |
-| client-acquisition/people/route.ts | GET,POST | user | user |
+| client-acquisition/people/route.ts | POST | user | user |
 | client-acquisition/pipeline/[leadId]/route.ts |  | user | user |
 | client-acquisition/replies/[id]/book/route.ts |  | user | user |
 | client-acquisition/replies/[id]/respond/route.ts |  | user | user |
@@ -178,7 +178,6 @@ None.
 | dashboard/summary/route.ts | GET | user | user |
 | decision-maker/lookup/route.ts | POST | user | user |
 | decision-maker/route.ts | POST,PUT,GET | user | user |
-| decision-maker/verify/route.ts | POST | user | user |
 | demo/route.ts | POST | user | user |
 | details/route.ts | GET | user | user |
 | emails/route.ts | GET | user | user |
@@ -208,7 +207,6 @@ None.
 | outreach-campaigns/[id]/route.ts | GET,PATCH,DELETE | user | user |
 | outreach-campaigns/[id]/send/route.ts | POST | user | user |
 | outreach-campaigns/[id]/test/route.ts | POST | user | user |
-| outreach-campaigns/[id]/verify/route.ts | GET,POST | user | user |
 | outreach-campaigns/[id]/whatsapp/route.ts | GET,POST | user | user |
 | outreach-campaigns/route.ts | POST | user | user |
 | outreach-drafts/[id]/dismiss/route.ts | POST | user | user |
@@ -243,8 +241,6 @@ None.
 | site-agent/[key]/feed.xml/route.ts | GET | public (allowlisted) | public widget protocol (agent key in the URL) |
 | site-agent/[key]/posts/route.ts | GET | public (allowlisted) | public widget protocol (agent key in the URL) |
 | site-status/route.ts | GET | public (allowlisted) | public maintenance / banner state |
-| snov/discover/route.ts | GET,POST | user | user |
-| snov/reveal/route.ts | POST | user | user |
 | support/tickets/[id]/route.ts | GET,POST,PATCH | user | user |
 | support/tickets/route.ts | GET,POST | user | user |
 | test-cse/route.ts | GET | admin | admin |

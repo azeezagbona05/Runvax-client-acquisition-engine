@@ -32,23 +32,15 @@ async function enginePeople(website: string): Promise<PersonFound[]> {
   return out;
 }
 
-/** GET — whether the email lookup is on for this account, and the email reveals left, so the page can say what a lookup costs. */
-export async function GET(req: NextRequest) {
-  const user = await requireCampaignUser(req);
-  if (!user.ok) return user.response;
-  return NextResponse.json({ credits: false, balance: null });
-}
-
 /**
- * POST { name, address?, website?, category?, max? } — the people at one business. Credit-based lookup first (paid plans),
- * then RUNVAX's own contact intelligence. Answers { people, via, note?, balance }.
+ * POST { name, address?, website?, category?, max? } — the people at one business. RUNVAX's own contact intelligence. Answers { people, via, note? }.
  */
 export async function POST(req: NextRequest) {
   const user = await requireCampaignUser(req);
   if (!user.ok) return user.response;
   if (!rateLimit(`acq-people:${user.userId}`, { maxRequests: 40, windowMs: 60_000 }).ok) return NextResponse.json({ error: 'Slow down: try again in a minute.' }, { status: 429 });
 
-  const b = await req.json().catch(() => null) as { name?: unknown; address?: unknown; website?: unknown; category?: unknown; max?: unknown; useCredits?: unknown } | null;
+  const b = await req.json().catch(() => null) as { name?: unknown; address?: unknown; website?: unknown; category?: unknown; max?: unknown } | null;
   const str = (v: unknown, n: number) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
   const name = str(b?.name, 160);
   if (!name) return NextResponse.json({ error: 'Business name required.' }, { status: 400 });
@@ -63,5 +55,5 @@ export async function POST(req: NextRequest) {
   await logAgent(user.userId, 'audience', `Looked up the people at ${name}`, result.people.length ? `${result.people.length} found.` : 'Nobody found.');
   // Be straight about why a search came back empty when the LinkedIn search is not switched on.
   const note = !result.people.length && !webSearchConfigured() ? `${result.note ?? 'No named people were found.'} Searching for LinkedIn profiles is not switched on yet.` : result.note;
-  return NextResponse.json({ ...result, ...(note ? { note } : {}), searchOn: webSearchConfigured(), balance: null });
+  return NextResponse.json({ ...result, ...(note ? { note } : {}), searchOn: webSearchConfigured() });
 }
