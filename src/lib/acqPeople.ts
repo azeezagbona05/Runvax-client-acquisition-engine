@@ -67,10 +67,43 @@ export function emailStateOf(status?: string): 'confirmed' | 'unconfirmed' {
   return status && /(^|[^a-z])valid\b|exists/i.test(status) && !/not[_ ]valid|invalid/i.test(status) ? 'confirmed' : 'unconfirmed';
 }
 
+
+// ── Junk names: button and heading text the site reader mistakes for a person ──────────────────────
+/** Words that make up buttons, menu items and headings ("Enquire Now", "Meet Our Team"). A name made only of these is not a person. */
+const UI_WORDS = new Set(('enquire enquiry enquiries inquire inquiry inquiries now today here submit subscribe login log sign signup register apply download view click find out discover explore request schedule appointment appointments whatsapp call book booking contact get learn read more meet our the team about us welcome services service home privacy policy terms cookie cookies menu search shop cart free quote offer info information visit chat message send email phone directions location locations gallery blog news careers career faq faqs support help join start started online order cta details detail see all view next previous back top page and for with your you we touch in on at of to').split(/\s+/));
+const BUSINESS_WORD = /\b(ltd|limited|plc|llc|inc|clinic|clinics|hospital|centre|center|pharmacy|company|group|enterprises?|studio|salon|dental|dentistry)\b/i;
+const HONORIFIC = /^(?:dr|mr|mrs|ms|miss|prof|engr|eng|barr|chief|pastor|pharm|hon|arc|alhaji|alhaja)\.?$/i;
+const NAMED_IN_TITLE = /\b((?:Dr|Mr|Mrs|Ms|Miss|Prof|Engr|Barr|Chief|Pastor|Pharm)\.?\s+[A-Z][a-z'’-]+(?:\s+[A-Z][a-z'’-]+){1,2})/;
+
+/** True when `raw` is page furniture or a business name rather than a person. Real names that merely contain one such word pass. */
+export function isJunkPersonName(raw: string): boolean {
+  const name = raw.replace(/\s+/g, ' ').trim();
+  if (name.length < 3) return true;
+  if (/[@/\\]/.test(name) || BUSINESS_WORD.test(name)) return true;
+  const words = name.toLowerCase().replace(/[.,:;!|]+/g, ' ').split(/\s+/).filter((w) => w && !HONORIFIC.test(w));
+  return words.length === 0 || words.every((w) => UI_WORDS.has(w));
+}
+
+const titleCase = (t: string) => (t === t.toUpperCase() ? t.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase()) : t);
+
+/** When the name slot holds junk but the title line has the real name ("MEET OUR LEAD DOCTOR Dr. Ighodalo Christopher"), pull it out. */
+export function salvageNameFromTitle(title: string): { name: string; title: string } | null {
+  const m = title.match(NAMED_IN_TITLE);
+  if (!m || isJunkPersonName(m[1])) return null;
+  const rest = title.replace(m[1], ' ').replace(/^\s*meet\s+(our|the)?\s*/i, '').replace(/\s+/g, ' ').replace(/^[,.:;|–—-]+|[,.:;|–—-]+$/g, '').trim();
+  return { name: m[1].trim(), title: titleCase(rest) };
+}
+
 /** One list of people: duplicates by name merged (keeping the one with an email), blanks dropped, capped. */
 export function tidyPeople(list: PersonFound[], max = MAX_PEOPLE): PersonFound[] {
   const by = new Map<string, PersonFound>();
-  for (const p of list) {
+  for (const raw of list) {
+    let p = raw;
+    if (clean(p.name, 120) && isJunkPersonName(p.name)) {
+      const fixed = salvageNameFromTitle(clean(p.title, 160));
+      if (!fixed) continue;
+      p = { ...p, name: fixed.name, title: fixed.title };
+    }
     const name = clean(p.name, 120);
     if (!name) continue;
     const email = p.email && EMAIL_OK.test(p.email) ? p.email.toLowerCase() : undefined;

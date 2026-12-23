@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { domainOf, emailStateOf, findPeople, tidyPeople, type PeopleDeps } from '@/lib/acqPeople';
+import { domainOf, emailStateOf, findPeople, isJunkPersonName, salvageNameFromTitle, tidyPeople, type PeopleDeps } from '@/lib/acqPeople';
 
 const input = { name: 'Bright Dental', address: '12 Admiralty Way, Lekki, Lagos', website: 'https://www.brightdental.ng/contact', category: 'Dentist', max: 5 };
 const cand = (name: string, title = 'Owner', extra = {}) => ({ name, title, source: 'website' as const, confidence: 'medium' as const, ...extra });
@@ -110,5 +110,26 @@ describe('mergePeople + engine', () => {
   it('survives the engine failing', async () => {
     const r = await findPeople({ name: 'X', website: 'https://brightdental.com', max: 5 }, { primary: null, fallback: async () => ({ candidates: [{ name: 'A B', title: 'Owner', source: 'x', confidence: 'high' } as never] }), engine: async () => { throw new Error('boom'); } });
     expect(r.people).toHaveLength(1);
+  });
+});
+
+describe('junk names from the site reader', () => {
+  it('rejects button and heading text, keeps real names that share a word', () => {
+    for (const j of ['Enquire Now', 'Contact Us', 'Book Now', 'Meet Our Team', 'Learn More', 'Get In Touch', 'Read More', 'Call Today', 'Bright Dental Clinic', 'Dr. Contact', 'info@clinic.ng']) expect(isJunkPersonName(j), j).toBe(true);
+    for (const ok of ['Dr. Folayemi Kola-Bankole', 'Taiwo Aleshinloye-Williams', 'Rita Akaigwe', 'Chief Emeka Okafor', 'John Meet', 'Grace Today']) expect(isJunkPersonName(ok), ok).toBe(false);
+  });
+  it('pulls the real name out of a title line', () => {
+    expect(salvageNameFromTitle('MEET OUR LEAD DOCTOR Dr. Ighodalo Christopher')).toEqual({ name: 'Dr. Ighodalo Christopher', title: 'Lead Doctor' });
+    expect(salvageNameFromTitle('Founder')).toBeNull();
+    expect(salvageNameFromTitle('Contact Us Dr. Now')).toBeNull();
+  });
+  it('tidyPeople drops junk, recovers the real person, and leaves real people alone', () => {
+    const out = tidyPeople([
+      { name: 'Enquire Now', title: 'MEET OUR LEAD DOCTOR Dr. Ighodalo Christopher', email: 'info@x.ng' },
+      { name: 'Book Now', title: 'Reception' },
+      { name: 'Dr. Folayemi Kola-Bankole', title: 'Founder and Lead Dentist' },
+    ]);
+    expect(out.map((p) => p.name)).toEqual(['Dr. Folayemi Kola-Bankole', 'Dr. Ighodalo Christopher']);
+    expect(out.find((p) => p.name.includes('Ighodalo'))).toMatchObject({ title: 'Lead Doctor', email: 'info@x.ng' });
   });
 });
