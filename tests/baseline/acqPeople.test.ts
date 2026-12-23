@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { domainOf, emailStateOf, findPeople, isJunkPersonName, salvageNameFromTitle, tidyPeople, type PeopleDeps } from '@/lib/acqPeople';
+import { domainOf, emailStateOf, fillMissingStatuses, findPeople, isJunkPersonName, salvageNameFromTitle, tidyPeople, type PeopleDeps } from '@/lib/acqPeople';
 
 const input = { name: 'Bright Dental', address: '12 Admiralty Way, Lekki, Lagos', website: 'https://www.brightdental.ng/contact', category: 'Dentist', max: 5 };
 const cand = (name: string, title = 'Owner', extra = {}) => ({ name, title, source: 'website' as const, confidence: 'medium' as const, ...extra });
@@ -131,5 +131,34 @@ describe('junk names from the site reader', () => {
     ]);
     expect(out.map((p) => p.name)).toEqual(['Dr. Folayemi Kola-Bankole', 'Dr. Ighodalo Christopher']);
     expect(out.find((p) => p.name.includes('Ighodalo'))).toMatchObject({ title: 'Lead Doctor', email: 'info@x.ng' });
+  });
+});
+
+describe('fillMissingStatuses (free mail-server check)', () => {
+  const p = (name: string, over: Record<string, unknown> = {}) => ({ name, title: 'Owner', ...over });
+
+  it('checks only people with an email and no status, and keeps everyone else as they were', async () => {
+    const check = vi.fn(async (e: string) => ({ status: e.startsWith('dead') ? 'INVALID' : 'UNVERIFIED', statusNote: 'note' }));
+    const list = [p('A', { email: 'a@x.com' }), p('B', { email: 'dead@gone.example' }), p('C'), p('D', { email: 'd@x.com', status: 'LIKELY_VALID' })];
+    const out = await fillMissingStatuses(list, check);
+    expect(check).toHaveBeenCalledTimes(2);
+    expect(out.map((x) => x.status)).toEqual(['UNVERIFIED', 'INVALID', undefined, 'LIKELY_VALID']);
+  });
+
+  it('passes whether the address was published', async () => {
+    const check = vi.fn(async (_e: string, _published: boolean) => ({ status: 'LIKELY_VALID' }));
+    await fillMissingStatuses([p('A', { email: 'a@x.com', emailBasis: 'published' }), p('B', { email: 'b@x.com', emailBasis: 'guess' })], check);
+    expect(check.mock.calls.map((c) => c[1])).toEqual([true, false]);
+  });
+
+  it('leaves a person alone when the check fails or cannot finish', async () => {
+    const out = await fillMissingStatuses([p('A', { email: 'a@x.com' }), p('B', { email: 'b@x.com' })], async (e) => { if (e === 'a@x.com') throw new Error('dns down'); return { status: 'UNKNOWN' }; });
+    expect(out.map((x) => x.status)).toEqual([undefined, undefined]);
+  });
+
+  it('checks at most the first dozen', async () => {
+    const check = vi.fn(async () => ({ status: 'UNVERIFIED' }));
+    await fillMissingStatuses(Array.from({ length: 20 }, (_, i) => p(`P${i}`, { email: `p${i}@x.com` })), check);
+    expect(check).toHaveBeenCalledTimes(12);
   });
 });

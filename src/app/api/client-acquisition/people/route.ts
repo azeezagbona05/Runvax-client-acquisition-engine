@@ -3,7 +3,7 @@ import { requireCampaignUser } from '@/lib/campaignAuth';
 import { rateLimit } from '@/lib/rateLimiter';
 // RUNVAX's own contact intelligence (the decision-maker finder), used as it is. Its free sources only.
 import { findDecisionMakers } from '@/lib/dmFinder';
-import { findPeople, MAX_PEOPLE } from '@/lib/acqPeople';
+import { findPeople, fillMissingStatuses, MAX_PEOPLE } from '@/lib/acqPeople';
 import { logAgent } from '@/lib/acqReplies';
 import { webSearchConfigured } from '@/lib/webSearch';
 import { emailStatusOf, runEngine } from '@/lib/emailEngineApp';
@@ -58,6 +58,8 @@ export async function POST(req: NextRequest) {
     { name, address: str(b?.address, 300), website: str(b?.website, 300), category: str(b?.category, 80), max },
     { primary: null, fallback: (ctx) => findDecisionMakers(ctx, { deep: false }), engine: enginePeople },
   );
+  // The free mail-server check for anyone whose email has no status yet (the finder's people; the engine's already have one).
+  result.people = await fillMissingStatuses(result.people, emailStatusOf);
   await logAgent(user.userId, 'audience', `Looked up the people at ${name}`, result.people.length ? `${result.people.length} found.` : 'Nobody found.');
   // Be straight about why a search came back empty when the LinkedIn search is not switched on.
   const note = !result.people.length && !webSearchConfigured() ? `${result.note ?? 'No named people were found.'} Searching for LinkedIn profiles is not switched on yet.` : result.note;
