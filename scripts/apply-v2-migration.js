@@ -99,7 +99,13 @@ const MIGRATIONS = [
   { dir: '50_lead_lists', tables: ['LeadList', 'LeadListItem'], columns: [] },
   { dir: '53_enrichment_jobs', tables: ['EnrichmentJob', 'EnrichmentItem'], columns: [] },
   { dir: '49_org_email_credits', tables: ['OrgEmailWallet'], columns: [], extraColumns: ['EmailCreditLedger.orgId'] },
+  { dir: '54_activity_logs', tables: [], columns: [], extraColumns: ['OrgAuditLog.actorRole', 'OrgAuditLog.actorLabel', 'OrgAuditLog.category', 'OrgAuditLog.stream', 'OrgAuditLog.dedupeKey', 'OrgAuditLog.targetName', 'OrgAuditLog.description', 'OrgAuditLog.beforeState', 'OrgAuditLog.afterState', 'OrgAuditLog.outcome', 'OrgAuditLog.requestId', 'OrgAuditLog.userAgent'], indexes: ['OrgAuditLog.OrgAuditLog_dedupeKey_key', 'OrgAuditLog.OrgAuditLog_orgId_stream_at_idx'] },
+  { dir: '55_telegram_bot_studio', tables: ['TelegramBot', 'TelegramUpdate', 'TelegramContact'], columns: [] },
+  { dir: '56_telegram_contact_crm_link', tables: [], columns: [], extraColumns: ['TelegramContact.crmContactId'], indexes: ['TelegramContact.TelegramContact_crmContactId_idx'] },
+  { dir: '57_telegram_update_range_index', tables: [], columns: [], indexes: ['TelegramUpdate.TelegramUpdate_botId_receivedAt_idx'] },
 ];
+// --only=54,55 limits the run to migrations whose directory starts with one of those numbers.
+const ONLY = (process.argv.find((a) => a.startsWith('--only=')) || '').slice(7).split(',').filter(Boolean);
 
 (async () => {
   const db = new PrismaClient();
@@ -111,14 +117,18 @@ const MIGRATIONS = [
 
     const pending = [];
     for (const m of MIGRATIONS) {
+      if (ONLY.length && !ONLY.some((n) => m.dir.startsWith(n + '_'))) continue;
       const tables = await tablesNow();
       const cols = m.columns.length ? await colsNow() : [];
       const haveT = m.tables.filter((t) => tables.includes(t)).length;
       // `extraColumns` are 'Table.column' pairs on any table (migration 24 alters User and Payment); plain `columns` stay OutreachLead-only.
       const extra = m.extraColumns ?? [];
       const extraNow = extra.length ? (await db.$queryRawUnsafe("SELECT CONCAT(table_name, '.', column_name) AS c FROM information_schema.columns WHERE table_schema = DATABASE()")).map((r) => r.c || r.C) : [];
-      const haveC = m.columns.filter((c) => cols.includes(c)).length + extra.filter((c) => extraNow.includes(c)).length;
-      const total = m.tables.length + m.columns.length + extra.length;
+      // `indexes` are 'Table.index' pairs (migration 57 only adds an index, so there is no table or column to look for).
+      const idx = m.indexes ?? [];
+      const idxNow = idx.length ? (await db.$queryRawUnsafe("SELECT DISTINCT CONCAT(table_name, '.', index_name) AS c FROM information_schema.statistics WHERE table_schema = DATABASE()")).map((r) => r.c || r.C) : [];
+      const haveC = m.columns.filter((c) => cols.includes(c)).length + extra.filter((c) => extraNow.includes(c)).length + idx.filter((c) => idxNow.includes(c)).length;
+      const total = m.tables.length + m.columns.length + extra.length + idx.length;
       if (haveT + haveC === total) { console.log(`${m.dir}: already applied.`); continue; }
       if (haveT + haveC > 0) { console.error(`${m.dir}: partly applied (${haveT + haveC} of ${total} objects exist). Stopping so nothing is changed by guesswork.`); process.exit(1); }
       // Migration 6 builds on migration 5's tables.
@@ -127,7 +137,7 @@ const MIGRATIONS = [
       // Dry-run the ordering: migration 5 must run before the check for 6 can see its tables, so apply as we go.
       if (!process.argv.includes('--yes')) {
         const rl = require('readline').createInterface({ input: process.stdin, output: process.stdout });
-        const what = [...m.tables.map((t) => `table ${t}`), ...m.columns.map((c) => `column OutreachLead.${c}`), ...(m.extraColumns ?? []).map((c) => `column ${c}`)].join(', ');
+        const what = [...m.tables.map((t) => `table ${t}`), ...m.columns.map((c) => `column OutreachLead.${c}`), ...(m.extraColumns ?? []).map((c) => `column ${c}`), ...(m.indexes ?? []).map((c) => `index ${c}`)].join(', ');
         const ans = await new Promise((r) => rl.question(`Apply ${m.dir} to '${name}' (adds ${what})? Type YES: `, r));
         rl.close();
         if (ans.trim() !== 'YES') { console.log('Cancelled.'); process.exit(1); }
