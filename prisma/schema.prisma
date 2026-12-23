@@ -3393,6 +3393,7 @@ model LeadList {
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
   items       LeadListItem[]
+  enrichmentJobs EnrichmentJob[]
 
   @@unique([orgId, nameKey])
   @@index([orgId, updatedAt])
@@ -3476,4 +3477,52 @@ model OrgDnsRecord {
 
   @@index([domainId])
   @@index([orgId])
+}
+
+// ───── Queued enrichment of saved lists (migration 53) ───────────────────────────────────────────────────────────
+/// One bulk operation on a saved list: "find_email" (read each business's own public website for a published address) or "verify_email"
+/// (DNS-level check of addresses already saved). Finding and verifying are separate jobs. One OPEN job per list and kind (openKey).
+/// Progress lives on the per-item rows, so a retry or a crashed worker only redoes what is not done: nothing is processed or charged twice.
+model EnrichmentJob {
+  id          String           @id @default(cuid())
+  orgId       String           @db.VarChar(191)
+  listId      String
+  list        LeadList         @relation(fields: [listId], references: [id], onDelete: Cascade)
+  createdById String           @db.VarChar(191)
+  kind        String           @db.VarChar(12)
+  openKey     String?          @unique @db.VarChar(120)
+  // queued | running | done | failed | canceled
+  status      String           @default("queued") @db.VarChar(10)
+  total       Int              @default(0)
+  estimate    Json?
+  runAfter    DateTime         @default(now())
+  lockedUntil DateTime?
+  error       String?          @db.VarChar(300)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  finishedAt  DateTime?
+  items       EnrichmentItem[]
+
+  @@index([status, runAfter])
+  @@index([orgId, listId])
+}
+
+model EnrichmentItem {
+  id        String        @id @default(cuid())
+  jobId     String
+  job       EnrichmentJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  orgId     String        @db.VarChar(191)
+  itemId    String        @db.VarChar(191)
+  // pending | done | failed
+  status    String        @default("pending") @db.VarChar(8)
+  attempts  Int           @default(0)
+  // found | not_found | verified | unverified | invalid
+  outcome   String?       @db.VarChar(12)
+  // where each value came from: { email, status, basis, sourceUrl, method }
+  result    Json?
+  error     String?       @db.VarChar(300)
+  updatedAt DateTime      @updatedAt
+
+  @@unique([jobId, itemId])
+  @@index([jobId, status])
 }

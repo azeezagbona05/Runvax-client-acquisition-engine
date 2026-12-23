@@ -24,6 +24,7 @@
 //   28_org_integrations_prospects -> Prospect.orgId, OutreachCampaign.senderKind (default 'personal'), new tables OrgIntegration, OrgBrief (multi-tenant phase 2, tranche 2b)
 //   30,31,33,34,35        -> CRM: new Crm* tables, plus columns on those tables only
 //   45_campaign_funnel -> CampaignStudio.funnel (JSON, nullable: receptionist + sequences attached to a campaign)
+//   53_enrichment_jobs -> EnrichmentJob, EnrichmentItem (new tables: queued find/verify email jobs on saved lists)
 //   50_lead_lists -> LeadList, LeadListItem (new tables)
 //   49_org_email_credits -> EmailCreditLedger.orgId (+ unique/index), OrgEmailWallet (shared organization credit pool; moves existing history and balances to personal orgs)
 //   50_visibility_webhooks -> ContentWebhook, ContentWebhookDelivery (new tables)
@@ -96,6 +97,7 @@ const MIGRATIONS = [
   { dir: '52_org_domains_dns', tables: ['OrgDomain', 'OrgDnsRecord'], columns: [] },
   { dir: '50_visibility_webhooks', tables: ['ContentWebhook', 'ContentWebhookDelivery'], columns: [] },
   { dir: '50_lead_lists', tables: ['LeadList', 'LeadListItem'], columns: [] },
+  { dir: '53_enrichment_jobs', tables: ['EnrichmentJob', 'EnrichmentItem'], columns: [] },
   { dir: '49_org_email_credits', tables: ['OrgEmailWallet'], columns: [], extraColumns: ['EmailCreditLedger.orgId'] },
 ];
 

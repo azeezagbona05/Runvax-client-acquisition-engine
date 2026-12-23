@@ -5,6 +5,7 @@ import { Download, Linkedin, Loader2, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useAcq } from '@/components/acq/AcqProvider';
 import { Card, EmptyState } from '@/components/acq/ui';
+import EnrichPanel from '@/components/acq/EnrichPanel';
 
 type ListRow = { id: string; name: string; description: string | null; count: number; updatedAt: string };
 type Item = { id: string; kind: string; name: string; title: string | null; company: string | null; website: string | null; email: string | null; emailStatus: string | null; emailBasis: string | null; phone: string | null; linkedinUrl: string | null; source: string };
@@ -81,6 +82,7 @@ export default function LeadListsPage() {
               <button type="button" className="acq-btn acq-btn-primary acq-btn-sm" disabled={!target || busy} onClick={() => void toCampaign()}>{busy ? <Loader2 size={14} className="animate-spin" /> : null} Add list to campaign</button>
             </span>}
           </div>
+          <EnrichPanel listId={open} canWrite={detail.canWrite} onChanged={() => { void loadDetail(); void loadLists(); }} />
           {detail.items.length === 0 ? <EmptyState title="Nothing here" body="No prospects match." /> : (
             <div style={{ overflowX: 'auto' }}>
               <table className="acq-table" style={{ minWidth: 820 }}>
