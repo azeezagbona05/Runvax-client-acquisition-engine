@@ -23,3 +23,9 @@ export function setPrefersV2(on: boolean): void {
 export function homeRedirect(o: { pathname: string; cookie?: string | null; signedIn: boolean }): string | null {
   return o.pathname === '/' && o.cookie === '1' && o.signedIn ? LANDING_HOME : null;
 }
+
+/**
+ * Whether the classic-page invitation to RUNVAX 2.0 (top banner, popup, floating button) belongs on this page. The settings area
+ * (API keys, domains, webhooks...) is used from RUNVAX 2.0 itself, so an invitation to "switch" there only covers the form.
+ */
+export const invitesToV2 = (pathname: string): boolean => !(pathname === '/settings' || pathname.startsWith('/settings/'));
