@@ -5,7 +5,7 @@
   if (window.RunvaxForms && window.RunvaxForms.__v) return;
   var me = document.currentScript;
   var BASE = (function () { try { return new URL(me && me.src ? me.src : 'https://runvax.com/embed/form.js').origin; } catch (e) { return 'https://runvax.com'; } })();
-  var CSS = ':host{display:block;font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#1f2937}*{box-sizing:border-box}form{display:grid;gap:12px;max-width:520px}label{display:grid;gap:4px;font-size:14px;font-weight:600}input,textarea,select{font:inherit;font-weight:400;padding:10px 12px;border:1px solid #cbd5e1;border-radius:8px;width:100%;background:#fff;color:#111827}textarea{min-height:96px;resize:vertical}input:focus,textarea:focus,select:focus{outline:2px solid var(--c);outline-offset:1px}.bad input,.bad textarea,.bad select{border-color:#b91c1c}.err{color:#b91c1c;font-size:13px;font-weight:400}.chk{display:flex;gap:8px;align-items:flex-start;font-weight:400;font-size:14px}.chk input{width:auto;margin-top:3px}button{font:inherit;font-weight:600;padding:12px 18px;border:0;border-radius:8px;background:var(--c);color:#fff;cursor:pointer}button[disabled]{opacity:.6;cursor:default}.hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}.ok{padding:16px;border-radius:8px;background:#ecfdf5;color:#065f46}.top{color:#b91c1c;font-size:14px}';
+  var CSS = ':host{display:block;font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#1f2937}*{box-sizing:border-box}form{display:grid;gap:12px;max-width:520px}label{display:grid;gap:4px;font-size:14px;font-weight:600}input,textarea{font:inherit;font-weight:400;padding:10px 12px;border:1px solid #cbd5e1;border-radius:8px;width:100%;background:#fff;color:#111827}textarea{min-height:96px;resize:vertical}input:focus,textarea:focus{outline:2px solid var(--c);outline-offset:1px}.bad input,.bad textarea{border-color:#b91c1c}.err{color:#b91c1c;font-size:13px;font-weight:400}.chk{display:flex;gap:8px;align-items:flex-start;font-weight:400;font-size:14px}.chk input{width:auto;margin-top:3px}button{font:inherit;font-weight:600;padding:12px 18px;border:0;border-radius:8px;background:var(--c);color:#fff;cursor:pointer}button[disabled]{opacity:.6;cursor:default}.hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}.ok{padding:16px;border-radius:8px;background:#ecfdf5;color:#065f46}.top{color:#b91c1c;font-size:14px}';
   var NAMES = { name: 'name', email: 'email', phone: 'tel', message: '' };
 
   // Inside the RUNVAX frame the "page" is the website that holds the frame; it passes its address and tags in the frame's address.
@@ -64,21 +64,11 @@
     if (host.getAttribute('data-color') && /^#[0-9a-f]{6}$/i.test(host.getAttribute('data-color'))) box.style.setProperty('--c', host.getAttribute('data-color')); else box.style.setProperty('--c', '#7c3aed');
     var form = el('form', { novalidate: '' }), inputs = {}, errs = {};
     f.fields.forEach(function (fd) {
-      var type = fd.type || ({ name: 'text', email: 'email', phone: 'phone', message: 'textarea' })[fd.key] || 'text';
-      var inp, lab;
-      if (type === 'checkbox') {
-        lab = el('label', { class: 'chk' }); inp = el('input', { name: fd.key, type: 'checkbox' }); lab.appendChild(inp); lab.appendChild(document.createTextNode(fd.label + (fd.required ? ' *' : '')));
-      } else {
-        lab = el('label'); lab.appendChild(document.createTextNode(fd.label + (fd.required ? ' *' : '')));
-        if (type === 'textarea') inp = el('textarea', { name: fd.key, maxlength: '1000' });
-        else if (type === 'select') { inp = el('select', { name: fd.key }); inp.appendChild(el('option', { value: '' }, 'Choose…')); (fd.options || []).forEach(function (o) { inp.appendChild(el('option', { value: o }, o)); }); }
-        else { inp = el('input', { name: fd.key, type: type === 'email' ? 'email' : type === 'phone' ? 'tel' : type === 'number' ? 'number' : type === 'date' ? 'date' : 'text', maxlength: '200' }); if (type === 'number') inp.setAttribute('step', 'any'); }
-        if (fd.placeholder && type !== 'select') inp.setAttribute('placeholder', fd.placeholder);
-        if (NAMES[fd.key]) inp.setAttribute('autocomplete', NAMES[fd.key]);
-        lab.appendChild(inp);
-      }
+      var lab = el('label'); lab.appendChild(document.createTextNode(fd.label + (fd.required ? ' *' : '')));
+      var inp = fd.key === 'message' ? el('textarea', { name: fd.key, maxlength: '1000' }) : el('input', { name: fd.key, type: fd.key === 'email' ? 'email' : fd.key === 'phone' ? 'tel' : 'text', maxlength: '200' });
+      if (NAMES[fd.key]) inp.setAttribute('autocomplete', NAMES[fd.key]);
       var er = el('span', { class: 'err', role: 'alert' }); er.hidden = true;
-      lab.appendChild(er); form.appendChild(lab); inputs[fd.key] = inp; errs[fd.key] = { lab: lab, er: er };
+      lab.appendChild(inp); lab.appendChild(er); form.appendChild(lab); inputs[fd.key] = inp; errs[fd.key] = { lab: lab, er: er };
     });
     var hp = el('div', { class: 'hp', 'aria-hidden': 'true' }); var hpi = el('input', { name: 'website', tabindex: '-1', autocomplete: 'off' }); hp.appendChild(hpi); form.appendChild(hp);
     var cl = el('label', { class: 'chk' }); var cb = el('input', { type: 'checkbox', name: 'consent' }); cl.appendChild(cb); cl.appendChild(document.createTextNode(f.consentText)); var cer = el('span', { class: 'err', role: 'alert' }); cer.hidden = true; cl.appendChild(cer); form.appendChild(cl);
@@ -97,7 +87,7 @@
       e.preventDefault(); clear();
       var data = { consent: cb.checked, website: hpi.value, submissionId: sid, token: token, attribution: attribution(), pageUrl: pageUrl() };
       var bad = [];
-      f.fields.forEach(function (fd) { var i = inputs[fd.key]; var v = i.type === 'checkbox' ? i.checked : i.value.trim(); data[fd.key] = v; if (fd.required && !v) bad.push(fd.key); });
+      f.fields.forEach(function (fd) { var v = inputs[fd.key].value.trim(); data[fd.key] = v; if (fd.required && !v) bad.push(fd.key); });
       if (!cb.checked) bad.push('consent');
       if (bad.length) { mark(bad); top.textContent = 'Please check the highlighted details.'; top.hidden = false; return; }
       btn.disabled = true; btn.textContent = 'Sending…';

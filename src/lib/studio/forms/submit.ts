@@ -4,9 +4,9 @@ import { cleanText, normEmail, normPhone } from '@/lib/crm/core/normalize';
 import { sanitizeBrief } from '../sanitize';
 import { notifyNewCampaignLead } from '../notify';
 import { recordEvent } from '../tracking/record';
-import { isCustomKey, type FormField, type PageContent } from '../page/content';
+import type { PageContent } from '../page/content';
 
-export const MAX_BODY = 16_000;
+export const MAX_BODY = 8_000;
 export const HOURLY_PAGE_CAP = 300;
 const ID_RE = /^[A-Za-z0-9_-]{16,64}$/;
 
@@ -19,20 +19,6 @@ export function hostOfReferrer(v: unknown): string | null {
 export function cleanAttribution(raw: unknown): Attribution {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   return { referrerHost: hostOfReferrer(r.referrer), utmSource: utm(r.utm_source), utmMedium: utm(r.utm_medium), utmCampaign: utm(r.utm_campaign), utmContent: utm(r.utm_content), utmTerm: utm(r.utm_term) };
-}
-
-/**
- * One answer to a question the business added. Returns the text to keep ('' = left blank) or null when it is not acceptable. The visitor can only answer what
- * the form offers: a dropdown answer must be one of its listed choices, a number must be a number, a date must be a real date.
- */
-export function cleanAnswer(f: FormField, v: unknown): string | null {
-  if (f.type === 'checkbox') return v === true || v === 'true' || v === 'on' ? 'Yes' : '';
-  const t = typeof v === 'string' ? v.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').trim() : typeof v === 'number' && Number.isFinite(v) ? String(v) : '';
-  if (!t) return '';
-  if (f.type === 'select') return f.options.includes(t) ? t : null;
-  if (f.type === 'number') return /^-?\d{1,15}([.,]\d{1,6})?$/.test(t) ? t.replace(',', '.') : null;
-  if (f.type === 'date') return /^\d{4}-\d{2}-\d{2}$/.test(t) && !Number.isNaN(Date.parse(`${t}T00:00:00Z`)) ? t : null;
-  return t.slice(0, f.type === 'textarea' ? 1000 : 300);
 }
 
 export type CaptureResult = { status: number; body: { ok: boolean; message?: string; error?: string; fields?: string[] } };
@@ -74,18 +60,9 @@ export async function acceptSubmission(t: SubmitTarget, b: Record<string, unknow
   const name = cleanText(val('name'), 200); const emailRaw = cleanText(val('email'), 190); const phoneRaw = cleanText(val('phone'), 40); const message = cleanText(val('message'), 1000);
   const email = normEmail(emailRaw); const phone = normPhone(phoneRaw);
   const bad: string[] = [];
-  // Questions the business added: validated against that question's own type and choices, never trusted as sent.
-  const answers: Array<{ label: string; value: string }> = [];
-  for (const f of t.form.fields) {
-    if (!isCustomKey(f.key)) continue;
-    const a = cleanAnswer(f, b[f.key]);
-    if (a === null || (f.required && !a)) { bad.push(f.key); continue; }
-    if (a) answers.push({ label: f.label, value: a });
-  }
   if (emailRaw && !email) bad.push('email');
   if (phoneRaw && !phone) bad.push('phone');
   for (const f of t.form.fields) {
-    if (isCustomKey(f.key)) continue;
     const have = f.key === 'name' ? name : f.key === 'email' ? email : f.key === 'phone' ? phone : message;
     if (f.required && !have && !bad.includes(f.key)) bad.push(f.key);
   }
@@ -105,7 +82,7 @@ export async function acceptSubmission(t: SubmitTarget, b: Record<string, unknow
     r = await recordEnquiry(t.orgId, { name, email, phone, source: 'campaign', sourceRef: `${t.studioId}:${sid}`, service: brief.offer || t.studioName, summary: message ?? `Enquiry from the "${t.studioName}" ${what}`, message });
   } catch (e) { if (e instanceof CrmError) return fail(400, 'We could not save your details. Please check them and try again.'); throw e; }
 
-  const lines = [`Campaign: ${t.studioName}`, t.landingPath ? `Page: ${t.landingPath}` : `Form: ${t.formName}`, ...(t.pageUrl ? [`Sent from: ${t.pageUrl}`] : []), ...(answers.length ? ['Answers:', ...answers.map((a) => `- ${a.label.replace(/[\r\n]+/g, ' ')}: ${a.value.replace(/[\r\n]+/g, ' ')}`)] : []), `Referrer: ${attr.referrerHost ?? 'none (direct or hidden)'}`, ...(['utmSource', 'utmMedium', 'utmCampaign', 'utmContent', 'utmTerm'] as const).map((k) => `${k.replace('utm', 'utm_').toLowerCase()}: ${attr[k] ?? '-'}`), `Submitted: ${now.toISOString()}`, `Consent given: "${t.form.consentText}"`];
+  const lines = [`Campaign: ${t.studioName}`, t.landingPath ? `Page: ${t.landingPath}` : `Form: ${t.formName}`, ...(t.pageUrl ? [`Sent from: ${t.pageUrl}`] : []), `Referrer: ${attr.referrerHost ?? 'none (direct or hidden)'}`, ...(['utmSource', 'utmMedium', 'utmCampaign', 'utmContent', 'utmTerm'] as const).map((k) => `${k.replace('utm', 'utm_').toLowerCase()}: ${attr[k] ?? '-'}`), `Submitted: ${now.toISOString()}`, `Consent given: "${t.form.consentText}"`];
   await logInteraction(prisma, { orgId: t.orgId, contactId: r.contactId, leadId: r.leadId, kind: 'system', summary: `Submitted the "${t.studioName}" ${what}`.slice(0, 600), body: lines.join('\n'), refType: 'campaign', refId: t.studioId, at: now });
   try {
     await prisma.campaignSubmission.create({ data: { orgId: t.orgId, studioId: t.studioId, formId: t.formId, pageId: t.pageId, submissionId: sid, contactId: r.contactId, leadId: r.leadId, createdContact: r.createdContact, createdLead: r.createdLead, campaignName: t.studioName.slice(0, 160), landingPath: t.landingPath, pageUrl: t.pageUrl, ...attr, consentText: t.form.consentText, consentAt: now } });
@@ -115,6 +92,6 @@ export async function acceptSubmission(t: SubmitTarget, b: Record<string, unknow
     const kinds = [['form_submitted', `sub:${sid}`], ...(brief.objective === 'appointments' ? [['appointment_requested', `apt:${sid}`]] : [])] as const;
     for (const [kind, eventId] of kinds) await recordEvent(t, kind as 'form_submitted' | 'appointment_requested', eventId, visitor, attr, now).catch(() => null);
   }
-  if (r.createdLead) void notifyNewCampaignLead({ orgId: t.orgId, campaign: t.studioName, via: what, name, email, phone, message, answers }).catch(() => null);
+  if (r.createdLead) void notifyNewCampaignLead({ orgId: t.orgId, campaign: t.studioName, via: what, name, email, phone, message }).catch(() => null);
   return thanks;
 }
