@@ -9,8 +9,8 @@ describe('integrations', () => {
     ]);
     expect(PRIORITY_ORDER).toEqual(['Critical', 'High', 'Medium']);
   });
-  it('every integration can be connected: a form, a sign-in, or a settings page', () => {
-    for (const i of INTEGRATIONS) expect(Boolean(i.fields?.length || i.oauth || i.settingsHref), i.id).toBe(true);
+  it('every integration can be connected: a form, a sign-in, a guided setup, or a settings page', () => {
+    for (const i of INTEGRATIONS) expect(Boolean(i.fields?.length || i.oauth || i.guided || i.settingsHref), i.id).toBe(true);
   });
   it('encrypts stored keys and refuses tampered or foreign data', () => {
     process.env.NEXTAUTH_SECRET = 'test-secret';

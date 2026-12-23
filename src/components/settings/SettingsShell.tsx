@@ -3,17 +3,14 @@
 import type { ReactNode } from 'react';
 import { findItem } from '@/lib/settingsNav';
 import { ROLE_LABEL, useOrg } from '@/context/OrgContext';
-import SettingsRail, { LEGACY_GROUPS, orgRailGroups } from '@/components/settings/SettingsRail';
+import SettingsRail, { settingsRailGroups } from '@/components/settings/SettingsRail';
 
 /** Menu + content frame for the organization sections. It is the same frame and the same menu as the main Settings page; the server re-checks the organization on every call. */
 export default function SettingsShell({ current, children }: { current: string; children: ReactNode }) {
   const { active } = useOrg();
   const role = active?.role ?? null;
   const item = findItem(current);
-  const groups = [
-    ...orgRailGroups(role),
-    ...LEGACY_GROUPS.map((g) => ({ label: g.label, items: g.items.map((i) => ({ ...i, href: `/client-acquisition/settings?tab=${i.id}` })) })),
-  ];
+  const groups = settingsRailGroups(role);
   return (
     <div className="acq-stack">
       <div className="w-full">
