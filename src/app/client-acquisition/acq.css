@@ -92,6 +92,11 @@ button.acq-nav-item { background: transparent; font-family: inherit; }
 .acq-content { padding: 8px 28px 40px; max-width: 1480px; margin: 0 auto; min-width: 0; }
 /* A page's vertical stack. minmax(0,1fr) lets wide tables scroll inside their card instead of stretching the page. */
 .acq-stack { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+/* Overview: the mailbox warning follows the cards in the page so phones do not jump; wider screens show it above them. */
+@media (min-width: 768px) {
+  .acq-overview > .acq-overview-head { order: -3; }
+  .acq-overview > .acq-notice, .acq-overview > .acq-warn { order: -2; }
+}
 
 /* Stat cards */
 .acq-stat { display: flex; align-items: center; gap: 14px; padding: 16px 16px; min-width: 0; }

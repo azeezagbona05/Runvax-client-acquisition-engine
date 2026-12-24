@@ -56,7 +56,9 @@ export default function AcqProvider({ children }: { children: ReactNode }) {
     }
   }, [days]);
 
-  useEffect(() => { if (status !== 'loading') void reload(); }, [status, reload]);
+  // Asked at once, without waiting for the session: the server decides who is signed in. Asked again if that turns out to be nobody, or changes.
+  const signedOut = status === 'unauthenticated';
+  useEffect(() => { void reload(); }, [signedOut, reload]);
 
   // Keep the numbers fresh while the tab is open: opens and clicks arrive on their own.
   useEffect(() => {

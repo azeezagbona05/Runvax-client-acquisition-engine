@@ -1,4 +1,4 @@
-const CACHE = 'prospect-ai-v1';
+const CACHE = 'prospect-ai-v2'; // a new name clears anything an older worker stored
 const OFFLINE_URLS = ['/'];
 
 self.addEventListener('install', (e) => {
@@ -23,6 +23,8 @@ self.addEventListener('fetch', (e) => {
   // Only cache same-origin non-API requests
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/api/')) return;
+  // CRM pages can arrive with customer details already in them; they are never stored on the device.
+  if (url.pathname === '/crm' || url.pathname.startsWith('/crm/')) return;
 
   e.respondWith(
     fetch(e.request)
