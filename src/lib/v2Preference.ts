@@ -23,3 +23,9 @@ export const CLASSIC_ENTRY_PATHS = ['/', '/find'];
 export function homeRedirect(_o: { pathname: string; signedIn: boolean }): string | null {
   return null;
 }
+
+/**
+ * Whether the classic-page invitation to RUNVAX 2.0 (top banner, popup, floating button) belongs on this page. The settings area
+ * (API keys, domains, webhooks...) is used from RUNVAX 2.0 itself, so an invitation to "switch" there only covers the form.
+ */
+export const invitesToV2 = (pathname: string): boolean => !(pathname === '/settings' || pathname.startsWith('/settings/'));

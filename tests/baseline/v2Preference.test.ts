@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { homeRedirect, prefersV2, setPrefersV2 } from '@/lib/v2Preference';
+import { homeRedirect, invitesToV2, prefersV2, setPrefersV2 } from '@/lib/v2Preference';
 import { markSwitched } from '@/lib/celebrate';
 
 /** A tiny cookie jar that behaves like document.cookie for the parts the code uses. */
@@ -46,5 +46,14 @@ describe('the classic entry pages', () => {
     expect(homeRedirect({ pathname: '/', signedIn: true })).toBeNull();
     expect(homeRedirect({ pathname: '/find', signedIn: true })).toBeNull();
     expect(homeRedirect({ pathname: '/', signedIn: false })).toBeNull();
+  });
+});
+
+describe('invitesToV2', () => {
+  it('keeps the RUNVAX 2.0 invitation off the settings area', () => {
+    for (const p of ['/settings', '/settings/api-keys', '/settings/domains', '/settings/webhooks']) expect(invitesToV2(p), p).toBe(false);
+  });
+  it('still invites on the classic pages, including look-alike paths', () => {
+    for (const p of ['/', '/dashboard', '/campaigns', '/settingsx', '/account/settings', '/pricing']) expect(invitesToV2(p), p).toBe(true);
   });
 });
