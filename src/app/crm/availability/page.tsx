@@ -23,7 +23,7 @@ export default function Availability() {
       <Title title="Availability & Staff" sub="Only times inside a person's working hours, outside breaks and blocked time, and not already booked are ever offered to customers or the AI Receptionist." right={<button className="acq-btn acq-btn-primary" onClick={() => setD(blankDraft())}>Add team member</button>} />
       <Err msg={error || err} />
       {saved && <div role="status" className="acq-sub" style={{ marginBottom: 8 }}>{saved}</div>}
-      {st && <Card title="Booking rules"><div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+      {st && <Card title="Booking rules"><div className="crm-fields" style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
         {setting('timezone', 'Time zone (e.g. Africa/Lagos)', 'text')}{setting('minNoticeMinutes', 'Minimum notice (minutes)')}{setting('maxAdvanceDays', 'Book up to (days ahead)')}{setting('slotStepMinutes', 'Slot spacing (minutes)')}{setting('cancelNoticeHours', 'Customer cancel notice (hours)')}{setting('reminderHoursBefore', 'Reminder (hours before)')}
         <label className="acq-faint" style={{ fontSize: 12.5 }}>New bookings<select className="acq-input" value={st.confirmationPolicy} onChange={(e) => void run({ kind: 'settings', confirmationPolicy: e.target.value }, 'Settings saved.')}><option value="auto">Confirmed automatically</option><option value="staff">Wait for staff to confirm</option></select></label>
       </div></Card>}
@@ -41,7 +41,7 @@ export default function Availability() {
         {st?.gcalSync && <input className="acq-input" aria-label="Google calendar" placeholder="Google calendar for this person (optional, e.g. name@gmail.com). Empty uses the main calendar." value={d.gcalCalendarId} onChange={(e) => setD({ ...d, gcalCalendarId: e.target.value })} />}
         <div><b style={{ fontSize: 13 }}>Offers</b><div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>{data?.services.map((s) => <label key={s.id}><input type="checkbox" checked={d.serviceIds.includes(s.id)} onChange={(e) => setD({ ...d, serviceIds: e.target.checked ? [...d.serviceIds, s.id] : d.serviceIds.filter((x) => x !== s.id) })} /> {s.name}</label>)}{data?.services.length === 0 && <span className="acq-sub">Add a service first under Services.</span>}</div></div>
         <div><b style={{ fontSize: 13 }}>Weekly hours and breaks</b>
-          {d.rules.map((r, i) => <div key={i} style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+          {d.rules.map((r, i) => <div key={i} className="crm-rule" style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap', alignItems: 'center' }}>
             <select className="acq-input" aria-label="Day" value={r.weekday} onChange={(e) => setRule(i, { weekday: Number(e.target.value) })} style={{ width: 'auto' }}>{WEEKDAYS.map((w, n) => <option key={w} value={n}>{w}</option>)}</select>
             <select className="acq-input" aria-label="Kind" value={r.kind} onChange={(e) => setRule(i, { kind: e.target.value })} style={{ width: 'auto' }}><option value="hours">Working</option><option value="break">Break</option></select>
             <input className="acq-input" aria-label="From" type="time" value={minToTime(r.startMin)} onChange={(e) => setRule(i, { startMin: timeToMin(e.target.value) })} style={{ width: 'auto' }} />–
@@ -61,7 +61,9 @@ export default function Availability() {
       <Card title="Blocked time (holidays, leave, closures)">
         <div className="crm-bar">
           <select className="acq-input" aria-label="Who" value={blk.staffId} onChange={(e) => setBlk({ ...blk, staffId: e.target.value })} style={{ width: 'auto' }}><option value="">Whole business</option>{data?.staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
+          <span className="crm-phone-only">From</span>
           <input className="acq-input" aria-label="From" type="datetime-local" value={blk.startsAt} onChange={(e) => setBlk({ ...blk, startsAt: e.target.value })} style={{ width: 'auto' }} />
+          <span className="crm-phone-only">Until</span>
           <input className="acq-input" aria-label="Until" type="datetime-local" value={blk.endsAt} onChange={(e) => setBlk({ ...blk, endsAt: e.target.value })} style={{ width: 'auto' }} />
           <input className="acq-input" aria-label="Reason" placeholder="Reason" value={blk.reason} onChange={(e) => setBlk({ ...blk, reason: e.target.value })} style={{ flex: 1 }} />
           <button className="acq-btn" onClick={async () => { if (!blk.startsAt || !blk.endsAt) return setErr('Choose a start and an end.'); if (await run({ kind: 'blocked', ...blk, startsAt: new Date(blk.startsAt).toISOString(), endsAt: new Date(blk.endsAt).toISOString() }, 'Time blocked.')) setBlk({ staffId: '', startsAt: '', endsAt: '', reason: '' }); }}>Block</button>

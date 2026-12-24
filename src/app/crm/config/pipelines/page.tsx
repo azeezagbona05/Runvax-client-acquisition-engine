@@ -20,13 +20,13 @@ export default function Pipelines() {
       <div style={{ display: 'grid', gap: 16, gridTemplateColumns: 'minmax(0, 1fr)' }}>
         {data?.pipelines.map((p) => (
           <Card key={p.id} title={p.name}>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+            <div className="crm-fields" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
               <label className="acq-faint" style={{ fontSize: 12.5 }}>Name <input key={p.name} className="acq-input" defaultValue={p.name} onBlur={(e) => e.target.value !== p.name && void act(p.id, { action: 'rename', name: e.target.value })} style={{ width: 'auto' }} /></label>
               <label className="acq-faint" style={{ fontSize: 12.5 }}>Currency <input key={p.currency} className="acq-input" maxLength={3} defaultValue={p.currency} onBlur={(e) => e.target.value !== p.currency && void act(p.id, { action: 'rename', currency: e.target.value })} style={{ width: 80 }} /></label>
               {data.pipelines.length > 1 && <button type="button" className="acq-btn acq-btn-sm acq-btn-danger" onClick={() => { if (confirm(`Archive ${p.name}?`)) void act(p.id, { action: 'archive' }); }}>Archive</button>}
             </div>
             <ul className="crm-list">{p.stages.map((s, i) => (
-              <li key={s.id} className="crm-row" style={{ flexWrap: 'wrap' }}>
+              <li key={s.id} className="crm-row crm-stage" style={{ flexWrap: 'wrap' }}>
                 <input key={s.name} className="acq-input grow" aria-label={`Name of stage ${i + 1}`} defaultValue={s.name} onBlur={(e) => e.target.value !== s.name && void act(p.id, { action: 'stage', stageId: s.id, name: e.target.value })} />
                 <select className="acq-input" aria-label={`Type of ${s.name}`} value={s.kind} onChange={(e) => void act(p.id, { action: 'stage', stageId: s.id, kind: e.target.value })} style={{ width: 'auto' }}><option value="open">Still open</option><option value="won">Means won</option><option value="lost">Means lost</option></select>
                 <button type="button" className="acq-btn acq-btn-sm" aria-label={`Move ${s.name} earlier`} disabled={i === 0} onClick={() => void act(p.id, { action: 'move_stage', stageId: s.id, direction: 'up' })}>↑</button>

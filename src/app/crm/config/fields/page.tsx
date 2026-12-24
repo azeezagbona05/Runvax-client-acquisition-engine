@@ -25,7 +25,7 @@ export default function Fields() {
         </div></Card>
         <Card title="Your fields">
           {!data && !error ? <Skeleton h={60} /> : data && data.fields.length === 0 ? <EmptyState title="No custom fields" body="Add one above." /> : data && (
-            <table className="crm-table"><thead><tr><th>Label</th><th>Applies to</th><th>Type</th><th /></tr></thead><tbody>{data.fields.map((x) => <tr key={x.id}><td>{x.label}</td><td>{x.entity}</td><td>{x.type}{x.options ? ` (${x.options.join(', ')})` : ''}</td><td><button className="acq-btn acq-btn-danger" onClick={() => void del(x.id)}>Delete</button></td></tr>)}</tbody></table>
+            <table className="crm-table acq-rt"><thead><tr><th>Label</th><th>Applies to</th><th>Type</th><th /></tr></thead><tbody>{data.fields.map((x) => <tr key={x.id}><td data-primary>{x.label}</td><td data-label="Applies to">{x.entity}</td><td data-label="Type">{x.type}{x.options ? ` (${x.options.join(', ')})` : ''}</td><td data-actions><button className="acq-btn acq-btn-danger" onClick={() => void del(x.id)}>Delete</button></td></tr>)}</tbody></table>
           )}
         </Card>
       </div>

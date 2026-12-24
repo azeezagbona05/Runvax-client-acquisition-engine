@@ -161,3 +161,25 @@
   .crm-day > button:first-of-type { position: absolute; inset: 0; width: 100%; font-size: 14px !important; color: var(--ink) !important; }
   .crm .crm-day > .crm-day-count { display: block !important; position: absolute; bottom: 3px; left: 50%; transform: translateX(-50%); min-width: 16px; border-radius: 8px; background: var(--brand-soft); color: var(--brand-ink); font-size: 10px; font-weight: 700; line-height: 14px; text-align: center; pointer-events: none; z-index: 1; }
 }
+
+/* ───────────── Appointment and settings screens ───────────── */
+@media (max-width: 767px) {
+  .crm-actions > .acq-btn { flex: 1 1 40%; justify-content: center; }
+  .crm-fields { flex-direction: column; align-items: stretch !important; }
+  .crm-fields > label { display: grid; gap: 4px; }
+  .crm-fields .acq-input { width: 100% !important; }
+  .crm label:has(> input[type=checkbox]) { display: flex !important; flex-direction: row; align-items: center; gap: 10px; min-height: 44px; }
+  .crm label > input[type=checkbox] { flex: none; }
+
+  /* A pipeline stage: its name on one line, then what it means and the move / delete buttons. */
+  .crm-row.crm-stage > input { flex: 1 0 100%; }
+  .crm-stage > select { flex: 1; width: auto !important; }
+  .crm-row.crm-tag > form { flex: 1 0 100%; }
+  .crm-tag > form .acq-input { flex: 1; min-width: 0; }
+  .crm-tag > span { flex: 1; }
+  .crm-bar > .crm-phone-only ~ .acq-input { flex: 1 0 100% !important; width: 100% !important; }
+  /* Working hours: day and kind, then from and to, then remove. */
+  .crm-rule { padding-bottom: 10px; border-bottom: 1px solid var(--line-soft); }
+  .crm-rule > .acq-input { flex: 1 1 40%; width: auto !important; min-width: 0; }
+  .crm-rule > .acq-btn { flex: 1 0 100%; justify-content: center; }
+}

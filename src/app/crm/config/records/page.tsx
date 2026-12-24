@@ -16,7 +16,7 @@ export default function Tags() {
       {!data ? (!error && <Skeleton h={120} />) : <Card>
         {data.tags.length === 0 ? <EmptyState title="No tags yet" body="Add a tag to a contact and it appears here." /> : (
           <ul className="crm-list">{data.tags.map((t) => (
-            <li key={t.tag} className="crm-row" style={{ flexWrap: 'wrap' }}>
+            <li key={t.tag} className="crm-row crm-tag" style={{ flexWrap: 'wrap' }}>
               <form className="grow" style={{ display: 'flex', gap: 8 }} onSubmit={(e) => { e.preventDefault(); const to = String(new FormData(e.currentTarget).get('to') ?? '').trim(); if (to && to !== t.tag) void change(t.tag, to); }}>
                 <input className="acq-input" name="to" aria-label={`Name of tag ${t.tag}`} defaultValue={t.tag} />
                 <button type="submit" className="acq-btn acq-btn-sm" aria-label={`Rename ${t.tag}`}>Rename</button>
