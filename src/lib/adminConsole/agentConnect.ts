@@ -143,7 +143,7 @@ export async function runConnectAction(i: { action: ConnectAction; id: string; r
       if (!h) return { ok: false, code: 'NOT_FOUND', message: 'Webhook not found.' } as const;
       if (h.status === 'disabled') return { ok: false, code: 'BAD_STATE', message: 'This webhook is already switched off.' } as const;
       await tx.contentWebhook.update({ where: { id: h.id }, data: { status: 'disabled', disabledReason: `Switched off by RUNVAX support: ${reason}`.slice(0, 200) } });
-      await recordAudit(tx, { orgId: h.orgId, actorType: 'admin', actorId: i.adminUserId, actorLabel: i.adminEmail.slice(0, 80), action: 'webhook.disabled_by_admin', targetType: 'webhook', targetId: h.id, description: `Webhook switched off by RUNVAX admin: ${reason}`.slice(0, 240), before: { status: h.status }, after: { status: 'disabled' }, meta: { reason }, ...meta });
+      await recordAudit(tx, { orgId: h.orgId, actorType: 'admin', actorId: i.adminUserId, actorLabel: i.adminEmail.slice(0, 80), action: 'admin.webhook_disabled', targetType: 'webhook', targetId: h.id, description: `Webhook switched off by RUNVAX admin: ${reason}`.slice(0, 240), before: { status: h.status }, after: { status: 'disabled' }, meta: { reason }, ...meta });
       await log('Switched off a webhook', 'webhook_disabled');
       return { ok: true, summary: 'Webhook switched off. The customer can switch it back on.' } as const;
     }

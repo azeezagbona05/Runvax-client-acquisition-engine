@@ -116,6 +116,9 @@ export const ACTIONS_CATALOG: Record<string, Def> = {
   'integration.whatsapp.templates_synced': d('agents', 'Synced WhatsApp message templates'), 'whatsapp.template.status_changed': d('agents', 'A WhatsApp template changed approval status'), 'whatsapp.template.sent': d('agents', 'Team member sent a WhatsApp template'), 'whatsapp.offboarded': d('agents', 'WhatsApp account was disconnected from RUNVAX on Meta’s side'), 'whatsapp.media.sent': d('agents', 'Team member sent a WhatsApp file'),
   'whatsapp.reauth_required': d('agents', 'WhatsApp needs to be authorized again'),
   'whatsapp.conversation.started': d('agents', 'New WhatsApp conversation'), 'whatsapp.delivery_failed': d('agents', 'WhatsApp message could not be delivered'),
+  // Interventions by RUNVAX staff from the admin panel: security stream, so owners see who stepped in and why
+  'org.suspended_by_admin': d('security', 'RUNVAX suspended the organization'), 'org.reactivated_by_admin': d('security', 'RUNVAX reactivated the organization'),
+  'admin.webhook_disabled': d('security', 'RUNVAX switched off a webhook'), 'whatsapp.deployment_paused_by_admin': d('security', 'RUNVAX paused a WhatsApp deployment'),
   // Audit itself
   'audit.exported': d('organization', 'Exported the activity log'),
 };
