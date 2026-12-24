@@ -20,8 +20,8 @@ export default function CampaignOverview() {
   const open = data?.campaigns.filter((c) => c.status !== 'completed') ?? [];
 
   return (
-    <div className="acq-stack">
-      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap', paddingTop: 4 }}>
+    <div className="acq-stack acq-overview">
+      <div className="acq-overview-head" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap', paddingTop: 4 }}>
         <div>
           <h1 className="acq-page-title">Client Acquisition</h1>
           <p className="acq-sub" style={{ marginTop: 2 }}>Upload leads, let AI research, personalise and send emails to get you more clients.</p>
@@ -39,14 +39,15 @@ export default function CampaignOverview() {
           <span>{error}</span><button className="acq-link" onClick={() => void reload()}>Try again</button>
         </div>
       )}
+      <StatCards cards={data?.cards ?? null} />
+
+      {/* After the cards, so that on a phone its late arrival does not push them down. Desktop puts it back above them (acq.css). */}
       {data && !data.mailboxReady && (
-        <div className="acq-warn" style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+        <div className="acq-warn acq-mailbox" style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
           <AlertTriangle size={17} style={{ marginTop: 2, flex: 'none' }} />
           <span>Connect your own email before you run a campaign. It sends from your mailbox so replies come to you. <Link href="/client-acquisition/integrations" style={{ textDecoration: 'underline', fontWeight: 600 }}>Open Integrations</Link></span>
         </div>
       )}
-
-      <StatCards cards={data?.cards ?? null} />
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.38fr)_minmax(0,1fr)]">
         <PerformanceChart series={data?.series ?? null} days={days} onDays={setDays} />

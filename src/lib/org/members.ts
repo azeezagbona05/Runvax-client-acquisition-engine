@@ -50,3 +50,9 @@ export async function removeMember(a: { orgId: string; actorId: string; actorRol
     return { ok: true } as const;
   });
 }
+
+/** Everyone in the organization, oldest first. The caller has already checked the person asking is an agent or above. */
+export const listMembers = (orgId: string) => prisma.membership.findMany({
+  where: { orgId }, orderBy: { joinedAt: 'asc' },
+  select: { userId: true, role: true, status: true, joinedAt: true, user: { select: { name: true, email: true } } },
+});

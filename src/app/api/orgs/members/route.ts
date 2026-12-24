@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
 import { requireOrg } from '@/lib/org/context';
-import { changeMemberRole, removeMember } from '@/lib/org/members';
+import { changeMemberRole, listMembers, removeMember } from '@/lib/org/members';
 
 export const dynamic = 'force-dynamic';
 const status = { NOT_FOUND: 404, FORBIDDEN: 403, LAST_OWNER: 409, INVALID_ROLE: 400 } as const;
@@ -10,11 +9,7 @@ const status = { NOT_FOUND: 404, FORBIDDEN: 403, LAST_OWNER: 409, INVALID_ROLE: 
 export async function GET(req: NextRequest) {
   const g = await requireOrg(req, { minRole: 'agent' });
   if (!g.ok) return g.response;
-  const members = await prisma.membership.findMany({
-    where: { orgId: g.ctx.orgId }, orderBy: { joinedAt: 'asc' },
-    select: { userId: true, role: true, status: true, joinedAt: true, user: { select: { name: true, email: true } } },
-  });
-  return NextResponse.json({ members });
+  return NextResponse.json({ members: await listMembers(g.ctx.orgId) });
 }
 
 /** Change a member's role. Body: { userId, role }. */

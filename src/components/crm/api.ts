@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { ORG_CHANGED_EVENT } from '@/context/OrgContext';
 
 export async function api<T = Record<string, unknown>>(url: string, init?: { method: string; body?: unknown }): Promise<{ ok: true; j: T } | { ok: false; error: string }> {
@@ -12,20 +12,35 @@ export async function api<T = Record<string, unknown>>(url: string, init?: { met
   } catch { return { ok: false, error: 'Could not reach the server.' }; }
 }
 
+/** False while the organization's own wording is still loading. Screens fetch meanwhile but are handed nothing until it is here. */
+export const LabelsReady = createContext(true);
+
+/** Server copies already shown. Seeing one again (a cached navigation) means it may be out of date. */
+const shown = new Set<string>();
+
 /** Fetch `url` (debounced by the caller via the key), refetch when the organization changes or reload() is called. */
-export function useApi<T>(url: string | null) {
-  const [data, setData] = useState<T | null>(null);
+export function useApi<T>(url: string | null, initial?: { data: T; stamp: string }) {
+  const [data, setData] = useState<T | null>(initial?.data ?? null);
   const [error, setError] = useState('');
   const [tick, setTick] = useState(0);
+  const ready = useContext(LabelsReady);
+  const asked = useRef(false); // the first request goes at once; only later changes (typing, filters) wait
+  // A fresh server copy answers the first request for this address.
+  const served = useRef(initial && !shown.has(initial.stamp) ? { url, stamp: initial.stamp } : null);
   useEffect(() => {
     if (!url) return;
+    if (served.current) {
+      shown.add(served.current.stamp);
+      if (served.current.url === url && tick === 0) return;
+      served.current = null; asked.current = true;
+    }
     let live = true;
-    const t = setTimeout(() => { void api<T>(url).then((r) => { if (!live) return; if (r.ok) { setData(r.j); setError(''); } else setError(r.error); }); }, 200);
+    const t = setTimeout(() => { asked.current = true; void api<T>(url).then((r) => { if (!live) return; if (r.ok) { setData(r.j); setError(''); } else setError(r.error); }); }, asked.current ? 200 : 0);
     return () => { live = false; clearTimeout(t); };
   }, [url, tick]);
   useEffect(() => { const f = () => { setData(null); setTick((n) => n + 1); }; window.addEventListener(ORG_CHANGED_EVENT, f); return () => window.removeEventListener(ORG_CHANGED_EVENT, f); }, []);
   const reload = useCallback(() => setTick((n) => n + 1), []);
-  return { data, error, reload, loading: !data && !error };
+  return { data: ready ? data : null, error, reload, loading: (!ready || !data) && !error };
 }
 
 export const SOURCE_LABEL: Record<string, string> = { ai_receptionist: 'AI Receptionist', website_form: 'Website form', website_chat: 'Website chat', prospecting: 'Prospecting', campaign: 'Campaign', whatsapp: 'WhatsApp', telegram: 'Telegram', manual: 'Manual', referral: 'Referral', integration: 'Integration' };
@@ -35,8 +50,8 @@ export const day = (iso: string | null | undefined) => (iso ? new Date(iso).toLo
 
 export interface Member { userId: string; role: string; status: string; user: { name: string | null; email: string | null } }
 /** Active members of the organization, for "assign to" menus. Agents and above can read it; viewers get an empty list. */
-export function useMembers() {
-  const { data } = useApi<{ members: Member[] }>('/api/orgs/members');
+export function useMembers(initial?: { data: { members: Member[] }; stamp: string }) {
+  const { data } = useApi<{ members: Member[] }>('/api/orgs/members', initial);
   const list = (data?.members ?? []).filter((m) => m.status === 'active');
   const name = (id: string | null | undefined) => { if (!id) return 'Unassigned'; const m = list.find((x) => x.userId === id); return m?.user.name || m?.user.email || 'Former member'; };
   return { members: list, name };
