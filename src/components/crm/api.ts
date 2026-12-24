@@ -15,15 +15,25 @@ export async function api<T = Record<string, unknown>>(url: string, init?: { met
 /** False while the organization's own wording is still loading. Screens fetch meanwhile but are handed nothing until it is here. */
 export const LabelsReady = createContext(true);
 
+/** Server copies already shown. Seeing one again (a cached navigation) means it may be out of date. */
+const shown = new Set<string>();
+
 /** Fetch `url` (debounced by the caller via the key), refetch when the organization changes or reload() is called. */
-export function useApi<T>(url: string | null) {
-  const [data, setData] = useState<T | null>(null);
+export function useApi<T>(url: string | null, initial?: { data: T; stamp: string }) {
+  const [data, setData] = useState<T | null>(initial?.data ?? null);
   const [error, setError] = useState('');
   const [tick, setTick] = useState(0);
   const ready = useContext(LabelsReady);
   const asked = useRef(false); // the first request goes at once; only later changes (typing, filters) wait
+  // A fresh server copy answers the first request for this address.
+  const served = useRef(initial && !shown.has(initial.stamp) ? { url, stamp: initial.stamp } : null);
   useEffect(() => {
     if (!url) return;
+    if (served.current) {
+      shown.add(served.current.stamp);
+      if (served.current.url === url && tick === 0) return;
+      served.current = null; asked.current = true;
+    }
     let live = true;
     const t = setTimeout(() => { asked.current = true; void api<T>(url).then((r) => { if (!live) return; if (r.ok) { setData(r.j); setError(''); } else setError(r.error); }); }, asked.current ? 200 : 0);
     return () => { live = false; clearTimeout(t); };
