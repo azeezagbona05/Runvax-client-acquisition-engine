@@ -91,10 +91,10 @@ export default function MetricsView() {
     <>
       <Title title="Reports" sub="Every figure is counted from your organization's own records. Anything that cannot be counted says so instead of showing a guess." />
       <div role="group" aria-label="Date range" style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', margin: '4px 0 14px' }}>
-        {PRESETS.map(([id, label]) => <button key={id} type="button" className={`acq-btn${preset === id ? ' acq-btn-primary' : ''}`} aria-pressed={preset === id} onClick={() => setPreset(id)}>{label}</button>)}
+        <div className="crm-presets">{PRESETS.map(([id, label]) => <button key={id} type="button" className={`acq-btn${preset === id ? ' acq-btn-primary' : ''}`} aria-pressed={preset === id} onClick={() => setPreset(id)}>{label}</button>)}</div>
         {preset === 'custom' && <>
-          <label style={{ fontSize: 13 }}>From <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
-          <label style={{ fontSize: 13 }}>To <input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
+          <label className="crm-date" style={{ fontSize: 13 }}>From <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
+          <label className="crm-date" style={{ fontSize: 13 }}>To <input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
         </>}
         {d && <span className="acq-faint" style={{ fontSize: 12.5 }}>{d.range.from} to {d.range.to} · {d.timezone}</span>}
       </div>
@@ -133,16 +133,16 @@ export default function MetricsView() {
           {manager && d.staff && (
             <Card title="Staff performance">
               {d.staff.length === 0 ? <p className="acq-sub">Add team members under Availability &amp; Staff.</p> : (
-                <div style={{ overflowX: 'auto' }}><table className="crm-table"><thead><tr><th>Team member</th><th>Booked</th><th>Completed</th><th>No-shows</th><th>Cancelled</th><th>Show rate</th><th>Booked hours</th><th>Rostered hours</th><th>Utilisation</th></tr></thead>
-                  <tbody>{d.staff.map((s) => <tr key={s.staffId}><td>{s.name}</td><td>{s.booked}</td><td>{s.completed}</td><td>{s.noShow}</td><td>{s.cancelled}</td><td>{pctText(s.showRate)}</td><td>{s.bookedHours}</td><td>{s.scheduledHours}</td><td>{pctText(s.utilisation)}</td></tr>)}</tbody></table>
+                <div style={{ overflowX: 'auto' }}><table className="crm-table acq-rt"><thead><tr><th>Team member</th><th>Booked</th><th>Completed</th><th>No-shows</th><th>Cancelled</th><th>Show rate</th><th>Booked hours</th><th>Rostered hours</th><th>Utilisation</th></tr></thead>
+                  <tbody>{d.staff.map((s) => <tr key={s.staffId}><td data-primary><b>{s.name}</b></td><td data-label="Booked">{s.booked}</td><td data-label="Completed">{s.completed}</td><td data-label="No-shows">{s.noShow}</td><td data-label="Cancelled">{s.cancelled}</td><td data-label="Show rate">{pctText(s.showRate)}</td><td data-label="Booked hours">{s.bookedHours}</td><td data-label="Rostered hours">{s.scheduledHours}</td><td data-label="Utilisation">{pctText(s.utilisation)}</td></tr>)}</tbody></table>
                   <p className="acq-faint" style={{ fontSize: 12 }}>Utilisation is booked hours of started appointments divided by the hours the person is rostered; time off is not subtracted.</p></div>
               )}
             </Card>
           )}
           {manager && d.team && (
             <Card title="Team">
-              {d.team.length === 0 ? <p className="acq-sub">Nothing in this period.</p> : <div style={{ overflowX: 'auto' }}><table className="crm-table"><thead><tr><th>Owner</th><th>Leads</th><th>Converted</th><th>Conversion</th><th>Tasks done</th><th>Sales won</th></tr></thead>
-                <tbody>{d.team.map((t) => <tr key={t.userId ?? 'none'}><td>{t.name}</td><td>{t.leads}</td><td>{t.converted}</td><td>{pctText(t.conversion)}</td><td>{t.tasksDone}</td><td>{t.dealsWon}</td></tr>)}</tbody></table></div>}
+              {d.team.length === 0 ? <p className="acq-sub">Nothing in this period.</p> : <div style={{ overflowX: 'auto' }}><table className="crm-table acq-rt"><thead><tr><th>Owner</th><th>Leads</th><th>Converted</th><th>Conversion</th><th>Tasks done</th><th>Sales won</th></tr></thead>
+                <tbody>{d.team.map((t) => <tr key={t.userId ?? 'none'}><td data-primary><b>{t.name}</b></td><td data-label="Leads">{t.leads}</td><td data-label="Converted">{t.converted}</td><td data-label="Conversion">{pctText(t.conversion)}</td><td data-label="Tasks done">{t.tasksDone}</td><td data-label="Sales won">{t.dealsWon}</td></tr>)}</tbody></table></div>}
             </Card>
           )}
 

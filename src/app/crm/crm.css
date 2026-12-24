@@ -183,3 +183,25 @@
   .crm-rule > .acq-input { flex: 1 1 40%; width: auto !important; min-width: 0; }
   .crm-rule > .acq-btn { flex: 1 0 100%; justify-content: center; }
 }
+
+/* ───────────── Overview, reports and automations ───────────── */
+.crm-presets { display: contents; }
+
+@media (max-width: 767px) {
+  /* Lists wrap instead of clipping; long previews stop after three lines. */
+  .crm-row .grow > div { white-space: normal; overflow-wrap: anywhere; }
+  .crm-feed .grow > div:first-child { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; }
+  .crm-feed .grow a { display: flex !important; }
+  .crm-head a { flex: none; white-space: nowrap; }
+  .crm-due > .grow { flex: 1 0 100% !important; }
+  .crm-approval > a { display: inline-flex; align-items: center; min-height: 44px; }
+
+  .crm-presets { display: flex; flex: 1 0 100%; min-width: 0; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+  .crm-presets .acq-btn { flex: none; }
+  .crm-date { display: flex; flex: 1 1 40%; align-items: center; gap: 6px; }
+  .crm-date input { flex: 1; min-width: 0; height: 46px; font-size: 16px; }
+  /* A figure with a link: the whole tile opens it. */
+  .crm-stat:has(a) { position: relative; }
+  .crm-stat a::after { content: ''; position: absolute; inset: 0; }
+  .crm-table:not(.acq-rt) td a { display: inline-flex; align-items: center; min-height: 44px; }
+}

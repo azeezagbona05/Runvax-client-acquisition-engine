@@ -83,7 +83,7 @@ export default function CrmOverview() {
               </Card>
               <Card title="Recent activity">
                 {d.activity.length === 0 ? <EmptyState title="Nothing has happened yet" body="Enquiries, conversations, appointments and emails show up here as they happen." /> : (
-                  <ul className="crm-list">{d.activity.map((x) => (
+                  <ul className="crm-list crm-feed">{d.activity.map((x) => (
                     <li key={x.id} className="crm-row"><div className="grow"><div><Link href={`/crm/contacts/${x.contactId}`} style={{ fontWeight: 600 }}>{x.contact}</Link> <span className="acq-sub">{x.summary}</span></div><div className="acq-faint" style={{ fontSize: 12.5 }}>{ACTIVITY[x.kind] ?? x.kind} · {when(x.at)}</div></div></li>))}</ul>
                 )}
               </Card>

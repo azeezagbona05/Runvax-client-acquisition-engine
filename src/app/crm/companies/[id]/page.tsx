@@ -1,4 +1,6 @@
 'use client';
+import { Mail, Phone } from 'lucide-react';
+import OutreachLink from '@/components/OutreachLink';
 import Link from 'next/link';
 import { useState } from 'react';
 import { useParams } from 'next/navigation';
@@ -23,6 +25,7 @@ export default function CompanyPage() {
   const { data, error, reload } = useApi<Detail>(`/api/crm-core/companies/${id}`);
   const { members, name } = useMembers();
   const [err, setErr] = useState(''), [tab, setTab] = useState<(typeof TABS)[number]>('Activity');
+  const [view, setView] = useState<'history' | 'details'>('history');
   if (!data) return error ? <Err msg={error} /> : <Skeleton h={160} />;
   const c = data.company;
   const save = async (patch: Record<string, unknown>) => { const r = await api(`/api/crm-core/companies/${id}`, { method: 'PATCH', body: patch }); if (r.ok) { setErr(''); reload(); } else setErr(r.error); };
@@ -35,8 +38,16 @@ export default function CompanyPage() {
     <>
       <Title title={c.name} sub={[c.industry, c.website].filter(Boolean).join(' · ')} right={<Link className="acq-btn" href="/crm/companies">← All companies</Link>} />
       <Err msg={err} />
-      <div className="crm-cols">
-        <div style={{ display: 'grid', gap: 16, gridTemplateColumns: 'minmax(0, 1fr)', order: 2 }}>
+      {(c.phone || c.email) && <div className="crm-quick">
+        {/* Through OutreachLink: the server is asked before anything opens. */}
+        {c.phone && <OutreachLink sameTab className="acq-btn" url={`tel:${c.phone.replace(/[^\d+]/g, '')}`} target={{ phone: c.phone }}><Phone size={18} aria-hidden="true" />Call</OutreachLink>}
+        {c.email && <OutreachLink sameTab className="acq-btn" url={`mailto:${c.email}`} target={{ email: c.email }}><Mail size={18} aria-hidden="true" />Email</OutreachLink>}
+      </div>}
+      <div className="crm-switch" role="group" aria-label="Show">
+        {(['history', 'details'] as const).map((x) => <button key={x} type="button" aria-pressed={view === x} onClick={() => setView(x)}>{x === 'history' ? 'History' : 'People & details'}</button>)}
+      </div>
+      <div className="crm-cols crm-profile" data-view={view}>
+        <div className="crm-profile-side" style={{ display: 'grid', gap: 16, gridTemplateColumns: 'minmax(0, 1fr)', order: 2 }}>
           <Card title={`People (${c.contacts.length})`}>
             {c.contacts.length > 0 && <ul className="crm-list" style={{ marginBottom: 8 }}>{c.contacts.map((x) => (
               <li key={x.contact.id} className="crm-row"><div className="grow"><Link href={`/crm/contacts/${x.contact.id}`} style={{ fontWeight: 600 }}>{label(x.contact)}</Link><div className="acq-sub" style={{ fontSize: 13 }}>{x.role || x.contact.email || x.contact.phone}</div></div><Pill tone={statusTone(x.contact.status)}>{words(x.contact.status)}</Pill>
@@ -51,7 +62,7 @@ export default function CompanyPage() {
             <label>Notes<textarea key={c.notes ?? ''} className="acq-input" rows={3} defaultValue={c.notes ?? ''} onBlur={(e) => e.target.value !== (c.notes ?? '') && void save({ notes: e.target.value })} style={{ height: 'auto', padding: 8 }} /></label>
           </div></Card>
         </div>
-        <div style={{ order: 1, minWidth: 0 }}>
+        <div className="crm-profile-main" style={{ order: 1, minWidth: 0 }}>
           <Card>
             <div className="crm-seg" role="group" aria-label="Company history" style={{ marginBottom: 14 }}>
               {TABS.map((t) => <button key={t} type="button" className={`acq-btn acq-btn-sm${tab === t ? ' acq-btn-primary' : ''}`} aria-pressed={tab === t} onClick={() => setTab(t)}>{t}{counts[t] ? ` (${counts[t]})` : ''}</button>)}
@@ -76,7 +87,7 @@ function AddPerson({ companyId, already, done, onError }: { companyId: string; a
   const matches = (data?.contacts ?? []).filter((p) => !already.includes(p.id)).slice(0, 5);
   return (
     <div>
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+      <div className="crm-add-task" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <input className="acq-input" aria-label="Add a person" placeholder="Add a person: name or email" value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: 1, minWidth: 160 }} />
         <input className="acq-input" aria-label="Their role" placeholder="Role (optional)" value={role} onChange={(e) => setRole(e.target.value)} style={{ width: 140 }} />
       </div>

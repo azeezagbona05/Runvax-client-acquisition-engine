@@ -28,7 +28,7 @@ export default function Scheduled({ name }: { name: (id: string | null | undefin
           const waiting = r.sends.some((s) => s.status === 'pending_approval');
           const manage = r.automation.kind === 'followup' ? '/crm/follow-ups' : '/crm/automations';
           return (
-            <li key={r.id} className="crm-row" style={{ flexWrap: 'wrap' }}>
+            <li key={r.id} className="crm-row crm-due" style={{ flexWrap: 'wrap' }}>
               <div className="grow">
                 <div style={{ fontWeight: 600 }}><Link href={`/crm/contacts/${r.contactId}`}>{label(r.contact)}</Link></div>
                 <div className="acq-sub" style={{ fontSize: 13 }}>{r.automation.name}{r.status === 'active' && r.nextAt ? ` · next ${when(r.nextAt)}` : ''}</div>
@@ -44,7 +44,7 @@ export default function Scheduled({ name }: { name: (id: string | null | undefin
       <h3 style={head}>Next steps your team noted ({data.leads.length})</h3>
       {data.leads.length === 0 ? <p className="acq-sub">No open enquiry has a next step with a date.</p> : (
         <ul className="crm-list">{data.leads.map((l) => (
-          <li key={l.id} className="crm-row" style={{ flexWrap: 'wrap' }}>
+          <li key={l.id} className="crm-row crm-due" style={{ flexWrap: 'wrap' }}>
             <div className="grow"><div style={{ fontWeight: 600 }}>{l.nextAction || 'Follow up'}</div><div className="acq-sub" style={{ fontSize: 13 }}><Link href={`/crm/contacts/${l.contact.id}`} style={{ textDecoration: 'underline' }}>{label(l.contact)}</Link> · {name(l.assigneeId)}</div></div>
             <Pill tone={new Date(l.nextActionAt).getTime() < new Date().setHours(0, 0, 0, 0) ? 'acq-pill-red' : 'acq-pill-gray'}>{day(l.nextActionAt)}</Pill>
           </li>))}</ul>
