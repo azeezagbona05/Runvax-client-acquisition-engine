@@ -50,7 +50,9 @@ export function OrgProvider({ children }: { children: ReactNode }) {
     finally { setReady(true); }
   }, []);
 
-  useEffect(() => { if (status === 'authenticated') void load(); else if (status === 'unauthenticated') { setReady(true); setAvailable(false); } }, [status, load]);
+  // Not held back for the session check; a visitor who is signed out just gets a refusal, handled like an unavailable service.
+  const signedOut = status === 'unauthenticated';
+  useEffect(() => { if (signedOut) { setReady(true); setAvailable(false); } else void load(); }, [signedOut, load]);
 
   const afterChange = useCallback(() => {
     // Everything organization-scoped refetches: server components via refresh(), pages by remounting on `version`, the rest via the event.

@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { ORG_CHANGED_EVENT } from '@/context/OrgContext';
 
 export async function api<T = Record<string, unknown>>(url: string, init?: { method: string; body?: unknown }): Promise<{ ok: true; j: T } | { ok: false; error: string }> {
@@ -12,20 +12,25 @@ export async function api<T = Record<string, unknown>>(url: string, init?: { met
   } catch { return { ok: false, error: 'Could not reach the server.' }; }
 }
 
+/** False while the organization's own wording is still loading. Screens fetch meanwhile but are handed nothing until it is here. */
+export const LabelsReady = createContext(true);
+
 /** Fetch `url` (debounced by the caller via the key), refetch when the organization changes or reload() is called. */
 export function useApi<T>(url: string | null) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState('');
   const [tick, setTick] = useState(0);
+  const ready = useContext(LabelsReady);
+  const asked = useRef(false); // the first request goes at once; only later changes (typing, filters) wait
   useEffect(() => {
     if (!url) return;
     let live = true;
-    const t = setTimeout(() => { void api<T>(url).then((r) => { if (!live) return; if (r.ok) { setData(r.j); setError(''); } else setError(r.error); }); }, 200);
+    const t = setTimeout(() => { asked.current = true; void api<T>(url).then((r) => { if (!live) return; if (r.ok) { setData(r.j); setError(''); } else setError(r.error); }); }, asked.current ? 200 : 0);
     return () => { live = false; clearTimeout(t); };
   }, [url, tick]);
   useEffect(() => { const f = () => { setData(null); setTick((n) => n + 1); }; window.addEventListener(ORG_CHANGED_EVENT, f); return () => window.removeEventListener(ORG_CHANGED_EVENT, f); }, []);
   const reload = useCallback(() => setTick((n) => n + 1), []);
-  return { data, error, reload, loading: !data && !error };
+  return { data: ready ? data : null, error, reload, loading: (!ready || !data) && !error };
 }
 
 export const SOURCE_LABEL: Record<string, string> = { ai_receptionist: 'AI Receptionist', website_form: 'Website form', website_chat: 'Website chat', prospecting: 'Prospecting', campaign: 'Campaign', whatsapp: 'WhatsApp', telegram: 'Telegram', manual: 'Manual', referral: 'Referral', integration: 'Integration' };
