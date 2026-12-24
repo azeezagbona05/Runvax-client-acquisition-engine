@@ -64,8 +64,8 @@ export default function LeadListsPage() {
         <Card>
           {lists === null ? <p className="acq-sub">Loading…</p> : lists.length === 0
             ? <EmptyState title="No saved lists yet" body="Select prospects in Find Prospects and choose “Save to a list”." />
-            : <table className="acq-table"><thead><tr><th>List</th><th>Prospects</th><th>Updated</th></tr></thead><tbody>
-                {lists.map((l) => <tr key={l.id}><td><button type="button" className="acq-btn acq-btn-sm" onClick={() => { setOpen(l.id); setPage(1); setQ(''); setPicked(new Set()); }}>{l.name}</button></td><td>{l.count.toLocaleString('en-US')}</td><td className="acq-muted">{new Date(l.updatedAt).toLocaleDateString()}</td></tr>)}
+            : <table className="acq-table acq-rt"><thead><tr><th>List</th><th>Prospects</th><th>Updated</th></tr></thead><tbody>
+                {lists.map((l) => <tr key={l.id}><td data-primary><button type="button" className="acq-btn acq-btn-sm" onClick={() => { setOpen(l.id); setPage(1); setQ(''); setPicked(new Set()); }}>{l.name}</button></td><td data-label="Prospects">{l.count.toLocaleString('en-US')}</td><td className="acq-muted" data-label="Updated">{new Date(l.updatedAt).toLocaleDateString()}</td></tr>)}
               </tbody></table>}
         </Card>
       )}

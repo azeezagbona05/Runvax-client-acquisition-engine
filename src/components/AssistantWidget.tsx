@@ -233,7 +233,7 @@ export default function AssistantWidget() {
       <button
         onClick={() => setOpen(true)}
         aria-label="Open the Runvax Assistant"
-        className="fixed bottom-4 right-4 z-50 w-14 h-14 rounded-full bg-gradient-to-br from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white shadow-2xl shadow-purple-900/40 flex items-center justify-center transition-all hover:scale-105 active:scale-95"
+        className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] sm:bottom-4 right-4 z-50 w-14 h-14 rounded-full bg-gradient-to-br from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white shadow-2xl shadow-purple-900/40 flex items-center justify-center transition-all hover:scale-105 active:scale-95"
       >
         <Sparkles className="w-6 h-6" />
       </button>
