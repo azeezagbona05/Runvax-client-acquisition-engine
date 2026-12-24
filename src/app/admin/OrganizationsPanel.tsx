@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, Loader2, Search } from 'lucide-react';
+import UserDetailDrawer from './UserDetailDrawer';
 
 interface Row { id: string; name: string; slug: string; kind: string; status: string; createdAt: string; owner: { id: string; name: string | null; email: string | null } | null; plan: string | null; planExpiresAt: string | null; members: number; agents: number; telegramBots: number; whatsappConnections: number; apiKeys: number; lastActiveAt: string | null }
 interface List { total: number; page: number; pageSize: number; rows: Row[] }
@@ -29,6 +30,7 @@ function OrgDetail({ id, onBack }: { id: string; onBack: () => void }) {
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
+  const [userId, setUserId] = useState<string | null>(null);
   const load = useCallback(() => { fetch(`/api/admin/organizations/${id}`).then(async (r) => { if (!r.ok) throw new Error(r.status === 404 ? 'Organization not found' : 'Could not load the organization'); return r.json(); }).then(setD).catch((e: Error) => setErr(e.message)); }, [id]);
   useEffect(load, [load]);
 
@@ -66,7 +68,7 @@ function OrgDetail({ id, onBack }: { id: string; onBack: () => void }) {
             {msg && <p role="status" className="text-sm text-gray-300">{msg}</p>}
           </div>)}
       </div>)}
-      {tab === 'Team' && <Table head={['Member', 'Role', 'Status', 'Plan', 'Last active', 'Joined']} rows={d.members.map((m: any) => [m.user.email ?? m.user.name, m.role, m.status + (m.user.isSuspended ? ' · account suspended' : ''), m.user.plan, date(m.user.lastActiveAt), date(m.joinedAt)])} />}
+      {tab === 'Team' && <Table head={['Member', 'Role', 'Status', 'Plan', 'Last active', 'Joined']} rows={d.members.map((m: any) => [<button key={m.user.id} type="button" onClick={() => setUserId(m.user.id)} className="text-purple-400 hover:text-purple-300 text-left">{m.user.email ?? m.user.name}</button>, m.role, m.status + (m.user.isSuspended ? ' · account suspended' : ''), m.user.plan, date(m.user.lastActiveAt), date(m.joinedAt)])} />}
       {tab === 'AI agents' && <Table head={['Agent', 'Type', 'Status', 'Chats', 'Last run', 'Created']} rows={d.agents.map((a: any) => [a.name, a.kind, a.status, a._count.chats, date(a.lastRunAt), date(a.createdAt)])} />}
       {tab === 'Channels' && (<div className="space-y-5">
         <div><h3 className="text-xs font-bold text-gray-500 uppercase tracking-widest mb-1">Telegram</h3><Table head={['Bot', 'Status', 'Webhook', 'Last webhook', 'Last error']} rows={d.telegram.map((b: any) => [b.username ? `@${b.username}` : b.name, b.status, b.webhookStatus, date(b.lastWebhookAt), b.lastErrorCode ? `${b.lastErrorCode} (${date(b.lastErrorAt)})` : '—'])} /></div>
@@ -84,6 +86,7 @@ function OrgDetail({ id, onBack }: { id: string; onBack: () => void }) {
         <div><h3 className="text-xs font-bold text-gray-500 uppercase tracking-widest mb-1">Webhooks</h3><Table head={['Endpoint', 'Status', 'Failure streak', 'Last delivery', 'Reason']} rows={d.webhooks.map((w: any) => [w.url.replace(/\?.*$/, ''), w.status, w.failureStreak, date(w.lastDeliveryAt), w.disabledReason ?? '—'])} /></div>
       </div>)}
       {tab === 'Activity' && <Table head={['When', 'Who', 'Action', 'Outcome', 'Request']} rows={d.audit.map((a: any) => [new Date(a.at).toLocaleString(), `${a.actorType}${a.actorLabel ? ` · ${a.actorLabel}` : ''}`, a.description ?? a.action, a.outcome, a.requestId ?? '—'])} />}
+      {userId && <UserDetailDrawer userId={userId} onClose={() => setUserId(null)} />}
     </div>
   );
 }

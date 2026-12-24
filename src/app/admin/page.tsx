@@ -22,6 +22,8 @@ import { CAREER_AGENT_ENABLED } from '@/lib/careerFlag';
 import AdminSecurity from './AdminSecurity';
 import PlatformOverview from './PlatformOverview';
 import OrganizationsPanel from './OrganizationsPanel';
+import AgentRegistryPanel from './AgentRegistryPanel';
+import UserDetailDrawer from './UserDetailDrawer';
 import { ALL_FEATURES, FEATURE_LABELS, FeatureId } from '@/lib/features';
 import { AREAS, TIER_CONFIG } from '@/lib/areas';
 import { useTheme } from '@/context/ThemeContext';
@@ -877,7 +879,7 @@ function botScore(u: AdminUser): number {
   return score;
 }
 
-type AdminTab = 'overview' | 'users' | 'operations' | 'campaigns' | 'behaviour' | 'payments' | 'revenue' | 'plans' | 'costs' | 'site' | 'support' | 'prospect-lab' | 'organizations' | 'career-pilot';
+type AdminTab = 'overview' | 'users' | 'operations' | 'campaigns' | 'behaviour' | 'payments' | 'revenue' | 'plans' | 'costs' | 'site' | 'support' | 'prospect-lab' | 'organizations' | 'agents' | 'career-pilot';
 
 /** Sidebar structure: every section of the admin panel sits under one category. */
 const ADMIN_NAV: Array<{ heading: string; items: Array<{ id: AdminTab; label: string; desc: string; icon: typeof Users }> }> = [
@@ -888,6 +890,9 @@ const ADMIN_NAV: Array<{ heading: string; items: Array<{ id: AdminTab; label: st
     { id: 'users', label: 'All users', desc: 'Accounts, plans, suspensions and limits', icon: Users },
     { id: 'organizations', label: 'Organizations', desc: 'Every business using RUNVAX: team, agents, channels, billing', icon: Users },
     { id: 'plans', label: 'Plan limits', desc: 'What each plan includes', icon: SlidersVertical },
+  ] },
+  { heading: 'AI operations', items: [
+    { id: 'agents', label: 'Agent registry', desc: 'Every AI agent across all organizations', icon: Cpu },
   ] },
   { heading: 'Finance', items: [
     { id: 'payments', label: 'Payments', desc: 'Every payment received', icon: Receipt },
@@ -920,6 +925,7 @@ export default function AdminPage() {
   const [stats, setStats]       = useState<Stats | null>(null);
   const [loading, setLoading]   = useState(true);
   const [tab, setTabState] = useState<AdminTab>('overview');
+  const [detailUserId, setDetailUserId] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const setTab = useCallback((t: AdminTab) => {
     setTabState(t);
@@ -1398,6 +1404,8 @@ export default function AdminPage() {
         </>)}
 
         {tab === 'organizations' && <OrganizationsPanel />}
+        {tab === 'agents' && <AgentRegistryPanel />}
+        {detailUserId && <UserDetailDrawer userId={detailUserId} onClose={() => setDetailUserId(null)} />}
         {tab === 'site' && <SiteControlsPanel />}
         {tab === 'support' && <SupportPanel />}
         {CAREER_AGENT_ENABLED && tab === 'career-pilot' && <CareerPilotPanel />}
@@ -1599,6 +1607,7 @@ export default function AdminPage() {
                                 )}
                               </div>
                               <div className="text-xs text-gray-500">{u.email}</div>
+                              <button type="button" onClick={() => setDetailUserId(u.id)} className="text-[11px] font-semibold text-purple-400 hover:text-purple-300 mt-0.5">Details</button>
                             </td>
                             <td className="px-4 py-3">
                               <span className={`text-[10px] font-black px-2 py-0.5 rounded ${PLAN_BADGE[u.plan] ?? PLAN_BADGE.free}`}>
