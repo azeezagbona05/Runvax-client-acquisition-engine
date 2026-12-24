@@ -11,7 +11,7 @@ import { discoverKeywords, mapKeywords } from '@/lib/seo/keywords';
 import { orgAgent } from './mode';
 import { discoverOpportunities } from './opportunities';
 import { reviewArticle, revisionNotes, type QualityReport } from './review';
-import { setTerms, uniqueSlug } from './posts';
+import { setTerms, uniqueSlug, SAVE_TX } from './posts';
 import { slugify } from '@/lib/agents/html';
 
 /** How many unreviewed AI articles may wait before the agent stops writing more. Quality over quota: a pile nobody reads helps no one. */
@@ -60,6 +60,8 @@ async function runGenerate(job: ContentJob): Promise<Out> {
   else await prisma.blogPost.update({ where: { id: post.id }, data: { status: 'generating' } });
   await prisma.contentOpportunity.update({ where: { id: opp.id }, data: { status: 'queued', postId: post.id } });
   const postId = post.id;
+  // Writing keeps the database idle for a long time and the host drops idle connections. A read is safe to retry (see prismaTuning), so it reconnects before we write.
+  const wake = () => prisma.blogPost.findUnique({ where: { id: postId }, select: { id: true } });
 
   try {
     const brief = (opp.brief as unknown as Brief | null) ?? await buildBrief(opp, ctx);
@@ -72,6 +74,7 @@ async function runGenerate(job: ContentJob): Promise<Out> {
       catch (e) { if (!(e instanceof NoAi)) console.error('[content] revision failed:', e instanceof Error ? e.message.slice(0, 160) : 'error'); }
     }
     report = { ...report, revisions };
+    await wake();
     const slug = await uniqueSlug(job.orgId, slugify(art.title, 120), postId);
     await prisma.$transaction(async (tx) => {
       await tx.blogPost.update({ where: { id: postId }, data: {
@@ -83,16 +86,17 @@ async function runGenerate(job: ContentJob): Promise<Out> {
       await setTerms(tx, job.orgId, postId, art.categories, art.tags);
       await tx.contentOpportunity.update({ where: { id: opp.id }, data: { status: 'written' } });
       await auditOrg(tx, { orgId: job.orgId, actorType: 'system', action: 'content.post.generate', targetType: 'blog_post', targetId: postId, meta: { passed: report.passed, score: report.score, revisions } });
-    });
+    }, SAVE_TX);
     return { postId, passed: report.passed, score: report.score, revisions };
   } catch (e) {
+    await wake().catch(() => undefined);
     if (e instanceof NoAi) {
       // Not a failure: there is simply no AI to use right now. Put everything back so the next run tries again.
       if (fresh) await prisma.blogPost.deleteMany({ where: { id: postId, status: 'generating', contentHtml: '' } }); else await prisma.blogPost.updateMany({ where: { id: postId, status: 'generating' }, data: { status: 'failed' } });
       await prisma.contentOpportunity.update({ where: { id: opp.id }, data: { status: opp.brief ? 'briefed' : 'new', postId: fresh ? null : postId } });
       return { skipped: e.reason };
     }
-    await prisma.blogPost.updateMany({ where: { id: postId, status: 'generating' }, data: { status: 'failed', internalNotes: `Writing failed: ${(e instanceof Error ? e.message : 'error').slice(0, 300)}` } });
+    await prisma.blogPost.updateMany({ where: { id: postId, status: 'generating' }, data: { status: 'failed', internalNotes: `Writing failed: ${(e instanceof Error ? e.message : 'error').slice(0, 300)}` } }).catch(() => undefined);
     throw e;
   }
 }
