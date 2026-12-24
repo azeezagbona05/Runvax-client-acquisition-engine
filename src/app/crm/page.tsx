@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import HomeView from '@/components/crm/HomeView';
 import { Skeleton } from '@/components/acq/ui';
-import { crmHome } from '@/lib/crm/core/home';
+import { crmHome } from '@/lib/crm/core/firstPaint';
 
 // Private, per-person data: never built ahead of time or shared.
 export const dynamic = 'force-dynamic';

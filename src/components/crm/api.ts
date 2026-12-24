@@ -50,8 +50,8 @@ export const day = (iso: string | null | undefined) => (iso ? new Date(iso).toLo
 
 export interface Member { userId: string; role: string; status: string; user: { name: string | null; email: string | null } }
 /** Active members of the organization, for "assign to" menus. Agents and above can read it; viewers get an empty list. */
-export function useMembers() {
-  const { data } = useApi<{ members: Member[] }>('/api/orgs/members');
+export function useMembers(initial?: { data: { members: Member[] }; stamp: string }) {
+  const { data } = useApi<{ members: Member[] }>('/api/orgs/members', initial);
   const list = (data?.members ?? []).filter((m) => m.status === 'active');
   const name = (id: string | null | undefined) => { if (!id) return 'Unassigned'; const m = list.find((x) => x.userId === id); return m?.user.name || m?.user.email || 'Former member'; };
   return { members: list, name };

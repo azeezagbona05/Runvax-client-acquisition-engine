@@ -13,7 +13,7 @@ export const useTerms = () => useContext(TermsContext);
 /** Applies the organization's own names for statuses and sources before any CRM screen draws them. */
 export default function Labels({ children }: { children: ReactNode }) {
   const { data, error } = useApi<{ terms: Terms; labels: { status: Record<string, string>; source: Record<string, string> } }>('/api/crm-core/setup');
-  const ownLabels = useAppPathname() === '/crm'; // the home screen is drawn with labels read on the server
+  const ownLabels = ['/crm', '/crm/leads'].includes(useAppPathname()); // these screens are drawn with labels read on the server
   const ready = ownLabels || !!data || !!error;
   // Reassigned on every load, so switching organization never leaves the last one's words behind.
   Object.assign(STATUS_LABEL, DEFAULTS.status, data?.labels.status);
