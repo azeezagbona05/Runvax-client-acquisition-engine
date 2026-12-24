@@ -33,7 +33,7 @@ export default function GrowthSettingsPage() {
       <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, alignItems: 'end' }}>
         <div>
           <h1 className="gc-h1">AI Growth Settings</h1>
-          <p className="gc-muted">Data connections. Agent, budget and publishing controls arrive with the agents in Phases 3 and 4.</p>
+          <p className="gc-muted">Data connections. Automation switches and the AI budget are on Growth Automations.</p>
         </div>
         <button type="button" className="gc-btn" disabled={busy} onClick={() => void load(true)}>{busy ? 'Checking…' : 'Test connections'}</button>
       </div>

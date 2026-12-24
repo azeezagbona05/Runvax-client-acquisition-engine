@@ -162,7 +162,7 @@ export default function GrowthOverviewPage() {
             <Stat label="Successful payments" value={num(a.payments)} />
             <Stat label="Paying now" value={num(a.payingNow)} note="Paid account with time left" />
           </div>
-          <p className="gc-muted" style={{ marginTop: 8 }}>Money totals, monthly recurring revenue and revenue per channel are not shown: payment records do not store the currency yet (Phase 5). Acquisition cost needs ad spend, which is not recorded anywhere.</p>
+          <p className="gc-muted" style={{ marginTop: 8 }}>Money received and revenue by channel are on <Link href="/growth/leads" className="gc-link">Leads &amp; Attribution</Link>. Cost per customer is on <Link href="/growth/campaigns" className="gc-link">Campaign Management</Link>, from the spend you enter.</p>
         </>}</Data>
 
         <h2 className="gc-h2">Growth activity</h2>

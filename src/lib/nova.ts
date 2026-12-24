@@ -36,7 +36,7 @@ export function topicsFor(date: Date): string[] {
   });
 }
 
-const productFacts = () => DOCS.filter((d) => d.section !== 'Troubleshooting').map((d) => {
+export const productFacts = () => DOCS.filter((d) => d.section !== 'Troubleshooting').map((d) => {
   const body = d.body.map((b) => ('p' in b ? b.p : 'tip' in b ? b.tip : ('steps' in b ? b.steps : b.list).join(' '))).join(' ');
   return `## ${d.title}\n${d.summary} ${body}`;
 }).join('\n');

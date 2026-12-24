@@ -10,7 +10,7 @@ const DAY = 86_400_000;
 export const RANGES = [7, 28, 90] as const;
 export type RangeDays = (typeof RANGES)[number];
 
-const iso = (d: Date) => d.toISOString().slice(0, 10);
+export const iso = (d: Date) => d.toISOString().slice(0, 10);
 
 /** `days` whole UTC days ending today, and the equal window before it. `to` is exclusive. */
 export function windows(days: number, now = new Date()) {
@@ -24,7 +24,7 @@ export type Section<T> =
   | { status: 'not_configured'; missing: string[] }
   | { status: 'error'; message: string };
 
-async function section<T>(load: () => Promise<T>, missing: string[] = []): Promise<Section<T>> {
+export async function section<T>(load: () => Promise<T>, missing: string[] = []): Promise<Section<T>> {
   if (missing.length) return { status: 'not_configured', missing };
   try {
     return { status: 'ok', data: await load() };
