@@ -2001,6 +2001,134 @@ model GrowthVisit {
   @@index([createdAt])
 }
 
+// Growth Command Centre content pipeline: an idea becomes a brief, a draft, a checked and approved post, then a pull request.
+// Merging the pull request publishes it (the site is built from content/blog). Admin only.
+model GrowthContent {
+  id          String    @id @default(cuid())
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  status      String    @default("idea") @db.VarChar(16) // idea, brief, draft, approved, pr_open
+  keyword     String    @db.VarChar(191)
+  title       String    @db.VarChar(191)
+  slug        String    @db.VarChar(120)
+  description String    @default("") @db.VarChar(255)
+  tags        Json?
+  brief       Json?
+  body        String?   @db.LongText
+  checks      Json?
+  approvedBy  String?   @db.VarChar(191)
+  approvedAt  DateTime?
+  prUrl       String?   @db.VarChar(300)
+  prOpenedAt  DateTime?
+  createdBy   String    @db.VarChar(191)
+
+  @@index([status])
+  @@index([prOpenedAt])
+}
+
+// Growth Command Centre Phase 4. Admin only.
+// Questions a customer might ask an AI assistant, tested to see whether RUNVAX is mentioned.
+model GrowthPrompt {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  text      String   @unique @db.VarChar(300)
+  active    Boolean  @default(true)
+}
+
+// One answer to one question from one model. `brands` lists the brand names found in the answer.
+model GrowthAiCheck {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  prompt    String   @db.VarChar(300)
+  model     String   @db.VarChar(40)
+  mentioned Boolean
+  brands    Json
+  answer    String   @db.Text
+  runId     String?  @db.VarChar(40)
+
+  @@index([createdAt])
+  @@index([prompt])
+}
+
+// A link RUNVAX wants, has asked for, or has. `foundOnPage` is the result of the last check of the page.
+model GrowthLink {
+  id            String    @id @default(cuid())
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  domain        String    @db.VarChar(191)
+  url           String    @db.VarChar(500)
+  target        String    @default("/") @db.VarChar(191)
+  kind          String    @default("other") @db.VarChar(16)
+  status        String    @default("idea") @db.VarChar(12)
+  notes         String?   @db.Text
+  lastCheckedAt DateTime?
+  foundOnPage   Boolean?
+
+  @@index([status])
+  @@index([domain])
+}
+
+// A social post written for a person to publish. Nothing is posted from here.
+model GrowthSocialPost {
+  id         String    @id @default(cuid())
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  channel    String    @db.VarChar(16)
+  body       String    @db.Text
+  sourceSlug String?   @db.VarChar(120)
+  link       String?   @db.VarChar(400)
+  status     String    @default("draft") @db.VarChar(10)
+  postedAt   DateTime?
+  postedUrl  String?   @db.VarChar(400)
+
+  @@index([status])
+}
+
+// A marketing campaign. Its tag is the utm_campaign value that visits and signups carry.
+model GrowthCampaign {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  name        String   @db.VarChar(120)
+  channel     String   @db.VarChar(16)
+  utmSource   String   @db.VarChar(100)
+  utmMedium   String   @db.VarChar(100)
+  utmCampaign String   @unique @db.VarChar(100)
+  status      String   @default("active") @db.VarChar(10)
+  spendCents  Int      @default(0) // US dollars, entered by hand
+  notes       String?  @db.Text
+}
+
+// What each automation did, so nothing runs unseen.
+model GrowthRun {
+  id         String   @id @default(cuid())
+  createdAt  DateTime @default(now())
+  automation String   @db.VarChar(32)
+  trigger    String   @db.VarChar(10)
+  status     String   @db.VarChar(10)
+  summary    String   @db.VarChar(300)
+  detail     Json?
+  ms         Int      @default(0)
+  aiCalls    Int      @default(0)
+
+  @@index([automation, createdAt])
+  @@index([createdAt])
+}
+
+// Growth Command Centre Phase 5: a recommendation someone took on, with the number before and after, so it can be judged.
+model GrowthAction {
+  id        String    @id @default(cuid())
+  createdAt DateTime  @default(now())
+  title     String    @db.VarChar(300)
+  metric    String    @db.VarChar(220) // e.g. verification_rate, or page_signup_rate:/faq
+  baseline  Float?
+  status    String    @default("open") @db.VarChar(10) // open, done, dismissed
+  doneAt    DateTime?
+  createdBy String    @db.VarChar(191)
+
+  @@index([status])
+}
+
 // Where a signup came from: the first visit, and the last visit that had a source (not direct).
 model GrowthAttribution {
   userId            String   @id

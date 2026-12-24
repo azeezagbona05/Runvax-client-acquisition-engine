@@ -2,9 +2,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+// Growth routes go through adminRoute() in src/lib/growth/api.ts, which calls requireAdmin() before the handler runs.
+const GROWTH_ADMIN = String.raw`from '@\/lib\/growth\/api'[\s\S]*\badminRoute\(`;
+
 export const GUARDS = {
-  user: /requireOrg|crmRoute|studioRoute|listContext|requireVerifiedUser|requireUser|requireCampaignUser|requireCampaignSender|requireCrm|requireFeature|requireAcquisitionAccess|requireContentAccess|requireActivityAccess|getServerSession|getToken\(|checkAndIncrementAI|checkAndIncrementSearch/,
-  admin: /requireAdmin|isAdminSession|adminTokenValid|requireAcquisitionAccess/,
+  user: new RegExp(String.raw`requireOrg|crmRoute|studioRoute|listContext|requireVerifiedUser|requireUser|requireCampaignUser|requireCampaignSender|requireCrm|requireFeature|requireAcquisitionAccess|requireContentAccess|requireActivityAccess|getServerSession|getToken\(|checkAndIncrementAI|checkAndIncrementSearch|` + GROWTH_ADMIN),
+  admin: new RegExp(String.raw`requireAdmin|isAdminSession|adminTokenValid|requireAcquisitionAccess|` + GROWTH_ADMIN),
   cron: /guardCron/,
   signature: /verifyWebhookSignature|signatureOk|timingSafeEqual|verifyMcpToken|x-hub-signature/i,
 };

@@ -70,7 +70,7 @@ async function post<T>(url: string, payload: unknown): Promise<T> {
 export interface GscRow { key: string; clicks: number; impressions: number; position: number }
 
 /** Search Console performance between two dates (inclusive), grouped by one dimension or not at all. */
-export async function searchQuery(from: string, to: string, dimension?: 'date' | 'query' | 'page', rowLimit = 1000): Promise<GscRow[]> {
+export async function searchQuery(from: string, to: string, dimension?: 'date' | 'query' | 'page' | 'device' | 'country', rowLimit = 1000): Promise<GscRow[]> {
   const site = encodeURIComponent(process.env.GSC_SITE_URL ?? '');
   const body = await post<{ rows?: Array<{ keys?: string[]; clicks?: number; impressions?: number; position?: number }> }>(
     `https://www.googleapis.com/webmasters/v3/sites/${site}/searchAnalytics/query`,
@@ -90,4 +90,34 @@ export async function analyticsByChannel(from: string, to: string): Promise<Arra
     sessions: Number(r.metricValues?.[0]?.value ?? 0),
     users: Number(r.metricValues?.[1]?.value ?? 0),
   }));
+}
+
+export interface Inspection { url: string; verdict: string; coverage: string; indexed: boolean; lastCrawl: string | null; googleCanonical: string | null; robots: string | null }
+
+/** Search Console URL Inspection: what Google itself says about one page of the verified property. */
+export async function inspectUrl(url: string): Promise<Inspection> {
+  const body = await post<{ inspectionResult?: { indexStatusResult?: { verdict?: string; coverageState?: string; lastCrawlTime?: string; googleCanonical?: string; robotsTxtState?: string } } }>(
+    'https://searchconsole.googleapis.com/v1/urlInspection/index:inspect',
+    { inspectionUrl: url, siteUrl: process.env.GSC_SITE_URL ?? '' },
+  );
+  const r = body.inspectionResult?.indexStatusResult;
+  return {
+    url,
+    verdict: r?.verdict ?? 'UNKNOWN',
+    coverage: r?.coverageState ?? 'No details',
+    indexed: r?.verdict === 'PASS',
+    lastCrawl: r?.lastCrawlTime ?? null,
+    googleCanonical: r?.googleCanonical ?? null,
+    robots: r?.robotsTxtState ?? null,
+  };
+}
+
+/** Queries with the page that showed for each, for estimating which searches lead to sign-ups. */
+export async function searchPageQueries(from: string, to: string, rowLimit = 5000): Promise<Array<{ page: string; query: string; clicks: number; impressions: number }>> {
+  const site = encodeURIComponent(process.env.GSC_SITE_URL ?? '');
+  const body = await post<{ rows?: Array<{ keys?: string[]; clicks?: number; impressions?: number }> }>(
+    `https://www.googleapis.com/webmasters/v3/sites/${site}/searchAnalytics/query`,
+    { startDate: from, endDate: to, rowLimit, dimensions: ['page', 'query'] },
+  );
+  return (body.rows ?? []).map((r) => ({ page: r.keys?.[0] ?? '', query: r.keys?.[1] ?? '', clicks: r.clicks ?? 0, impressions: r.impressions ?? 0 }));
 }
