@@ -10,7 +10,6 @@ Branch `release/admin-and-mobile`: `feat/admin-upgrade` at `2a506d1`, which incl
 - User details drawer with suspend and reactivate, and an Agent Registry.
 - Agent Connect: Telegram, WhatsApp, API keys and webhooks, with revoke, switch-off and pause.
 - Audit Logs across organizations, with filters and a logged CSV export. Staff actions are filed in the security stream.
-- An email campaign template, "RUNVAX 3.0 launch countdown" (five daily emails). It is a template only.
 
 **Mobile**
 - CRM screens laid out for phones: lists, filters, conversations, contacts, calendar, appointments, pipeline, reports, automations.
