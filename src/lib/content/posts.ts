@@ -62,6 +62,9 @@ export async function setTerms(tx: Prisma.TransactionClient, orgId: string, post
   }
 }
 
+/** The database is far from the servers, and saving an article with its categories and tags takes many round trips: Prisma's 5 s default is not enough. */
+export const SAVE_TX = { maxWait: 10_000, timeout: 30_000 } as const;
+
 export const FULL = { categories: { include: { category: true } }, tags: { include: { tag: true } } } as const;
 
 /** A person creates an article by hand. It starts as a draft. */
@@ -74,7 +77,7 @@ export async function createPost(orgId: string, actorId: string, input: PostInpu
     await setTerms(tx, orgId, p.id, c.categories, c.tags);
     await auditOrg(tx, { orgId, actorType: 'user', actorId, action: 'content.post.create', targetType: 'blog_post', targetId: p.id });
     return p;
-  });
+  }, SAVE_TX);
   return { post };
 }
 
@@ -98,7 +101,7 @@ export async function updatePost(orgId: string, id: string, actorId: string, inp
     await setTerms(tx, orgId, p.id, c.categories, c.tags);
     await auditOrg(tx, { orgId, actorType: 'user', actorId, action: 'content.post.update', targetType: 'blog_post', targetId: p.id, meta: { fields: Object.keys(c.data).slice(0, 20), status: p.status } });
     return p;
-  });
+  }, SAVE_TX);
   if (cur.status === 'published') await emitPostEvent(orgId, post.id, post.status === 'published' ? 'post.updated' : 'post.unpublished');
   return { post };
 }
