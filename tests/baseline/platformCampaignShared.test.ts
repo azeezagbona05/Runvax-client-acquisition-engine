@@ -40,11 +40,11 @@ describe('sanitizePlan runs on the engine sanitiser', () => {
 
 describe('the three ready-made campaigns', () => {
   it('there are exactly the three requested: announcing 2.0, the client acquisition engine, and AI agents', () => {
-    expect(SAMPLES.map((s) => s.id)).toEqual(['v2_announce', 'acquisition_engine', 'ai_agents']);
+    expect(SAMPLES.map((s) => s.id)).toEqual(['v2_announce', 'acquisition_engine', 'ai_agents', 'v3_countdown']);
     expect(SAMPLES[0].plan.name).toMatch(/RUNVAX 2\.0/); expect(SAMPLES[1].plan.name).toMatch(/client acquisition engine in seconds/i); expect(SAMPLES[2].plan.name).toMatch(/AI agent/i);
     expect(sampleById('nope')).toBeNull();
   });
-  it.each(SAMPLES.map((s) => [s.id, s]))('%s is a complete workflow: valid, link-free, known placeholders, a link in every email, follow-ups with waits', (_id, s) => {
+  it.each(SAMPLES.filter((s) => s.id !== 'v3_countdown').map((s) => [s.id, s]))('%s is a complete workflow: valid, link-free, known placeholders, a link in every email, follow-ups with waits', (_id, s) => {
     const a = s.plan.automation;
     expect(validateAutomation(a)).toEqual([]); expect(planProblems(s.plan)).toEqual([]);
     expect(a.emails).toHaveLength(3); expect(a.emails.map((e) => e.waitDays)).toEqual([0, 3, 4]);
@@ -68,6 +68,27 @@ describe('the three ready-made campaigns', () => {
   it('makes no timing claim it cannot back up: "in seconds", never a stated number of seconds', () => {
     const all = SAMPLES.map((s) => `${s.plan.name} ${s.plan.automation.emails.map((e) => `${e.subject} ${e.body}`).join(' ')}`).join(' ');
     expect(all).toMatch(/in seconds/); expect(all).not.toMatch(/\b\d+\s*seconds?\b/i);
+  });
+});
+
+describe('the RUNVAX 3.0 launch countdown', () => {
+  const s = sampleById('v3_countdown')!;
+  const a = s.plan.automation;
+  it('is five valid, link-free emails, one every day, sent on weekends too', () => {
+    expect(validateAutomation(a)).toEqual([]); expect(planProblems(s.plan)).toEqual([]);
+    expect(a.emails.map((e) => e.waitDays)).toEqual([0, 1, 1, 1, 1]);
+    expect(a.weekdaysOnly).toBe(false); expect(a.sendMode).toBe('review');
+    for (const e of a.emails) {
+      expect(`${e.subject} ${e.body}`).not.toMatch(/https?:\/\/|www\./i);
+      for (const t of tokens(`${e.subject} ${e.body}`)) expect(KNOWN).toContain(t);
+      expect(e.body).toContain('{{website}}');
+    }
+    expect(sanitizePlan(s.plan)!.automation.emails.map((e) => e.body)).toEqual(a.emails.map((e) => e.body));
+  });
+  it('counts down 4, 3, 2, tomorrow, live', () => {
+    expect(a.emails.map((e) => e.subject)).toEqual([
+      expect.stringMatching(/4 days/), expect.stringMatching(/3 days/), expect.stringMatching(/2 days/), expect.stringMatching(/^Tomorrow/), expect.stringMatching(/is live/),
+    ]);
   });
 });
 

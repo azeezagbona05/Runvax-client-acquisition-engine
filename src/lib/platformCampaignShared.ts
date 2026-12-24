@@ -145,10 +145,10 @@ function brief(name: string, offer: string, summary: string, goal: string): Camp
   return { ...emptyBrief(), name, objective: 'promote_offer', offer, offerSummary: summary, audience: 'RUNVAX users', goal, signOff: 'The RUNVAX team' };
 }
 
-function build(name: string, emails: AutoEmail[], b: CampaignBrief, dailyCap = 100): Automation {
+function build(name: string, emails: AutoEmail[], b: CampaignBrief, dailyCap = 100, weekdaysOnly = true): Automation {
   const a = sanitizeAutomation({
     name, emails, stopOnReply: true, replyRules: { notifyInterested: true, outOfOfficePauseDays: 3 }, sendMode: 'review',
-    dailyCap, windowStart: 9, windowEnd: 17, weekdaysOnly: true, brief: b, playbook: defaultPlaybook(b, 'Best regards,'),
+    dailyCap, windowStart: 9, windowEnd: 17, weekdaysOnly, brief: b, playbook: defaultPlaybook(b, 'Best regards,'),
   });
   if (!a) throw new Error('A built-in campaign has no usable email');
   return a;
@@ -241,6 +241,44 @@ export const SAMPLES: Sample[] = [
           'Something unclear, or not working as you expected? Reply and tell me. A real person reads every reply.',
         ], 4),
       ], brief('Building an AI agent on RUNVAX', 'RUNVAX AI agents', 'Build a Visibility Agent that writes articles for your website, or a Sales Assistant that chats with visitors and collects leads, from a plain-English description.', 'Get users to build their first AI agent')),
+    },
+  },
+  {
+    id: 'v3_countdown', label: 'RUNVAX 3.0 launch countdown', hint: 'Five daily emails, one a day for five days: four countdown emails (4, 3, 2 days, then tomorrow), each showing one part of RUNVAX, then a launch-day email. Start it 4 days before launch.',
+    plan: {
+      name: 'RUNVAX 3.0 launch countdown', purpose: 'announce', goal: 'come_back', stopOnGoal: false, segment: verifiedUsers(), linkPath: '/client-acquisition',
+      automation: build('RUNVAX 3.0 launch countdown', [
+        mail('{{name}}, 4 days to RUNVAX 3.0: find the right businesses first', [
+          'Hi {{name}},',
+          'RUNVAX 3.0 launches in 4 days. Each day until then I will show you one part of it, so you know exactly where to start on launch day.',
+          'Day 1: finding customers.\n- Find Prospects: search by industry and place, or describe who you want in plain English\n- Lead Lists: save the businesses worth contacting and keep them organised',
+          'Take a look before launch: {{website}}',
+        ], 0),
+        mail('3 days to RUNVAX 3.0: Campaign Studio', [
+          'Hi {{name}},',
+          '3 days to go. Today: reaching the people you found.',
+          'Campaign Studio is where you:\n- describe your goal and let RUNVAX write the email sequence, follow-ups included\n- build landing pages for a campaign\n- see email activity and results in one place',
+          'You review every email and start each campaign yourself. {{website}}',
+        ], 1),
+        mail('2 days to RUNVAX 3.0: your CRM', [
+          'Hi {{name}},',
+          '2 days to go. Today: what happens after someone replies.',
+          'The CRM keeps everything about a customer together:\n- contacts, companies and a sales pipeline\n- conversations, appointments and a calendar\n- tasks, follow-ups and email automations\n- reports, so you can see what is working',
+          'Have a look around: {{website}}',
+        ], 1),
+        mail('Tomorrow: RUNVAX 3.0. Meet your AI agents', [
+          'Hi {{name}},',
+          'RUNVAX 3.0 launches tomorrow. Today: the AI agents that work for you.',
+          '- AI Receptionist: answers your website visitors from the knowledge you give it, and passes the details to your CRM\n- Visibility Agent: writes content for your website so more of the right people find you',
+          'Every visitor is told they are talking to an AI, and an agent only runs once you switch it on. {{website}}',
+        ], 1),
+        mail('RUNVAX 3.0 is live today', [
+          'Hi {{name}},',
+          'RUNVAX 3.0 is live. Find the right businesses, reach them with Campaign Studio, manage them in your CRM, and let your AI agents handle the rest.',
+          'Your account, prospects and campaigns are exactly as you left them. Start here: {{website}}',
+          'Questions, or something not working as you expected? Reply and tell me. A real person reads every reply.',
+        ], 1),
+      ], brief('RUNVAX 3.0 launch countdown', 'RUNVAX 3.0', 'RUNVAX helps you find your next customers and gives you an AI workforce to approach, engage and win them.', 'Get users ready for the RUNVAX 3.0 launch'), 500, false),
     },
   },
 ];
