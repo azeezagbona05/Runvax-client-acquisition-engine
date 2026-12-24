@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { api, useApi, useMembers, day, SOURCE_LABEL } from '@/components/crm/api';
 import { Err, Pill, Title, sourceLabel } from '@/components/crm/parts';
 import { Card, EmptyState, Skeleton } from '@/components/acq/ui';
+import { FilterBar } from '@/components/crm/Responsive';
 import { money } from '@/components/crm/money';
 
 interface Stage { id: string; name: string; kind: string }
@@ -37,13 +38,14 @@ export default function PipelinePage() {
         <div className="crm-bar">
           {data && data.pipelines.length > 1 && <select className="acq-input" aria-label="Pipeline" value={data.pipelineId} onChange={(e) => setPipeline(e.target.value)} style={{ width: 'auto' }}>{data.pipelines.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>}
           <div className="crm-seg" role="group" aria-label="View">{(['board', 'list'] as const).map((v) => <button key={v} type="button" className={`acq-btn acq-btn-sm${view === v ? ' acq-btn-primary' : ''}`} aria-pressed={view === v} onClick={() => setView(v)}>{v === 'board' ? 'Board' : 'List'}</button>)}</div>
-          <input className="acq-input" aria-label="Search opportunities" placeholder="Search opportunity or customer" value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: 1, minWidth: 180 }} />
+        </div>
+        <FilterBar active={[assignee, source, view === 'list' && status].filter(Boolean).length} search={<input className="acq-input" aria-label="Search opportunities" placeholder="Search opportunity or customer" value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: 1, minWidth: 180 }} />}>
           <select className="acq-input" aria-label="Salesperson" value={assignee} onChange={(e) => setAssignee(e.target.value)} style={{ width: 'auto' }}><option value="">Everyone</option><option value="me">Mine</option><option value="none">Unassigned</option>{members.map((m) => <option key={m.userId} value={m.userId}>{name(m.userId)}</option>)}</select>
           <select className="acq-input" aria-label="Source" value={source} onChange={(e) => setSource(e.target.value)} style={{ width: 'auto' }}><option value="">Any source</option>{Object.entries(SOURCE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
           {view === 'list' && <select className="acq-input" aria-label="Result" value={status} onChange={(e) => setStatus(e.target.value)} style={{ width: 'auto' }}><option value="">Any result</option><option value="open">Open</option><option value="won">Won</option><option value="lost">Lost</option></select>}
-        </div>
+        </FilterBar>
         {!data || !pipe ? (!error && <Skeleton h={160} />) : view === 'board' ? (
-          <div style={{ display: 'grid', gridAutoFlow: 'column', gridAutoColumns: 'minmax(220px, 1fr)', gap: 10, overflowX: 'auto', paddingBottom: 6 }}>
+          <div className="crm-board" style={{ display: 'grid', gridAutoFlow: 'column', gap: 10, overflowX: 'auto', paddingBottom: 6 }}>
             {pipe.stages.map((s) => {
               const rows = data.opportunities.filter((o) => o.stageId === s.id), t = data.summary.byStage[s.id];
               return (
@@ -62,10 +64,10 @@ export default function PipelinePage() {
             })}
           </div>
         ) : data.opportunities.length === 0 ? <EmptyState title="No opportunities" body="Add one when a customer is considering buying something." /> : (
-          <div style={{ overflowX: 'auto' }}><table className="crm-table" style={{ minWidth: 760 }}><thead><tr><th>Opportunity</th><th>Customer</th><th>Value</th><th>Stage</th><th>Salesperson</th><th>Expected close</th><th>Source</th></tr></thead>
+          <div style={{ overflowX: 'auto' }}><table className="crm-table acq-rt" style={{ minWidth: 760 }}><thead><tr><th>Opportunity</th><th>Customer</th><th>Value</th><th>Stage</th><th>Salesperson</th><th>Expected close</th><th>Source</th></tr></thead>
             <tbody>{data.opportunities.map((o) => (
-              <tr key={o.id}><td><Link href={`/crm/pipeline/${o.id}`} style={{ fontWeight: 600 }}>{o.title}</Link></td><td><Link href={`/crm/contacts/${o.contact.id}`}>{who(o.contact)}</Link>{o.companyName && <div className="acq-faint" style={{ fontSize: 12.5 }}>{o.companyName}</div>}</td><td>{money(o.value, cur)}</td>
-                <td>{stageSelect(o)}{o.status !== 'open' && <> <Pill tone={o.status === 'won' ? 'acq-pill-green' : 'acq-pill-gray'}>{o.status === 'won' ? 'Won' : 'Lost'}</Pill></>}</td><td>{name(o.assigneeId)}</td><td>{o.expectedCloseAt ? day(o.expectedCloseAt) : '—'}</td><td>{sourceLabel(o.source)}</td></tr>))}</tbody></table></div>
+              <tr key={o.id}><td data-primary><Link href={`/crm/pipeline/${o.id}`} style={{ fontWeight: 600 }}>{o.title}</Link></td><td data-label="Customer"><Link href={`/crm/contacts/${o.contact.id}`}>{who(o.contact)}</Link>{o.companyName && <div className="acq-faint" style={{ fontSize: 12.5 }}>{o.companyName}</div>}</td><td data-label="Value">{money(o.value, cur)}</td>
+                <td data-label="Stage">{stageSelect(o)}{o.status !== 'open' && <> <Pill tone={o.status === 'won' ? 'acq-pill-green' : 'acq-pill-gray'}>{o.status === 'won' ? 'Won' : 'Lost'}</Pill></>}</td><td data-label="Salesperson">{name(o.assigneeId)}</td><td data-label="Expected close">{o.expectedCloseAt ? day(o.expectedCloseAt) : '—'}</td><td data-label="Source">{sourceLabel(o.source)}</td></tr>))}</tbody></table></div>
         )}
       </Card>
     </>

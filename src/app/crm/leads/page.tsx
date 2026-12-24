@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { api, useApi, useMembers, day, when, SOURCE_LABEL, STATUS_LABEL } from '@/components/crm/api';
 import { Err, ImportExport, Pill, Title, sourceLabel, statusLabel, statusTone } from '@/components/crm/parts';
 import { Card, EmptyState, Skeleton } from '@/components/acq/ui';
+import { FilterBar, SelectAllOnPhone } from '@/components/crm/Responsive';
 
 const VIEWS: [string, string][] = [['', 'All'], ['new', 'New'], ['contacted', 'Contacted'], ['qualified', 'Qualified'], ['follow_up', 'Needs follow-up'], ['converted', 'Converted'], ['lost', 'Lost'], ['unqualified', 'Unqualified']];
 
@@ -31,14 +32,13 @@ function Leads() {
         {VIEWS.map(([v, l]) => <button key={v} type="button" className="app-subtab" aria-pressed={status === v} onClick={() => { setStatus(v); setPicked([]); }}>{l}{data ? <span> {data.counts[v || 'all'] ?? 0}</span> : null}</button>)}
       </div>
       <Card pad>
-        <div className="crm-bar">
-          <input className="acq-input" aria-label="Search leads" placeholder="Search name, email, phone or service" value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: 1, minWidth: 220 }} />
+        <FilterBar active={[source, assignee, priority, tag].filter(Boolean).length} search={<input className="acq-input" aria-label="Search leads" placeholder="Search name, email, phone or service" value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: 1, minWidth: 220 }} />}>
           <select className="acq-input" aria-label="Source" value={source} onChange={(e) => setSource(e.target.value)} style={{ width: 'auto' }}><option value="">All sources</option>{Object.entries(SOURCE_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
           <select className="acq-input" aria-label="Assigned to" value={assignee} onChange={(e) => setAssignee(e.target.value)} style={{ width: 'auto' }}><option value="">Anyone</option><option value="me">Mine</option><option value="none">Unassigned</option>{members.map((m) => <option key={m.userId} value={m.userId}>{name(m.userId)}</option>)}</select>
           <select className="acq-input" aria-label="Priority" value={priority} onChange={(e) => setPriority(e.target.value)} style={{ width: 'auto' }}><option value="">Any priority</option><option value="high">High</option><option value="normal">Normal</option><option value="low">Low</option></select>
           <input className="acq-input" aria-label="Tag" placeholder="Tag" value={tag} onChange={(e) => setTag(e.target.value)} style={{ width: 120 }} />
           <select className="acq-input" aria-label="Sort" value={sort} onChange={(e) => setSort(e.target.value)} style={{ width: 'auto' }}><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="recent">Recent activity</option></select>
-        </div>
+        </FilterBar>
         {picked.length > 0 && (
           <div className="crm-bar" style={{ background: 'var(--brand-faint)', padding: 8, borderRadius: 10 }}>
             <b>{picked.length} selected</b>
@@ -53,16 +53,17 @@ function Leads() {
         <Err msg={error} />
         {!data && !error ? <Skeleton h={120} /> : data && data.leads.length === 0 ? <EmptyState title="No leads match" body="Add one, import a CSV, or wait for the next enquiry. Clear the filters if you expected to see some." /> : data && (
           <div style={{ overflowX: 'auto' }}>
-            <table className="crm-table">
+            <SelectAllOnPhone checked={data.leads.every((l) => picked.includes(l.id))} onChange={(all) => setPicked(all ? data.leads.map((l) => l.id) : [])} />
+            <table className="crm-table acq-rt">
               <thead><tr><th><input type="checkbox" aria-label="Select all" checked={data.leads.every((l) => picked.includes(l.id))} onChange={(e) => setPicked(e.target.checked ? data.leads.map((l) => l.id) : [])} /></th><th>Contact</th><th>Service</th><th>Source</th><th>Status</th><th>Assigned</th><th>Next action</th><th>Last activity</th><th /></tr></thead>
               <tbody>{data.leads.map((l) => (
                 <tr key={l.id}>
-                  <td><input type="checkbox" aria-label={`Select ${l.contact.name ?? l.contact.email ?? 'lead'}`} checked={picked.includes(l.id)} onChange={() => toggle(l.id)} /></td>
-                  <td><Link href={`/crm/contacts/${l.contact.id}`} style={{ fontWeight: 600 }}>{l.contact.name || l.contact.email || l.contact.phone || 'Unnamed'}</Link><div className="acq-faint" style={{ fontSize: 12.5 }}>{[l.contact.email, l.contact.phone, l.contact.companies[0]?.company.name].filter(Boolean).join(' · ')}</div>{(l.contact.tags ?? []).map((t) => <Pill key={t} tone="acq-pill-gray">{t}</Pill>)}</td>
-                  <td>{l.service ?? '—'}</td><td>{sourceLabel(l.source)}</td>
-                  <td><Pill tone={statusTone(l.status)}>{statusLabel(l.status)}</Pill>{l.priority === 'high' && <Pill tone="acq-pill-red">High</Pill>}</td>
-                  <td>{name(l.assigneeId)}</td><td>{l.nextAction ?? '—'}{l.nextActionAt && <div className="acq-faint" style={{ fontSize: 12.5 }}>{day(l.nextActionAt)}</div>}</td><td>{when(l.lastInteractionAt ?? l.createdAt)}<div className="acq-faint" style={{ fontSize: 12.5 }}>Added {day(l.createdAt)}</div></td>
-                  <td>{['new', 'contacted', 'qualified'].includes(l.status) && <button className="acq-btn acq-btn-sm" onClick={() => void convert(l)}>Make customer</button>}</td>
+                  <td data-check><input type="checkbox" aria-label={`Select ${l.contact.name ?? l.contact.email ?? 'lead'}`} checked={picked.includes(l.id)} onChange={() => toggle(l.id)} /></td>
+                  <td data-primary><Link href={`/crm/contacts/${l.contact.id}`} style={{ fontWeight: 600 }}>{l.contact.name || l.contact.email || l.contact.phone || 'Unnamed'}</Link><div className="acq-faint" style={{ fontSize: 12.5 }}>{[l.contact.email, l.contact.phone, l.contact.companies[0]?.company.name].filter(Boolean).join(' · ')}</div>{(l.contact.tags ?? []).map((t) => <Pill key={t} tone="acq-pill-gray">{t}</Pill>)}</td>
+                  <td data-label="Service">{l.service ?? '—'}</td><td data-label="Source">{sourceLabel(l.source)}</td>
+                  <td data-label="Status"><Pill tone={statusTone(l.status)}>{statusLabel(l.status)}</Pill>{l.priority === 'high' && <Pill tone="acq-pill-red">High</Pill>}</td>
+                  <td data-label="Assigned">{name(l.assigneeId)}</td><td data-label="Next action">{l.nextAction ?? '—'}{l.nextActionAt && <div className="acq-faint" style={{ fontSize: 12.5 }}>{day(l.nextActionAt)}</div>}</td><td data-label="Last activity">{when(l.lastInteractionAt ?? l.createdAt)}<div className="acq-faint" style={{ fontSize: 12.5 }}>Added {day(l.createdAt)}</div></td>
+                  <td data-actions>{['new', 'contacted', 'qualified'].includes(l.status) && <button className="acq-btn acq-btn-sm" onClick={() => void convert(l)}>Make customer</button>}</td>
                 </tr>))}</tbody>
             </table>
             <p className="acq-faint" style={{ fontSize: 12.5, marginTop: 8 }}>Showing {data.leads.length} of {data.total}</p>

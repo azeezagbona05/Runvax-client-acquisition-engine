@@ -6,6 +6,7 @@ import { Err, Title } from '@/components/crm/parts';
 import { AddTask, TaskRows, type Task } from '@/components/crm/TaskList';
 import Scheduled from '@/components/crm/Scheduled';
 import { Card, EmptyState, Skeleton } from '@/components/acq/ui';
+import { FilterBar } from '@/components/crm/Responsive';
 
 const VIEWS = [['due', 'Due today'], ['upcoming', 'Upcoming'], ['overdue', 'Overdue'], ['done', 'Completed']] as const;
 type View = (typeof VIEWS)[number][0];
@@ -24,12 +25,13 @@ function Tasks() {
       <Card>
         <div className="crm-bar">
           <div className="crm-seg" role="group" aria-label="Which tasks">{VIEWS.map(([v, l]) => <button key={v} type="button" className={`acq-btn acq-btn-sm${!scheduled && view === v ? ' acq-btn-primary' : ''}`} aria-pressed={!scheduled && view === v} onClick={() => { setView(v); setScheduled(false); }}>{l}{data ? ` (${data.counts[v]})` : ''}</button>)}<button type="button" className={`acq-btn acq-btn-sm${scheduled ? ' acq-btn-primary' : ''}`} aria-pressed={scheduled} onClick={() => setScheduled(true)}>Scheduled follow-ups</button></div>
-          {!scheduled && <>
-            <input className="acq-input" aria-label="Search tasks" placeholder="Search tasks or customer" value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: 1, minWidth: 180 }} />
+        </div>
+        {!scheduled && (
+          <FilterBar active={[assignee, priority].filter(Boolean).length} search={<input className="acq-input" aria-label="Search tasks" placeholder="Search tasks or customer" value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: 1, minWidth: 180 }} />}>
           <select className="acq-input" aria-label="Owner" value={assignee} onChange={(e) => setAssignee(e.target.value)} style={{ width: 'auto' }}><option value="">Everyone</option><option value="me">Mine</option><option value="none">Unassigned</option>{members.map((m) => <option key={m.userId} value={m.userId}>{name(m.userId)}</option>)}</select>
             <select className="acq-input" aria-label="Priority" value={priority} onChange={(e) => setPriority(e.target.value)} style={{ width: 'auto' }}><option value="">Any priority</option><option value="high">High</option><option value="normal">Normal</option><option value="low">Low</option></select>
-          </>}
-        </div>
+          </FilterBar>
+        )}
         {scheduled ? <Scheduled name={name} /> : <>
         <Err msg={error || err} />
         {!data && !error ? <Skeleton h={100} /> : data && data.tasks.length === 0 ? <EmptyState title={view === 'overdue' ? 'Nothing is overdue' : view === 'done' ? 'No completed tasks yet' : 'No tasks here'} body="Add a task here or from a customer's profile." />
