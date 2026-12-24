@@ -24,6 +24,7 @@ import PlatformOverview from './PlatformOverview';
 import OrganizationsPanel from './OrganizationsPanel';
 import AgentRegistryPanel from './AgentRegistryPanel';
 import AgentConnectPanel from './AgentConnectPanel';
+import AuditLogsPanel from './AuditLogsPanel';
 import UserDetailDrawer from './UserDetailDrawer';
 import { ALL_FEATURES, FEATURE_LABELS, FeatureId } from '@/lib/features';
 import { AREAS, TIER_CONFIG } from '@/lib/areas';
@@ -880,7 +881,7 @@ function botScore(u: AdminUser): number {
   return score;
 }
 
-type AdminTab = 'overview' | 'users' | 'operations' | 'campaigns' | 'behaviour' | 'payments' | 'revenue' | 'plans' | 'costs' | 'site' | 'support' | 'prospect-lab' | 'organizations' | 'agents' | 'agent-connect' | 'career-pilot';
+type AdminTab = 'overview' | 'users' | 'operations' | 'campaigns' | 'behaviour' | 'payments' | 'revenue' | 'plans' | 'costs' | 'site' | 'support' | 'prospect-lab' | 'organizations' | 'agents' | 'agent-connect' | 'audit-logs' | 'career-pilot';
 
 /** Sidebar structure: every section of the admin panel sits under one category. */
 const ADMIN_NAV: Array<{ heading: string; items: Array<{ id: AdminTab; label: string; desc: string; icon: typeof Users }> }> = [
@@ -913,6 +914,9 @@ const ADMIN_NAV: Array<{ heading: string; items: Array<{ id: AdminTab; label: st
   ] },
   { heading: 'Lab', items: [
     { id: 'prospect-lab', label: 'Prospect Lab', desc: 'Try the experimental email engine on real prospects', icon: FlaskConical },
+  ] },
+  { heading: 'Security', items: [
+    { id: 'audit-logs', label: 'Audit logs', desc: 'Every organization event and every admin action', icon: ShieldCheck },
   ] },
   { heading: 'System', items: [
     { id: 'support', label: 'Support tickets', desc: 'Customer questions and replies', icon: LifeBuoy },
@@ -1410,6 +1414,7 @@ export default function AdminPage() {
         {tab === 'organizations' && <OrganizationsPanel />}
         {tab === 'agents' && <AgentRegistryPanel />}
         {tab === 'agent-connect' && <AgentConnectPanel />}
+        {tab === 'audit-logs' && <AuditLogsPanel />}
         {detailUserId && <UserDetailDrawer userId={detailUserId} onClose={() => setDetailUserId(null)} />}
         {tab === 'site' && <SiteControlsPanel />}
         {tab === 'support' && <SupportPanel />}
