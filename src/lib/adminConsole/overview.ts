@@ -44,7 +44,7 @@ export async function getOverview(days: number) {
     safe(prisma.telegramBot.groupBy({ by: ['status'], where: { deletedAt: null }, _count: { _all: true } }), []),
     safe(prisma.whatsAppConnection.groupBy({ by: ['status'], _count: { _all: true } }), []),
     safe(prisma.whatsAppPhoneNumber.count(), 0),
-    safe(prisma.whatsAppDeployment.groupBy({ by: ['status'], _count: { _all: true } }), []),
+    safe(prisma.whatsAppDeployment.groupBy({ by: ['status'], where: { deletedAt: null }, _count: { _all: true } }), []),
     safe(prisma.crmLead.count({ where: { createdAt: { gte: since } } }), 0),
     safe(prisma.crmAppointment.count({ where: { createdAt: { gte: since } } }), 0),
     safe(prisma.whatsAppMessage.groupBy({ by: ['direction'], where: { createdAt: { gte: since } }, _count: { _all: true } }), []),

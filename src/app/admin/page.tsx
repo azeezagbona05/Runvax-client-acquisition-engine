@@ -23,6 +23,7 @@ import AdminSecurity from './AdminSecurity';
 import PlatformOverview from './PlatformOverview';
 import OrganizationsPanel from './OrganizationsPanel';
 import AgentRegistryPanel from './AgentRegistryPanel';
+import AgentConnectPanel from './AgentConnectPanel';
 import UserDetailDrawer from './UserDetailDrawer';
 import { ALL_FEATURES, FEATURE_LABELS, FeatureId } from '@/lib/features';
 import { AREAS, TIER_CONFIG } from '@/lib/areas';
@@ -879,7 +880,7 @@ function botScore(u: AdminUser): number {
   return score;
 }
 
-type AdminTab = 'overview' | 'users' | 'operations' | 'campaigns' | 'behaviour' | 'payments' | 'revenue' | 'plans' | 'costs' | 'site' | 'support' | 'prospect-lab' | 'organizations' | 'agents' | 'career-pilot';
+type AdminTab = 'overview' | 'users' | 'operations' | 'campaigns' | 'behaviour' | 'payments' | 'revenue' | 'plans' | 'costs' | 'site' | 'support' | 'prospect-lab' | 'organizations' | 'agents' | 'agent-connect' | 'career-pilot';
 
 /** Sidebar structure: every section of the admin panel sits under one category. */
 const ADMIN_NAV: Array<{ heading: string; items: Array<{ id: AdminTab; label: string; desc: string; icon: typeof Users }> }> = [
@@ -893,6 +894,9 @@ const ADMIN_NAV: Array<{ heading: string; items: Array<{ id: AdminTab; label: st
   ] },
   { heading: 'AI operations', items: [
     { id: 'agents', label: 'Agent registry', desc: 'Every AI agent across all organizations', icon: Cpu },
+  ] },
+  { heading: 'Agent Connect', items: [
+    { id: 'agent-connect', label: 'Agent Connect', desc: 'Telegram, WhatsApp, website and API channels', icon: ExternalLink },
   ] },
   { heading: 'Finance', items: [
     { id: 'payments', label: 'Payments', desc: 'Every payment received', icon: Receipt },
@@ -1405,6 +1409,7 @@ export default function AdminPage() {
 
         {tab === 'organizations' && <OrganizationsPanel />}
         {tab === 'agents' && <AgentRegistryPanel />}
+        {tab === 'agent-connect' && <AgentConnectPanel />}
         {detailUserId && <UserDetailDrawer userId={detailUserId} onClose={() => setDetailUserId(null)} />}
         {tab === 'site' && <SiteControlsPanel />}
         {tab === 'support' && <SupportPanel />}
