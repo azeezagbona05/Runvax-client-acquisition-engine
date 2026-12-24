@@ -20,5 +20,5 @@ export function workspaceOf(pathname: string): Workspace | null {
 
 export const WORKSPACE_LABEL: Record<Workspace, { name: string; hint: string }> = {
   prospecting: { name: 'Prospecting', hint: 'Find leads, run campaigns, win clients' },
-  studio: { name: 'AI Agent Studio', hint: 'Build, deploy and manage AI agents' },
+  studio: { name: 'AI Workforce', hint: 'Your AI employees, their work and results' },
 };

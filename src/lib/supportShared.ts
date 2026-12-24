@@ -5,7 +5,7 @@ export const CATEGORIES = [
   { id: 'problem', label: 'Something is not working' },
   { id: 'billing', label: 'Billing or plan' },
   { id: 'campaigns', label: 'Campaigns and sending' },
-  { id: 'agents', label: 'AI agents' },
+  { id: 'agents', label: 'AI Workforce' },
   { id: 'account', label: 'My account' },
   { id: 'feedback', label: 'Feedback or an idea' },
 ] as const;

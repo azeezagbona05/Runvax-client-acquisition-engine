@@ -3,7 +3,7 @@
  * they belong to (SectionTabs). `crm` says whether the CRM core is switched on; when it is not, "CRM" and "Appointments" keep opening the earlier screens.
  */
 export interface Tab { label: string; href: string; also?: string[]; quiet?: boolean; children?: { label: string; href: string }[] }
-export interface Section { id: string; group: string; label: string; href: string; tabs: Tab[]; /** Its pages are a submenu in the sidebar (and tabs on a phone only). */ menu?: boolean; }
+export interface Section { id: string; group: string; label: string; href: string; tabs: Tab[]; /** Its pages are a submenu in the sidebar (and tabs on a phone only). */ menu?: boolean; /** Shown indented, under the entry above it. */ child?: boolean; }
 
 const AC = '/client-acquisition';
 
@@ -33,15 +33,20 @@ export function sections(crm: boolean, opts: { career?: boolean; whatsapp?: bool
       { label: 'CRM Settings', href: '/crm/settings', also: ['/crm/config/fields', '/crm/config/business', '/crm/config/records'] },
     ] : [{ label: 'Contacts & team', href: `${AC}/crm` }, { label: 'Appointments', href: `${AC}/appointments` }] },
     { id: 'inbox', group: 'Convert customers', label: 'Inbox', href: `${AC}/inbox`, tabs: crm ? [{ label: 'Email replies', href: `${AC}/inbox` }, { label: 'Website & chat conversations', href: '/crm/conversations' }] : [] },
-    { id: 'visibility', group: 'AI Agents', label: 'Visibility Agent', href: `${AC}/visibility`, menu: true, tabs: [
+    { id: 'workforce', group: 'AI Workforce', label: 'Workforce Overview', href: `${AC}/agents/overview`, tabs: [] },
+    { id: 'employees', group: 'AI Workforce', label: 'My AI Employees', href: `${AC}/agents`, tabs: [] },
+    { id: 'visibility', group: 'AI Workforce', child: true, label: 'Visibility Agent', href: `${AC}/visibility`, menu: true, tabs: [
       { label: 'Overview', href: `${AC}/visibility` }, { label: 'My Visibility Agents', href: `${AC}/visibility/agents` }, { label: 'Knowledge & Sources', href: `${AC}/visibility/knowledge` },
       { label: 'Content Studio', href: `${AC}/visibility/studio` }, { label: 'Content & Publishing', href: `${AC}/visibility/content` }, { label: 'SEO & GEO Performance', href: `${AC}/visibility/performance` }, { label: 'Settings', href: `${AC}/visibility/settings` },
       ...(opts.career ? [{ label: 'Career Agent (just you)', href: `${AC}/career`, quiet: true }] : []),
     ] },
-    { id: 'receptionist', group: 'AI Agents', label: 'AI Receptionist', href: `${AC}/receptionist`, menu: true, tabs: [
+    { id: 'receptionist', group: 'AI Workforce', child: true, label: 'AI Receptionist', href: `${AC}/receptionist`, menu: true, tabs: [
       { label: 'Overview', href: `${AC}/receptionist`, also: [`${AC}/studio`] }, { label: 'My Receptionists', href: `${AC}/receptionist/agents` }, { label: 'Knowledge Base', href: `${AC}/receptionist/knowledge` },
       { label: 'Deployments', href: `${AC}/receptionist/deployments` }, { label: 'Analytics', href: `${AC}/receptionist/analytics` }, { label: 'Settings', href: `${AC}/receptionist/settings` },
     ] },
+    { id: 'hire', group: 'AI Workforce', child: true, label: 'Create AI Employee', href: `${AC}/agents/new`, tabs: [] },
+    { id: 'schedule', group: 'AI Workforce', label: 'Work Schedule', href: `${AC}/agents/schedule`, tabs: [] },
+    { id: 'reports', group: 'AI Workforce', label: 'Activity & Reports', href: `${AC}/agents/activity`, tabs: [] },
     { id: 'telegram', group: 'Channels & Integrations', label: 'Telegram', href: `${AC}/channels/telegram`, tabs: [] },
     ...(opts.whatsapp ? [{ id: 'whatsapp', group: 'Channels & Integrations', label: 'WhatsApp', href: `${AC}/channels/whatsapp`, tabs: [] }] : []),
     { id: 'integrations', group: 'Channels & Integrations', label: 'Other integrations', href: `${AC}/integrations`, tabs: [] },

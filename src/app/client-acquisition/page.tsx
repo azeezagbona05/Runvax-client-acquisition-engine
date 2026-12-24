@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import { ArrowRight, Bot, Briefcase, Code2, FileText, MessageCircle, Search, Send, Target, UserPlus, Users } from 'lucide-react';
+import { ArrowRight, Bot, Briefcase, Code2, FileText, MessageCircle, Send, Target, UserPlus, Users } from 'lucide-react';
 import { useAcq } from '@/components/acq/AcqProvider';
 import CountUp from '@/components/acq/CountUp';
 import { ACTIVITY_ICON } from '@/components/acq/RecentActivity';
@@ -29,14 +29,14 @@ function Delta({ pct }: { pct: number | null | undefined }) {
 const MODULES = [
   { href: DEFAULT_HOME, title: 'Acquire customers', body: 'Find prospects and decision-makers, build lead lists and run automated campaigns.', icon: Target, bg: '#faf5ff' },
   { href: '/client-acquisition/inbox', title: 'Convert customers', body: 'Answer enquiries, qualify leads, book appointments, follow up and close opportunities.', icon: MessageCircle, bg: '#f5f3ff' },
-  { href: '/client-acquisition/visibility', title: 'Visibility Agent', body: 'Get found on Google and AI search: your website reviewed, with what to fix.', icon: Search, bg: '#fdf4ff' },
+  { href: '/client-acquisition/agents/overview', title: 'AI Workforce', body: 'Your AI employees: what they are doing, what they completed and what needs you.', icon: Bot, bg: '#fdf4ff' },
 ];
 const ACTIONS = [
   { href: DEFAULT_HOME, title: 'Find Leads', body: 'Generate business prospects', icon: Target },
   { href: '/client-acquisition/automation', title: 'Create Campaign', body: 'Build a full campaign with AI', icon: Send },
   ...(CAREER_AGENT_ENABLED ? [{ href: CAREER_HOME, title: 'Find Me a Job', body: 'Upload your CV and let the agent search', icon: Briefcase },
 ] : []),
-  { href: '/client-acquisition/agents/new', title: 'Build an AI Agent', body: 'Create a receptionist or other agent', icon: Bot },
+  { href: '/client-acquisition/agents/new', title: 'Create AI Employee', body: 'Describe a job and review the setup', icon: Bot },
   { href: '/client-acquisition/agents', title: 'Deploy on Website', body: 'Get the script and go live', icon: Code2 },
 ];
 

@@ -99,7 +99,7 @@ export async function filterOptions(s: Scope) {
   const resources = await prisma.orgAuditLog.findMany({ where: { orgId: s.orgId, targetType: { not: null }, ...inStream, ...(s.categories ? { category: { in: [...s.categories] } } : {}) }, distinct: ['targetType'], select: { targetType: true }, take: 60 });
   return {
     members: members.map((m) => ({ id: m.userId, name: m.user.name?.trim() || (m.user.email ?? 'member').split('@')[0], role: m.role })),
-    groups: [{ id: 'team', label: 'Team members' }, { id: 'agents', label: 'AI agents' }, { id: 'automations', label: 'Automations' }, { id: 'api', label: 'API & integrations' }],
+    groups: [{ id: 'team', label: 'Team members' }, { id: 'agents', label: 'AI employees' }, { id: 'automations', label: 'Automations' }, { id: 'api', label: 'API & integrations' }],
     categories: cats.map((c) => ({ id: c, label: CATEGORIES[c] })),
     actions: Object.entries(ACTIONS_CATALOG).filter(([, v]) => cats.includes(v.category)).map(([id, v]) => ({ id, label: v.label, category: v.category })),
     resourceTypes: resources.map((r) => r.targetType as string).sort(),

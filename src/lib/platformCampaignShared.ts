@@ -60,7 +60,7 @@ export const LINK_PAGES = [
   { path: '/client-acquisition', label: 'Client Acquisition home' },
   { path: '/client-acquisition/find', label: 'Find Prospects' },
   { path: '/client-acquisition/campaigns', label: 'Campaigns' },
-  { path: '/client-acquisition/agents', label: 'AI Agents' },
+  { path: '/client-acquisition/agents', label: 'AI Workforce' },
   { path: '/claim-pro', label: 'Claim free Pro page' },
   { path: '/auth/signin', label: 'Sign-in page' },
 ];
@@ -168,7 +168,7 @@ export const SAMPLES: Sample[] = [
         mail('{{name}}, RUNVAX 2.0 is here', [
           'Hi {{name}},',
           'RUNVAX 2.0 is live. It is built around one idea: find the businesses you want to work with, then let an AI workforce help you approach, engage and win them.',
-          'Here is what you can do in it today:\n- Find Prospects: search by industry and place and see who is worth contacting\n- Campaigns: describe your goal in plain English and RUNVAX writes the whole email sequence, follow-ups included\n- Inbox & Opportunities: replies land in one place, sorted by who is interested\n- AI Agents: build a website assistant or an article-writing agent in plain English',
+          'Here is what you can do in it today:\n- Find Prospects: search by industry and place and see who is worth contacting\n- Campaigns: describe your goal in plain English and RUNVAX writes the whole email sequence, follow-ups included\n- Inbox & Opportunities: replies land in one place, sorted by who is interested\n- AI Workforce: create a website assistant or an article-writing agent in plain English',
           'You stay in control: you review the emails and start every campaign yourself. Your account, prospects and settings carry over.',
           LINE,
         ], 0),

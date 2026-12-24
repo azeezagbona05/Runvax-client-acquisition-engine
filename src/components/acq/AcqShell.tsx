@@ -10,7 +10,7 @@ import { useRouter } from 'next/navigation';
 import { signOut, useSession } from 'next-auth/react';
 import {
   Activity, BarChart3, BookOpen, Bot, Code2, Building2, Calendar, CheckSquare, CircleDot, FileText, Filter, LayoutDashboard, LayoutTemplate, Mail, MessagesSquare, PanelsTopLeft, PlusCircle, SlidersHorizontal, UserPlus,
-  Bell, ChevronDown, ChevronsLeft, ChevronsRight, Contact, Crown, Home, LifeBuoy, LogOut, MapPin, Menu, MessageCircle, Search, Send, Settings, Users, Wand2, Zap,
+  Bell, CalendarClock, ChevronDown, ClipboardList, ChevronsLeft, ChevronsRight, Contact, Crown, Home, LifeBuoy, LogOut, MapPin, Menu, MessageCircle, Search, Send, Settings, Users, Wand2, Zap,
 } from 'lucide-react';
 import { DEFAULT_HOME, LANDING_HOME, SETTINGS_HOME } from '@/lib/home';
 import { locate, sections, type Section } from '@/lib/appNav';
@@ -26,7 +26,7 @@ import { CAREER_AGENT_ENABLED } from '@/lib/careerFlag';
 import OrgSwitcher from '@/components/org/OrgSwitcher';
 import { ORG_CHANGED_EVENT, useOrg } from '@/context/OrgContext';
 
-const SECTION_ICON: Record<string, typeof Home> = { studio: Wand2, find: MapPin, lists: Users, crm: Contact, inbox: MessageCircle, visibility: Search, receptionist: MessagesSquare, telegram: Send, whatsapp: MessageCircle, integrations: Zap, settings: Settings };
+const SECTION_ICON: Record<string, typeof Home> = { studio: Wand2, find: MapPin, lists: Users, crm: Contact, inbox: MessageCircle, visibility: Search, receptionist: MessagesSquare, workforce: LayoutDashboard, employees: Bot, hire: PlusCircle, schedule: CalendarClock, reports: ClipboardList, telegram: Send, whatsapp: MessageCircle, integrations: Zap, settings: Settings };
 
 /** One icon per submenu page, by address. A page not listed here gets a plain dot. */
 const AC = '/client-acquisition';
@@ -296,10 +296,11 @@ export default function AcqShell({ children, crm = false, whatsapp = false }: { 
                     )}
                   </Link>
                 );
-                if (!item.menu || rail) return link;
+                const inset = item.child && !rail ? { marginLeft: 16 } : undefined;
+                if (!item.menu || rail) return inset ? <div key={item.id} style={{ display: 'grid', ...inset }}>{link}</div> : link;
                 // Clicking the name opens or closes its pages. Nothing is navigated to until a page is chosen.
                 return (
-                  <div key={item.id}>
+                  <div key={item.id} style={inset}>
                     <button type="button" className={`acq-nav-item${on ? ' active' : ''}`} aria-expanded={open} onClick={() => setMenuPref((m) => ({ ...m, [item.id]: !open }))} style={{ width: '100%', border: 0, textAlign: 'left' }}>
                       <Icon size={19} />
                       <span>{item.label}</span>

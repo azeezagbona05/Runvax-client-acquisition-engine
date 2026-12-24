@@ -9,7 +9,7 @@ export const CATEGORIES = {
   prospecting: 'Prospecting',
   crm: 'CRM',
   campaigns: 'Campaigns & outreach',
-  agents: 'AI agents',
+  agents: 'AI Workforce',
   visibility: 'Visibility agent',
   developer: 'Developer',
   infrastructure: 'Infrastructure',

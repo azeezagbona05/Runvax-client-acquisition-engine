@@ -16,12 +16,13 @@ describe('WhatsApp menu entry', () => {
 
 describe('one menu, three outcomes', () => {
   it('has exactly the agreed main items', () => {
-    expect(on.map((s) => s.label)).toEqual(['Campaign Studio', 'Find Prospects', 'Lead Lists', 'CRM', 'Inbox', 'Visibility Agent', 'AI Receptionist', 'Telegram', 'Other integrations', 'Settings']);
-    expect(Array.from(new Set(on.map((s) => s.group)))).toEqual(['Acquire customers', 'Convert customers', 'AI Agents', 'Channels & Integrations', 'Workspace']);
+    expect(on.map((s) => s.label)).toEqual(['Campaign Studio', 'Find Prospects', 'Lead Lists', 'CRM', 'Inbox', 'Workforce Overview', 'My AI Employees', 'Visibility Agent', 'AI Receptionist', 'Create AI Employee', 'Work Schedule', 'Activity & Reports', 'Telegram', 'Other integrations', 'Settings']);
+    expect(Array.from(new Set(on.map((s) => s.group)))).toEqual(['Acquire customers', 'Convert customers', 'AI Workforce', 'Channels & Integrations', 'Workspace']);
   });
   it('every screen that left the menu is still reachable, and every address points at a real page', () => {
     const hrefs = on.flatMap((s) => [s.href, ...s.tabs.flatMap((t) => [t.href, ...(t.children ?? []).map((c) => c.href)])]);
     for (const p of ['campaigns', 'automation', 'templates', 'activity', 'results', 'campaign-agents', 'crm', 'appointments', 'visibility', 'visibility/agents', 'visibility/knowledge', 'visibility/content', 'visibility/performance', 'visibility/settings', 'receptionist', 'receptionist/agents', 'receptionist/knowledge', 'receptionist/deployments', 'receptionist/analytics', 'receptionist/settings']) expect(hrefs).toContain(`/client-acquisition/${p}`);
+    for (const p of ['agents', 'agents/overview', 'agents/new', 'agents/schedule', 'agents/activity']) expect(hrefs).toContain(`/client-acquisition/${p}`);
     for (const h of hrefs) expect(existsSync(`src/app${h}/page.tsx`), h).toBe(true);
   });
   it('knows which area a page belongs to', () => {
@@ -39,7 +40,13 @@ describe('one menu, three outcomes', () => {
   });
 });
 
-describe('the AI Agents submenus', () => {
+describe('the AI Workforce pages', () => {
+  it('each page belongs to its own entry, and an agent page to the employees', () => {
+    for (const [p, id] of [['agents', 'employees'], ['agents/abc', 'employees'], ['agents/overview', 'workforce'], ['agents/new', 'hire'], ['agents/schedule', 'schedule'], ['agents/activity', 'reports']]) expect(at(`/client-acquisition/${p}`)).toBe(id);
+  });
+});
+
+describe('the agent submenus', () => {
   it('each category expands to its own pages', () => {
     const menu = (id: string) => { const s = on.find((x) => x.id === id)!; expect(s.menu).toBe(true); return s.tabs.map((t) => t.label); };
     expect(menu('visibility')).toEqual(['Overview', 'My Visibility Agents', 'Knowledge & Sources', 'Content Studio', 'Content & Publishing', 'SEO & GEO Performance', 'Settings']);

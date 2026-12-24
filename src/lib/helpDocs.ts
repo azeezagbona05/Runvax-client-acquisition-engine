@@ -12,7 +12,7 @@ export const DOCS: DocArticle[] = [
     summary: 'Find your next customers, then use an AI workforce to approach, engage and win them.',
     body: [
       { p: 'RUNVAX helps you find the businesses you want to work with, and gives you an AI team to approach them, keep the conversation going and turn replies into customers.' },
-      { list: ['Find Prospects: search an industry and a place and see who is worth contacting.', 'Campaigns: describe your goal in plain English and RUNVAX writes the whole email sequence, follow-ups included.', 'Inbox and Opportunities: the people who replied and are interested are gathered in one place.', 'AI Agents: build a Visibility Agent that writes articles for your site and a Sales Assistant that chats with your visitors.'] },
+      { list: ['Find Prospects: search an industry and a place and see who is worth contacting.', 'Campaigns: describe your goal in plain English and RUNVAX writes the whole email sequence, follow-ups included.', 'Inbox and Opportunities: the people who replied and are interested are gathered in one place.', 'AI Workforce: create a Visibility Agent that writes articles for your site and a Sales Assistant that chats with your visitors.'] },
       { tip: 'You stay in control. You review the emails, and you start every campaign yourself.' },
     ],
   },
@@ -110,7 +110,7 @@ export const DOCS: DocArticle[] = [
     id: 'agents-deploy', section: 'AI agents', title: 'Putting an agent on your website, WordPress or Telegram',
     summary: 'Deploy once you are happy with how it answers.',
     body: [
-      { steps: ['Open AI Agents and choose your agent.', 'Use Try it until the answers sound right. Add what it should know about your business.', 'Choose where it should run: your website, WordPress or Telegram, and follow the on-screen steps.', 'Switch the agent on.'] },
+      { steps: ['Open My AI Employees under AI Workforce and choose your agent.', 'Use Try it until the answers sound right. Add what it should know about your business.', 'Choose where it should run: your website, WordPress or Telegram, and follow the on-screen steps.', 'Switch the agent on.'] },
       { p: 'An agent only runs once you switch it on, and every visitor is told they are talking to an AI.' },
     ],
     keywords: 'embed widget install script wordpress plugin telegram bot',
