@@ -23,6 +23,7 @@
 //   27_org_team_crm        -> new nullable column orgId (+ index) on LeadAssignment, CrmTask, CrmNote (multi-tenant phase 2, tranche 2a)
 //   28_org_integrations_prospects -> Prospect.orgId, OutreachCampaign.senderKind (default 'personal'), new tables OrgIntegration, OrgBrief (multi-tenant phase 2, tranche 2b)
 //   30,31,33,34,35        -> CRM: new Crm* tables, plus columns on those tables only
+//   61_growth_content, 62_growth_phase4, 63_growth_actions -> Growth Command Centre phases 2 to 5 (new Growth* tables only)
 //   45_campaign_funnel -> CampaignStudio.funnel (JSON, nullable: receptionist + sequences attached to a campaign)
 //   53_enrichment_jobs -> EnrichmentJob, EnrichmentItem (new tables: queued find/verify email jobs on saved lists)
 //   50_lead_lists -> LeadList, LeadListItem (new tables)
@@ -106,6 +107,9 @@ const MIGRATIONS = [
   { dir: '58_whatsapp_bot_studio', tables: ['WhatsAppConnection', 'WhatsAppPhoneNumber', 'WhatsAppDeployment', 'WhatsAppEvent', 'WhatsAppContact', 'WhatsAppMessage', 'WhatsAppTemplate', 'WhatsAppOAuthState'], columns: [] },
   { dir: '59_whatsapp_phone_pin', tables: [], columns: [], extraColumns: ['WhatsAppPhoneNumber.sealedPin'] },
   { dir: '60_whatsapp_message_media', tables: [], columns: [], extraColumns: ['WhatsAppMessage.media'] },
+  { dir: '61_growth_content', tables: ['GrowthContent'], columns: [] },
+  { dir: '62_growth_phase4', tables: ['GrowthPrompt', 'GrowthAiCheck', 'GrowthLink', 'GrowthSocialPost', 'GrowthCampaign', 'GrowthRun'], columns: [] },
+  { dir: '63_growth_actions', tables: ['GrowthAction'], columns: [] },
 ];
 // --only=54,55 limits the run to migrations whose directory starts with one of those numbers.
 const ONLY = (process.argv.find((a) => a.startsWith('--only=')) || '').slice(7).split(',').filter(Boolean);
