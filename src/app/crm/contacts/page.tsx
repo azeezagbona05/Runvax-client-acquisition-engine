@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { api, useApi, useMembers, day } from '@/components/crm/api';
 import { Err, ImportExport, Pill, Title, sourceLabel, statusTone } from '@/components/crm/parts';
 import { Card, EmptyState, Skeleton } from '@/components/acq/ui';
+import { FilterBar, SelectAllOnPhone } from '@/components/crm/Responsive';
 
 interface Contact { id: string; name: string | null; email: string | null; phone: string | null; status: string; source: string | null; assigneeId: string | null; tags: string[] | null; lastInteractionAt: string | null; createdAt: string; companies: { company: { id: string; name: string } }[]; _count: { leads: number } }
 
@@ -25,12 +26,11 @@ function Contacts() {
         {VIEWS.filter(([v]) => v !== 'archived' || manager).map(([v, l]) => <button key={v} type="button" className="app-subtab" aria-pressed={view === v} onClick={() => { setView(v); setPicked([]); }} title={v === 'active' ? 'Customers you have dealt with in the last 90 days' : undefined}>{l}{data?.counts[v] !== undefined ? <span> {data.counts[v]}</span> : null}</button>)}
       </div>
       <Card>
-        <div className="crm-bar">
-          <input className="acq-input" aria-label="Search contacts" placeholder="Search name, email or phone" value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: 1, minWidth: 220 }} />
+        <FilterBar active={[tag, assignee].filter(Boolean).length} search={<input className="acq-input" aria-label="Search contacts" placeholder="Search name, email or phone" value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: 1, minWidth: 220 }} />}>
           <input className="acq-input" aria-label="Tag" placeholder="Tag" value={tag} onChange={(e) => setTag(e.target.value)} style={{ width: 120 }} />
           <select className="acq-input" aria-label="Assigned to" value={assignee} onChange={(e) => setAssignee(e.target.value)} style={{ width: 'auto' }}><option value="">Anyone</option><option value="me">Mine</option><option value="none">Unassigned</option>{members.map((m) => <option key={m.userId} value={m.userId}>{name(m.userId)}</option>)}</select>
           <select className="acq-input" aria-label="Sort" value={sort} onChange={(e) => setSort(e.target.value)} style={{ width: 'auto' }}><option value="recent">Recent activity</option><option value="newest">Newest first</option><option value="name">Name</option></select>
-        </div>
+        </FilterBar>
         {picked.length > 0 && (
           <div className="crm-bar" style={{ background: 'var(--brand-faint)', padding: 8, borderRadius: 10 }}>
             <b>{picked.length} selected</b>
@@ -47,14 +47,15 @@ function Contacts() {
         <Err msg={error} />
         {!data && !error ? <Skeleton h={120} /> : data && data.contacts.length === 0 ? <EmptyState title="No contacts here" body="Contacts are created when someone enquires, or when you add or import them. Check the filters if you expected to see some." /> : data && (
           <div style={{ overflowX: 'auto' }}>
-            <table className="crm-table">
+            <SelectAllOnPhone checked={data.contacts.every((c) => picked.includes(c.id))} onChange={(all) => setPicked(all ? data.contacts.map((c) => c.id) : [])} />
+            <table className="crm-table acq-rt">
               <thead><tr><th><input type="checkbox" aria-label="Select all" checked={data.contacts.every((c) => picked.includes(c.id))} onChange={(e) => setPicked(e.target.checked ? data.contacts.map((c) => c.id) : [])} /></th><th>Name</th><th>Company</th><th>Status</th><th>Source</th><th>Assigned</th><th>Enquiries</th><th>Last activity</th></tr></thead>
               <tbody>{data.contacts.map((c) => (
                 <tr key={c.id}>
-                  <td><input type="checkbox" aria-label={`Select ${c.name ?? c.email ?? 'contact'}`} checked={picked.includes(c.id)} onChange={() => setPicked((p) => (p.includes(c.id) ? p.filter((x) => x !== c.id) : [...p, c.id]))} /></td>
-                  <td>{archived ? <b>{c.name || c.email || c.phone || 'Unnamed'}</b> : <Link href={`/crm/contacts/${c.id}`} style={{ fontWeight: 600 }}>{c.name || c.email || c.phone || 'Unnamed'}</Link>}<div className="acq-faint" style={{ fontSize: 12.5 }}>{[c.email, c.phone].filter(Boolean).join(' · ')}</div>{(c.tags ?? []).map((t) => <Pill key={t} tone="acq-pill-gray">{t}</Pill>)}</td>
-                  <td>{c.companies[0] ? <Link href={`/crm/companies/${c.companies[0].company.id}`}>{c.companies[0].company.name}</Link> : '—'}</td>
-                  <td><Pill tone={statusTone(c.status)}>{c.status[0].toUpperCase() + c.status.slice(1)}</Pill></td><td>{c.source ? sourceLabel(c.source) : '—'}</td><td>{name(c.assigneeId)}</td><td>{c._count.leads}</td><td>{day(c.lastInteractionAt ?? c.createdAt)}</td>
+                  <td data-check><input type="checkbox" aria-label={`Select ${c.name ?? c.email ?? 'contact'}`} checked={picked.includes(c.id)} onChange={() => setPicked((p) => (p.includes(c.id) ? p.filter((x) => x !== c.id) : [...p, c.id]))} /></td>
+                  <td data-primary>{archived ? <b>{c.name || c.email || c.phone || 'Unnamed'}</b> : <Link href={`/crm/contacts/${c.id}`} style={{ fontWeight: 600 }}>{c.name || c.email || c.phone || 'Unnamed'}</Link>}<div className="acq-faint" style={{ fontSize: 12.5 }}>{[c.email, c.phone].filter(Boolean).join(' · ')}</div>{(c.tags ?? []).map((t) => <Pill key={t} tone="acq-pill-gray">{t}</Pill>)}</td>
+                  <td data-label="Company">{c.companies[0] ? <Link href={`/crm/companies/${c.companies[0].company.id}`}>{c.companies[0].company.name}</Link> : '—'}</td>
+                  <td data-label="Status"><Pill tone={statusTone(c.status)}>{c.status[0].toUpperCase() + c.status.slice(1)}</Pill></td><td data-label="Source">{c.source ? sourceLabel(c.source) : '—'}</td><td data-label="Assigned">{name(c.assigneeId)}</td><td data-label="Enquiries">{c._count.leads}</td><td data-label="Last activity">{day(c.lastInteractionAt ?? c.createdAt)}</td>
                 </tr>))}</tbody>
             </table>
             <p className="acq-faint" style={{ fontSize: 12.5, marginTop: 8 }}>Showing {data.contacts.length} of {data.total}</p>

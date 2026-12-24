@@ -42,3 +42,166 @@
 .crm-views .app-subtab span { font-weight: 500; color: var(--mute); }
 .crm-views .app-subtab[aria-pressed='true'] { background: var(--brand-soft); border-color: var(--brand-line); color: var(--brand-ink); }
 .crm-table td .acq-pill { margin: 3px 4px 0 0; }
+
+/* ───────────── Phones ─────────────
+   Lists: tables with .acq-rt become cards (acq.css). Filters: see FilterBar in components/crm/Responsive.tsx. */
+.crm-filter-fields { display: contents; }
+.crm-bar .crm-filter-toggle, .crm-select-all { display: none; }
+.crm-board { grid-auto-columns: minmax(220px, 1fr); }
+
+@media (max-width: 767px) {
+  .crm-filters { flex-wrap: nowrap; }
+  .crm-filters > .acq-input { flex: 1 1 0 !important; min-width: 0 !important; }
+  .crm-bar .crm-filter-toggle { display: inline-flex; flex: none; height: 46px; }
+  .crm-filters:has(.crm-filter-fields.open) { flex-wrap: wrap; }
+  .crm-filter-fields { display: none; }
+  .crm-filter-fields.open { display: grid; gap: 8px; flex: 1 0 100%; }
+  .crm-filter-fields > * { width: 100% !important; }
+
+  /* At least 44px to tap, and 16px in fields so iOS does not zoom the page. */
+  .crm-bar .acq-input, .crm-form .acq-input, .crm-bar select.acq-input, .crm-form select.acq-input { height: 46px; font-size: 16px; }
+  .crm-bar label { display: flex; align-items: center; gap: 8px; }
+  .crm-bar label .acq-input { flex: 1; min-width: 0; width: auto !important; }
+  .crm .acq-btn-sm, .crm .app-subtab { min-height: 44px; }
+  .crm input[type=checkbox] { width: 22px; height: 22px; }
+
+  .crm .crm-select-all { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-bottom: 4px; font-size: 13.5px; font-weight: 600; }
+  .crm .acq-rt tr { position: relative; }
+  .crm .acq-rt td[data-check] { position: absolute; top: 3px; right: 3px; }
+  .crm .acq-rt td[data-check] input { margin: 11px; }
+  .crm .acq-rt tr:has(td[data-check]) td[data-primary] { padding-right: 40px !important; }
+  .crm .acq-rt td[data-primary] > a { display: flex; align-items: center; min-height: 44px; }
+  .crm select { height: 44px !important; font-size: 16px !important; }
+  .crm-grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+  .crm-stat { padding: 10px; overflow-wrap: anywhere; }
+  .crm-stat b { font-size: 20px; }
+  .crm .acq-rt td[data-actions]:not(:has(*)) { display: none; }
+  .crm-board { grid-auto-columns: 82%; scroll-snap-type: x mandatory; }
+  .crm-board > section { scroll-snap-align: start; }
+}
+
+/* ───────────── Conversation screen ───────────── */
+.crm-chat-head, .crm-composer-warn, .crm-composer-actions .crm-attach { display: none; }
+.crm-chat-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); align-items: start; }
+.crm-chat-side { display: grid; gap: 16px; }
+.crm-msgs { display: grid; gap: 8px; max-height: 460px; overflow-y: auto; margin-bottom: 12px; align-content: start; }
+.crm-composer-extra { display: grid; gap: 10px; }
+.crm-composer-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+@media (max-width: 767px) {
+  /* The whole screen, like any messaging app: header, messages, reply box. Sized by useChatScreen to sit above the keyboard. */
+  .crm-chat { position: fixed; left: 0; right: 0; top: var(--vvt, 0px); height: var(--vvh, 100dvh); z-index: 38; display: flex; flex-direction: column; background: #f6f8fc; padding-top: env(safe-area-inset-top); }
+  .crm-chat-title, .crm-chat-card > div:first-child { display: none !important; }
+  .crm-chat-head { display: flex; flex: none; align-items: center; gap: 8px; padding: 6px 10px; background: #fff; border-bottom: 1px solid var(--line); }
+  .crm-chat-who { flex: 1; min-width: 0; line-height: 1.3; }
+  .crm-chat-who b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
+  .crm-chat-who > span { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--sub); }
+  .crm-chat > .crm-err, .crm-chat > .crm-ok { flex: none; margin: 8px 12px 0; }
+  .crm-chat-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+
+  .crm-chat[data-view=chat] .crm-chat-info, .crm-chat[data-view=chat] .crm-chat-side { display: none; }
+  .crm-chat[data-view=chat] .crm-chat-grid { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: stretch; gap: 0; }
+  .crm-chat .crm-chat-card { flex: 1; min-height: 0; display: flex; flex-direction: column; margin: 0; padding: 0; border: 0; border-radius: 0; box-shadow: none; }
+  .crm-chat .crm-msgs { flex: 1; min-height: 0; max-height: none; margin: 0; padding: 12px; overscroll-behavior: contain; overflow-wrap: anywhere; }
+  .crm-chat-card > button { margin: 10px 12px calc(10px + env(safe-area-inset-bottom)); }
+
+  .crm-chat[data-view=details] .crm-chat-card { display: none; }
+  .crm-chat[data-view=details] .crm-chat-body { overflow-y: auto; padding: 12px 12px calc(24px + env(safe-area-inset-bottom)); }
+  .crm-chat[data-view=details] .crm-chat-grid { grid-template-columns: minmax(0, 1fr); }
+
+  /* Reply box: the quieter actions sit above, the text and Send share the bottom line. */
+  .crm-chat .crm-composer { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; flex: none; max-height: 70%; overflow-y: auto; padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: #fff; }
+  .crm-composer > p { flex: 1 0 100%; order: 0; }
+  .crm-composer:focus-within .crm-composer-hint { display: none; }
+  .crm-composer-warn { display: block; margin: 0; font-size: 12.5px; color: #b45309; }
+  .crm-composer-extra { display: none; }
+  .crm-composer-extra.open { display: grid; flex: 1 0 100%; order: 1; }
+  .crm-composer-actions { display: contents; }
+  .crm-composer-actions .acq-btn { order: 2; padding: 0 11px; font-size: 13px; }
+  .crm-composer-actions .crm-attach { display: inline-flex; }
+  .crm-composer textarea.acq-input { order: 3; flex: 1 1 calc(100% - 96px); min-width: 0; height: 46px; min-height: 46px; max-height: 120px; resize: none; }
+  .crm-composer-actions .crm-send { order: 4; height: 46px; }
+  .crm-send-more { display: none; }
+}
+
+/* ───────────── Contact profile and calendar ───────────── */
+.crm-quick, .crm-switch, .crm-phone-only, .crm-day-count { display: none; }
+
+@media (max-width: 767px) {
+  .crm input.acq-input, .crm select.acq-input { height: 46px !important; font-size: 16px !important; }
+  .crm textarea.acq-input { font-size: 16px; }
+  .crm-phone-only { display: block; flex: 1 0 100%; font-size: 12.5px; font-weight: 600; color: var(--sub); margin-bottom: -4px; }
+
+  .crm-quick { display: flex; gap: 8px; margin-bottom: 12px; }
+  .crm-quick .acq-btn { flex: 1; flex-direction: column; justify-content: center; gap: 3px; height: 58px; padding: 0 4px; font-size: 12px; }
+  .crm-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 12px; padding: 4px; border-radius: 14px; background: #eef1f7; }
+  .crm-switch button { min-height: 44px; border: 0; border-radius: 11px; background: transparent; font: inherit; font-size: 14px; font-weight: 600; color: var(--sub); }
+  .crm-switch button[aria-pressed=true] { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(15, 23, 42, .12); }
+  .crm-profile[data-view=history] .crm-profile-side, .crm-profile[data-view=details] .crm-profile-main { display: none !important; }
+  .crm .crm-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .crm-tabs .acq-btn { flex: none; }
+  .crm-add-task > * { flex: 1 0 100%; width: 100% !important; min-width: 0 !important; }
+  .crm-row input[type=checkbox] { width: 24px !important; height: 24px !important; flex: none; }
+  .crm-row .grow a, .crm .acq-card p > a, .crm-head a { display: inline-flex; align-items: center; min-height: 44px; }
+
+  .crm .crm-slots .acq-btn { height: 44px !important; }
+  .crm .crm-resched { min-width: 0 !important; }
+
+  .crm-cal-bar > .acq-btn { flex: 1; justify-content: center; padding: 0 6px; }
+  .crm-cal-bar > .crm-cal-title { order: -1; flex: 1 0 100%; margin: 0 !important; text-align: center; }
+  .crm-bar.crm-cal-bar > .crm-cal-space { display: block; flex: 1 0 100% !important; height: 0; }
+  .crm-cal-bar > .crm-cal-view { flex: 1 1 0; min-width: 0; }
+  .crm-bar.crm-cal-bar > .crm-filter-toggle { flex: 1 0 100%; }
+  .crm-week { grid-template-columns: minmax(0, 1fr) !important; }
+  .crm-week > div { min-height: 0 !important; }
+  .crm .crm-cal-item { min-height: 44px; padding: 8px 10px !important; font-size: 14px !important; line-height: 1.35; white-space: normal !important; overflow-wrap: anywhere; }
+  /* Month: days with how much is booked; tapping a day opens it. */
+  .crm-day { position: relative; min-height: 48px !important; padding: 0 !important; }
+  .crm-day > :not(button:first-of-type) { display: none !important; }
+  .crm-day > button:first-of-type { position: absolute; inset: 0; width: 100%; font-size: 14px !important; color: var(--ink) !important; }
+  .crm .crm-day > .crm-day-count { display: block !important; position: absolute; bottom: 3px; left: 50%; transform: translateX(-50%); min-width: 16px; border-radius: 8px; background: var(--brand-soft); color: var(--brand-ink); font-size: 10px; font-weight: 700; line-height: 14px; text-align: center; pointer-events: none; z-index: 1; }
+}
+
+/* ───────────── Appointment and settings screens ───────────── */
+@media (max-width: 767px) {
+  .crm-actions > .acq-btn { flex: 1 1 40%; justify-content: center; }
+  .crm-fields { flex-direction: column; align-items: stretch !important; }
+  .crm-fields > label { display: grid; gap: 4px; }
+  .crm-fields .acq-input { width: 100% !important; }
+  .crm label:has(> input[type=checkbox]) { display: flex !important; flex-direction: row; align-items: center; gap: 10px; min-height: 44px; }
+  .crm label > input[type=checkbox] { flex: none; }
+
+  /* A pipeline stage: its name on one line, then what it means and the move / delete buttons. */
+  .crm-row.crm-stage > input { flex: 1 0 100%; }
+  .crm-stage > select { flex: 1; width: auto !important; }
+  .crm-row.crm-tag > form { flex: 1 0 100%; }
+  .crm-tag > form .acq-input { flex: 1; min-width: 0; }
+  .crm-tag > span { flex: 1; }
+  .crm-bar > .crm-phone-only ~ .acq-input { flex: 1 0 100% !important; width: 100% !important; }
+  /* Working hours: day and kind, then from and to, then remove. */
+  .crm-rule { padding-bottom: 10px; border-bottom: 1px solid var(--line-soft); }
+  .crm-rule > .acq-input { flex: 1 1 40%; width: auto !important; min-width: 0; }
+  .crm-rule > .acq-btn { flex: 1 0 100%; justify-content: center; }
+}
+
+/* ───────────── Overview, reports and automations ───────────── */
+.crm-presets { display: contents; }
+
+@media (max-width: 767px) {
+  /* Lists wrap instead of clipping; long previews stop after three lines. */
+  .crm-row .grow > div { white-space: normal; overflow-wrap: anywhere; }
+  .crm-feed .grow > div:first-child { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; }
+  .crm-feed .grow a { display: flex !important; }
+  .crm-head a { flex: none; white-space: nowrap; }
+  .crm-due > .grow { flex: 1 0 100% !important; }
+  .crm-approval > a { display: inline-flex; align-items: center; min-height: 44px; }
+
+  .crm-presets { display: flex; flex: 1 0 100%; min-width: 0; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+  .crm-presets .acq-btn { flex: none; }
+  .crm-date { display: flex; flex: 1 1 40%; align-items: center; gap: 6px; }
+  .crm-date input { flex: 1; min-width: 0; height: 46px; font-size: 16px; }
+  /* A figure with a link: the whole tile opens it. */
+  .crm-stat:has(a) { position: relative; }
+  .crm-stat a::after { content: ''; position: absolute; inset: 0; }
+  .crm-table:not(.acq-rt) td a { display: inline-flex; align-items: center; min-height: 44px; }
+}

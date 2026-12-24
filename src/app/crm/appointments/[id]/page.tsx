@@ -1,6 +1,8 @@
 'use client';
 import Link from 'next/link';
 import { useState } from 'react';
+import { Mail, MessageCircle, Phone } from 'lucide-react';
+import OutreachLink from '@/components/OutreachLink';
 import { useParams } from 'next/navigation';
 import { api, useApi, useMembers, useSchedConfig, fmtIn, when, APPT_LABEL, apptTone, type Appt } from '@/components/crm/api';
 import { Err, Pill, Title, sourceLabel } from '@/components/crm/parts';
@@ -39,13 +41,20 @@ export default function AppointmentPage() {
     <>
       <Title title={`${a.serviceName ?? 'Appointment'} · ${who}`} sub={a.startsAt ? fmtIn(a.startsAt, tz) : 'Requested, with no time yet'} right={<Link className="acq-btn" href="/crm/calendar">← Calendar</Link>} />
       <Err msg={err} />
+      {(a.contact?.phone || a.contact?.email) && (
+        <div className="crm-quick">
+          {a.contact.phone && <OutreachLink sameTab className="acq-btn" url={`tel:${a.contact.phone.replace(/[^\d+]/g, '')}`} target={{ phone: a.contact.phone }}><Phone size={18} aria-hidden="true" />Call</OutreachLink>}
+          {a.contact.email && <OutreachLink sameTab className="acq-btn" url={`mailto:${a.contact.email}`} target={{ email: a.contact.email }}><Mail size={18} aria-hidden="true" />Email</OutreachLink>}
+          {a.contact.phone?.startsWith('+') && <OutreachLink className="acq-btn" url={`https://wa.me/${a.contact.phone.replace(/\D/g, '')}`} target={{ phone: a.contact.phone }}><MessageCircle size={18} aria-hidden="true" />WhatsApp</OutreachLink>}
+        </div>
+      )}
       <div className="crm-cols">
         <div style={{ order: 1, minWidth: 0, display: 'grid', gap: 16 }}>
           <Card title="Appointment" right={<Pill tone={apptTone(a.status)}>{APPT_LABEL[a.status] ?? a.status}</Pill>}>
             <dl style={{ display: 'grid', gridTemplateColumns: 'minmax(96px, max-content) minmax(0, 1fr)', gap: '6px 16px', margin: 0 }}>
               {rows.map(([k, v]) => <div key={k} style={{ display: 'contents' }}><dt className="acq-faint" style={{ fontSize: 13 }}>{k}</dt><dd style={{ margin: 0, overflowWrap: 'anywhere' }}>{v}</dd></div>)}
             </dl>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 14 }}>
+            <div className="crm-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 14 }}>
               {a.status === 'pending_confirmation' && <button className="acq-btn acq-btn-green" onClick={() => void act({ action: 'confirm' })}>Confirm</button>}
               {['pending_confirmation', 'confirmed'].includes(a.status) && <button className="acq-btn" onClick={() => setMoving((v) => !v)}>Reschedule</button>}
               {a.status === 'confirmed' && past && <><button className="acq-btn" onClick={() => void act({ action: 'complete' })}>Completed</button><button className="acq-btn" onClick={() => void act({ action: 'no_show' })}>No-show</button></>}

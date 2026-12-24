@@ -18,7 +18,7 @@ export function SlotPicker({ serviceId, staffId, tz, onPick }: { serviceId: stri
       <Err msg={error} />
       {data?.calendarWarning && <div role="status" className="acq-sub" style={{ marginTop: 6 }}>{data.calendarWarning}</div>}
       {!data && !error ? <Skeleton h={40} /> : byDay.size === 0 ? <p className="acq-sub" style={{ marginTop: 6 }}>No free times in this period. Check the team&apos;s hours under Availability &amp; Staff, or try later dates.</p> : Array.from(byDay).map(([day, slots]) => (
-        <div key={day} style={{ marginTop: 8 }}><b style={{ fontSize: 13 }}>{day}</b><div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>{slots.map((s) => <button key={s.start + s.staffId} className="acq-btn" style={{ height: 32 }} onClick={() => onPick(s.start, s.staffId)}>{fmtIn(s.start, tz, { hour: '2-digit', minute: '2-digit' })} · {s.staffName}</button>)}</div></div>
+        <div key={day} style={{ marginTop: 8 }}><b style={{ fontSize: 13 }}>{day}</b><div className="crm-slots" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>{slots.map((s) => <button key={s.start + s.staffId} className="acq-btn" style={{ height: 32 }} onClick={() => onPick(s.start, s.staffId)}>{fmtIn(s.start, tz, { hour: '2-digit', minute: '2-digit' })} · {s.staffName}</button>)}</div></div>
       ))}
     </div>
   );
@@ -26,7 +26,7 @@ export function SlotPicker({ serviceId, staffId, tz, onPick }: { serviceId: stri
 
 export function Reschedule({ appt, tz, onPick }: { appt: Appt; tz: string; onPick: (start: string, staffId: string) => void }) {
   const { data: cfg } = useSchedConfig(); const svc = cfg?.services.find((s) => s.name === appt.serviceName);
-  return <div className="acq-card acq-card-pad" style={{ marginTop: 8, minWidth: 320, whiteSpace: 'normal' }}><b>Choose a new time</b>{svc ? <SlotPicker serviceId={svc.id} tz={tz} onPick={onPick} /> : <p className="acq-sub">This service no longer exists.</p>}</div>;
+  return <div className="acq-card acq-card-pad crm-resched" style={{ marginTop: 8, minWidth: 320, whiteSpace: 'normal' }}><b>Choose a new time</b>{svc ? <SlotPicker serviceId={svc.id} tz={tz} onPick={onPick} /> : <p className="acq-sub">This service no longer exists.</p>}</div>;
 }
 
 export function NewAppointment({ tz, done, contactId }: { tz: string; done: () => void; contactId?: string }) {

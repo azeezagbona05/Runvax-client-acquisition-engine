@@ -1,4 +1,6 @@
 'use client';
+import { Mail, MessageCircle, Phone } from 'lucide-react';
+import OutreachLink from '@/components/OutreachLink';
 import Link from 'next/link';
 import { useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
@@ -20,6 +22,7 @@ export default function OpportunityPage() {
   const { data, error, reload } = useApi<Detail>(`/api/crm-core/opportunities/${id}`);
   const { members, name } = useMembers();
   const [err, setErr] = useState('');
+  const [view, setView] = useState<'details' | 'history'>('details');
   if (!data) return error ? <Err msg={error} /> : <Skeleton h={160} />;
   const o = data.opportunity, who = o.contact.name || o.contact.email || o.contact.phone || 'Unnamed';
   const save = async (patch: Record<string, unknown>) => { const r = await api(`/api/crm-core/opportunities/${id}`, { method: 'PATCH', body: patch }); if (r.ok) { setErr(''); reload(); } else setErr(r.error); };
@@ -28,15 +31,25 @@ export default function OpportunityPage() {
     <>
       <Title title={o.title} sub={`${money(o.value, o.pipeline.currency)} · ${o.pipeline.name}`} right={<Link className="acq-btn" href="/crm/pipeline">← Pipeline</Link>} />
       <Err msg={err} />
-      <div className="crm-cols">
-        <div style={{ order: 1, minWidth: 0, display: 'grid', gap: 16, gridTemplateColumns: 'minmax(0, 1fr)' }}>
+      {(o.contact.phone || o.contact.email) && <div className="crm-quick">
+        {/* Through OutreachLink: the server is asked before anything opens. */}
+        {o.contact.phone && <OutreachLink sameTab className="acq-btn" url={`tel:${o.contact.phone.replace(/[^\d+]/g, '')}`} target={{ phone: o.contact.phone }}><Phone size={18} aria-hidden="true" />Call</OutreachLink>}
+        {o.contact.email && <OutreachLink sameTab className="acq-btn" url={`mailto:${o.contact.email}`} target={{ email: o.contact.email }}><Mail size={18} aria-hidden="true" />Email</OutreachLink>}
+        {/* wa.me needs the country code, so it is only offered for numbers saved with one. */}
+        {o.contact.phone?.startsWith('+') && <OutreachLink className="acq-btn" url={`https://wa.me/${o.contact.phone.replace(/\D/g, '')}`} target={{ phone: o.contact.phone }}><MessageCircle size={18} aria-hidden="true" />WhatsApp</OutreachLink>}
+      </div>}
+      <div className="crm-switch" role="group" aria-label="Show">
+        {(['details', 'history'] as const).map((x) => <button key={x} type="button" aria-pressed={view === x} onClick={() => setView(x)}>{x === 'details' ? 'Details' : 'Tasks & history'}</button>)}
+      </div>
+      <div className="crm-cols crm-profile" data-view={view}>
+        <div className="crm-profile-main" style={{ order: 1, minWidth: 0, display: 'grid', gap: 16, gridTemplateColumns: 'minmax(0, 1fr)' }}>
           <Card title="Tasks">
             {data.tasks.length > 0 && <TaskRows tasks={data.tasks} name={name} onChange={reload} onError={setErr} />}
             <AddTask contactId={o.contactId} opportunityId={o.id} members={members} name={name} done={reload} />
           </Card>
           <Card title="History"><Timeline events={data.history} name={name} /></Card>
         </div>
-        <div style={{ order: 2 }}>
+        <div className="crm-profile-side" style={{ order: 2 }}>
           <Card title="Opportunity" right={<Pill tone={o.status === 'won' ? 'acq-pill-green' : o.status === 'lost' ? 'acq-pill-gray' : 'acq-pill-blue'}>{o.status === 'won' ? 'Won' : o.status === 'lost' ? 'Lost' : 'Open'}</Pill>}>
             <p style={{ fontSize: 14, marginBottom: 10 }}>Customer: <Link href={`/crm/contacts/${o.contactId}`} style={{ textDecoration: 'underline', fontWeight: 600 }}>{who}</Link><br /><span className="acq-faint" style={{ fontSize: 13 }}>From {sourceLabel(o.source)}</span></p>
             <div className="crm-form">

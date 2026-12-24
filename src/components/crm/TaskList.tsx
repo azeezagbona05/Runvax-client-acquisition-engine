@@ -71,9 +71,10 @@ export function AddTask({ contactId, members, name, done, source = 'manual', lea
     if (r.ok) { setTitle(''); setDate(''); setErr(''); done(); } else setErr(r.error);
   };
   return (
-    <form className="crm-bar" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+    <form className="crm-bar crm-add-task" onSubmit={(e) => { e.preventDefault(); void save(); }}>
       {err && <div role="alert" className="crm-err" style={{ width: '100%' }}>{err}</div>}
       <input className="acq-input" aria-label="Task" placeholder="What needs doing?" value={title} onChange={(e) => setTitle(e.target.value)} style={{ flex: 1, minWidth: 200 }} />
+      <span className="crm-phone-only">Due date</span>
       <input className="acq-input" aria-label="Due date" type="date" value={date} onChange={(e) => setDate(e.target.value)} style={{ width: 'auto' }} />
       <select className="acq-input" aria-label="Task owner" value={assigneeId} onChange={(e) => setAssignee(e.target.value)} style={{ width: 'auto' }}><option value="">Unassigned</option>{members.map((m) => <option key={m.userId} value={m.userId}>{name(m.userId)}</option>)}</select>
       <select className="acq-input" aria-label="Priority" value={priority} onChange={(e) => setPriority(e.target.value)} style={{ width: 'auto' }}><option value="low">Low priority</option><option value="normal">Normal priority</option><option value="high">High priority</option></select>

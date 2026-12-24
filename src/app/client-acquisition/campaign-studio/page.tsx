@@ -48,9 +48,9 @@ export default function LandingPages() {
         {error && <p role="alert" style={{ color: '#b91c1c' }}>{error}</p>}
         {data && data.pages.length === 0 && <EmptyState title="No landing pages yet" body="Describe your first page above." />}
         {data?.pages.map((p) => (
-          <Link key={p.id} href={`/client-acquisition/campaign-studio/${p.id}`} className="acq-nav-item" style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '10px 4px', height: 'auto', borderTop: '1px solid #ede9fe' }}>
-            <span><strong>{p.name}</strong><br /><span className="acq-sub" style={{ fontSize: 12 }}>{[campaignName(p.outreachCampaignId), p.page ? `/c/${p.page.slug}` : ''].filter(Boolean).join(' · ')}</span></span>
-            <span className="acq-sub" style={{ fontSize: 12, textAlign: 'right' }}>{p.page ? STATUS[p.page.status] ?? p.page.status : p.forms?.length ? `Website form: ${p.forms.some((f) => f.status === 'published') ? 'live' : 'not live yet'}` : 'No page yet'} · {p._count.submissions} enquir{p._count.submissions === 1 ? 'y' : 'ies'}<br />{fmtDate(p.updatedAt)}</span>
+          <Link key={p.id} href={`/client-acquisition/campaign-studio/${p.id}`} className="acq-nav-item" style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '10px 4px', height: 'auto', flexWrap: 'wrap', whiteSpace: 'normal', overflowWrap: 'anywhere', borderTop: '1px solid #ede9fe' }}>
+            <span style={{ minWidth: 0 }}><strong>{p.name}</strong><br /><span className="acq-sub" style={{ fontSize: 12 }}>{[campaignName(p.outreachCampaignId), p.page ? `/c/${p.page.slug}` : ''].filter(Boolean).join(' · ')}</span></span>
+            <span className="acq-sub" style={{ fontSize: 12, textAlign: 'right', marginLeft: 'auto' }}>{p.page ? STATUS[p.page.status] ?? p.page.status : p.forms?.length ? `Website form: ${p.forms.some((f) => f.status === 'published') ? 'live' : 'not live yet'}` : 'No page yet'} · {p._count.submissions} enquir{p._count.submissions === 1 ? 'y' : 'ies'}<br />{fmtDate(p.updatedAt)}</span>
           </Link>
         ))}
       </Card>

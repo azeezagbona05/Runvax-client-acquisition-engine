@@ -698,3 +698,12 @@ button.acq-nav-item { background: transparent; font-family: inherit; }
 .acq-root a.app-subtab[aria-current='page'] { background: var(--brand-soft); border-color: var(--brand-line); color: var(--brand-ink); }
 /* The 1.0 business card inside the finder: keep its own link colour. */
 .acq-root .acq-biz-card a.text-purple-400 { color: #9333ea; }
+
+/* Inbox reply row on phones: who it is on the first line, then the time and the buttons underneath. */
+@media (max-width: 767px) {
+  .acq-reply-row { flex-wrap: wrap; }
+  .acq-reply-row .acq-reply-who { flex-basis: calc(100% - 60px) !important; }
+}
+
+/* The pages-of-this-section chips: easier to tap on phones. */
+@media (max-width: 767px) { .acq-root a.app-subtab { display: inline-flex; align-items: center; min-height: 44px; } }

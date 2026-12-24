@@ -67,9 +67,9 @@ export default function InboxPage() {
           ) : (
             <div>
               {items.map((i) => (
-                <div key={i.id} className="acq-row" style={{ alignItems: 'center' }}>
+                <div key={i.id} className="acq-row acq-reply-row" style={{ alignItems: 'center' }}>
                   <BizLogo name={i.business || i.name || i.email} website={i.website} />
-                  <div style={{ flex: 1, minWidth: 0 }}>
+                  <div className="acq-reply-who" style={{ flex: 1, minWidth: 0 }}>
                     <p style={{ fontWeight: 600, fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{i.business || i.name || i.email}</p>
                     <p className="acq-sub" style={{ fontSize: 12.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {i.email} · <Link href={`/client-acquisition/campaigns/${i.campaignId}`} style={{ textDecoration: 'underline', textDecorationColor: '#cbd5e1' }}>{i.campaignName}</Link>

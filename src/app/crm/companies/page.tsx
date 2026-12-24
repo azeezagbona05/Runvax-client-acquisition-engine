@@ -20,8 +20,8 @@ export default function Companies() {
         <div className="crm-bar"><input className="acq-input" aria-label="Search companies" placeholder="Search name, website or industry" value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: 1, minWidth: 220 }} /></div>
         <Err msg={error} />
         {!data && !error ? <Skeleton h={100} /> : data && data.companies.length === 0 ? <EmptyState title="No companies yet" body="Companies are created when you add one, or when a lead or import names one." /> : data && (
-          <div style={{ overflowX: 'auto' }}><table className="crm-table"><thead><tr><th>Company</th><th>Industry</th><th>Website</th><th>Looked after by</th><th>People</th></tr></thead>
-            <tbody>{data.companies.map((c) => <tr key={c.id}><td><Link href={`/crm/companies/${c.id}`} style={{ fontWeight: 600 }}>{c.name}</Link></td><td>{c.industry ?? '—'}</td><td>{c.website ?? '—'}</td><td>{name(c.assigneeId)}</td><td>{c._count.contacts}</td></tr>)}</tbody></table></div>
+          <div style={{ overflowX: 'auto' }}><table className="crm-table acq-rt"><thead><tr><th>Company</th><th>Industry</th><th>Website</th><th>Looked after by</th><th>People</th></tr></thead>
+            <tbody>{data.companies.map((c) => <tr key={c.id}><td data-primary><Link href={`/crm/companies/${c.id}`} style={{ fontWeight: 600 }}>{c.name}</Link></td><td data-label="Industry">{c.industry ?? '—'}</td><td data-label="Website">{c.website ?? '—'}</td><td data-label="Looked after by">{name(c.assigneeId)}</td><td data-label="People">{c._count.contacts}</td></tr>)}</tbody></table></div>
         )}
       </Card>
     </>

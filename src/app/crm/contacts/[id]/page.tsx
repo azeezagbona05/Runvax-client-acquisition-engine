@@ -1,12 +1,14 @@
 'use client';
 import Link from 'next/link';
 import { useState } from 'react';
+import { CalendarPlus, Mail, MessageCircle, Phone } from 'lucide-react';
 import { useParams } from 'next/navigation';
 import { api, useApi, useMembers, day, when, STATUS_LABEL } from '@/components/crm/api';
 import { Err, Pill, Title, sourceLabel, statusLabel, statusTone } from '@/components/crm/parts';
 import { AddTask, TaskRows, type Task } from '@/components/crm/TaskList';
 import { ApptRows, ConvRows, Timeline, words, type Appt, type Conv } from '@/components/crm/History';
 import CustomFields from '@/components/crm/CustomFields';
+import OutreachLink from '@/components/OutreachLink';
 import Deals, { type Deal } from '@/components/crm/Deals';
 import { Card, Skeleton } from '@/components/acq/ui';
 
@@ -28,6 +30,7 @@ export default function ContactPage() {
   const { id } = useParams<{ id: string }>();
   const { data, error, reload } = useApi<Detail>(`/api/crm-core/contacts/${id}`);
   const { members, name } = useMembers();
+  const [view, setView] = useState<'history' | 'details'>('history');
   const [note, setNote] = useState(''); const [err, setErr] = useState(''); const [tab, setTab] = useState<(typeof TABS)[number]>('Activity');
   const act = async (url: string, method: string, body: unknown) => { const r = await api(url, { method, body }); if (!r.ok) setErr(r.error); else { setErr(''); reload(); } return r.ok; };
   if (!data) return error ? <Err msg={error} /> : <Skeleton h={160} />;
@@ -38,8 +41,20 @@ export default function ContactPage() {
     <>
       <Title title={c.name || c.email || c.phone || 'Unnamed contact'} sub={[c.email, c.phone].filter(Boolean).join(' · ')} right={<Link className="acq-btn" href="/crm/contacts">← All contacts</Link>} />
       <Err msg={err} />
-      <div className="crm-cols">
-        <div style={{ display: 'grid', gap: 16, gridTemplateColumns: 'minmax(0, 1fr)', order: 2 }}>
+      {/* Phones only: reach the person in one tap, then switch between what happened and what we know. */}
+      <div className="crm-quick">
+        {/* Through OutreachLink: the server is asked before anything opens, so a protected contact cannot be reached by accident. */}
+        {c.phone && <OutreachLink sameTab className="acq-btn" url={`tel:${c.phone.replace(/[^\d+]/g, '')}`} target={{ phone: c.phone }}><Phone size={18} aria-hidden="true" />Call</OutreachLink>}
+        {c.email && <OutreachLink sameTab className="acq-btn" url={`mailto:${c.email}`} target={{ email: c.email }}><Mail size={18} aria-hidden="true" />Email</OutreachLink>}
+        {/* wa.me needs the country code, so it is only offered for numbers saved with one. */}
+        {c.phone?.startsWith('+') && <OutreachLink className="acq-btn" url={`https://wa.me/${c.phone.replace(/\D/g, '')}`} target={{ phone: c.phone }}><MessageCircle size={18} aria-hidden="true" />WhatsApp</OutreachLink>}
+        <Link className="acq-btn" href={`/crm/appointments?contact=${c.id}`}><CalendarPlus size={18} aria-hidden="true" />Book</Link>
+      </div>
+      <div className="crm-switch" role="group" aria-label="Show">
+        {(['history', 'details'] as const).map((x) => <button key={x} type="button" aria-pressed={view === x} onClick={() => setView(x)}>{x === 'history' ? 'History' : 'Details'}</button>)}
+      </div>
+      <div className="crm-cols crm-profile" data-view={view}>
+        <div className="crm-profile-side" style={{ display: 'grid', gap: 16, gridTemplateColumns: 'minmax(0, 1fr)', order: 2 }}>
           <Card title="Details">
             <div className="crm-form">
               {([['name', 'Name'], ['email', 'Email'], ['phone', 'Phone'], ['address', 'Address']] as const).map(([k, l]) => <label key={k}>{l}<input key={c[k] ?? ''} className="acq-input" defaultValue={c[k] ?? ''} onBlur={(e) => { if (e.target.value !== (c[k] ?? '')) void edit({ [k]: e.target.value }); }} /></label>)}
@@ -65,9 +80,9 @@ export default function ContactPage() {
               </div>))}
           </Card>
         </div>
-        <div style={{ order: 1, minWidth: 0 }}>
+        <div className="crm-profile-main" style={{ order: 1, minWidth: 0 }}>
         <Card>
-          <div className="crm-seg" role="group" aria-label="Customer history" style={{ marginBottom: 14 }}>
+          <div className="crm-seg crm-tabs" role="group" aria-label="Customer history" style={{ marginBottom: 14 }}>
             {TABS.map((t) => <button key={t} type="button" className={`acq-btn acq-btn-sm${tab === t ? ' acq-btn-primary' : ''}`} aria-pressed={tab === t} onClick={() => setTab(t)}>{t}{t !== 'Activity' && counts[t] ? ` (${counts[t]})` : ''}</button>)}
           </div>
           {tab === 'Activity' && <>
