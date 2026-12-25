@@ -75,8 +75,8 @@ export default function IntroScene() {
       <script dangerouslySetInnerHTML={{ __html: BOOT }} />
       <div ref={scene} className="scene intro">
         <HeroNetwork className="scene-map" />
-        <p className="intro-line intro-one">Your next customers are out there.</p>
-        <p className="intro-line intro-two">Let&rsquo;s go and find them.</p>
+        <p className="intro-line intro-one">Find. Attract. Convert.</p>
+        <p className="intro-line intro-two">AI employees for your business.</p>
         <p className="intro-line intro-brand">RUNVAX</p>
         <button type="button" onClick={toggleSound} className="scene-hide intro-sound">
           {sound ? <Volume2 size={16} aria-hidden /> : <VolumeX size={16} aria-hidden />}
