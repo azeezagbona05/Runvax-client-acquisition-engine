@@ -1,6 +1,6 @@
 /**
  * The home intro's score, synthesised (no audio files). Times match the animations in scenes.css:
- * first line 0.3s, second line 4.7s, brand 6.9s, close 8.2s.
+ * first line 0.3s, second line 3.5s, brand 6.9s, close 8.2s.
  * `from` is how far into the intro we already are, in seconds.
  */
 export function scoreIntro(ac: BaseAudioContext, out: AudioNode, from = 0) {
@@ -54,8 +54,8 @@ export function scoreIntro(ac: BaseAudioContext, out: AudioNode, from = 0) {
   // Each line arrives on a soft bell.
   whoosh(0.1, 1.1, 0.12, 200, 1600);
   voice(0.5, 2.8, 0.07, 0.04, 659.3);
-  whoosh(4.2, 0.9, 0.16, 300, 2400);
-  voice(4.9, 1.9, 0.07, 0.04, 880);
+  whoosh(3.0, 0.9, 0.16, 300, 2400);
+  voice(3.7, 1.9, 0.07, 0.04, 880);
   // Riser into the brand, then the hit and a major chord.
   whoosh(5.6, 1.35, 0.3, 250, 6000);
   voice(5.6, 1.35, 0.05, 1.3, 110, 'sawtooth', 440);
