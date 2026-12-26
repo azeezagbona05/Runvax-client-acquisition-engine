@@ -14,6 +14,7 @@ export const GUARDS = {
 
 /** Routes that are public ON PURPOSE. Every entry needs a reason; a new unguarded route must be added here deliberately. */
 export const PUBLIC_ALLOWLIST = [
+  [/^src\/app\/api\/v1\/connect\//, 'connected websites report results: hashed per-organization key with the content:report scope (contentEndpoint)'],
   [/^src\/app\/api\/public\/blog\//, 'public blog feed: published articles only, organization from an opt-in public site ID, rate limited'],
   [/^src\/app\/api\/auth\//, 'NextAuth + registration / verification / password-reset flows'],
   [/^src\/app\/api\/admin-auth\//, 'admin sign-in code flow (checks its own credentials)'],

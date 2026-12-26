@@ -6,6 +6,7 @@ export interface ScopeInfo { id: string; label: string; description: string; ava
 
 export const SCOPES: ScopeInfo[] = [
   { id: 'content:read', label: 'Read published content', description: 'Published articles, categories, tags and public content settings.', available: true },
+  { id: 'content:report', label: 'Report publishing results', description: 'A connected website says which articles it posted and where.', available: true },
   { id: 'leads:read', label: 'Read leads', description: 'Planned. No endpoint yet.', available: false },
   { id: 'leads:write', label: 'Create and update leads', description: 'Planned. No endpoint yet.', available: false },
   { id: 'contacts:read', label: 'Read contacts', description: 'Planned. No endpoint yet.', available: false },

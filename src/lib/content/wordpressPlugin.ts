@@ -7,7 +7,7 @@ export const PLUGIN_PHP = String.raw`<?php
 /**
  * Plugin Name: RUNVAX Blog
  * Description: Posts the articles you publish on RUNVAX to this WordPress blog, automatically.
- * Version: 1.0.0
+ * Version: 1.1.0
  * License: GPLv2 or later
  */
 
@@ -19,6 +19,7 @@ function runvax_key() {
     $k = trim((string) get_option('runvax_blog_key', ''));
     return $k !== '' ? $k : (defined('RUNVAX_BLOG_KEY') ? RUNVAX_BLOG_KEY : '');
 }
+define('RUNVAX_BLOG_VERSION', '1.1.0');
 function runvax_api() { return defined('RUNVAX_BLOG_API') ? RUNVAX_BLOG_API : 'https://runvax.com/api/v1/content'; }
 
 /** Every published article, or a text saying why they could not all be read. */
@@ -77,7 +78,10 @@ function runvax_save_article($a, $gone) {
         if ($old->post_status === 'trash') return 'same';
         $hidden_by_us = get_post_meta($old->ID, '_runvax_hidden', true) === '1';
         if (get_post_meta($old->ID, '_runvax_updated', true) === $a['updated_at'] && !$hidden_by_us) return 'same';
-        if (get_post_meta($old->ID, '_runvax_print', true) !== runvax_fingerprint($old)) return 'same';
+        if (get_post_meta($old->ID, '_runvax_print', true) !== runvax_fingerprint($old)) {
+            runvax_result($id, $old->ID, 'kept', 'Edited in WordPress, so it was left as it is.');
+            return 'same';
+        }
     }
     $data = array(
         'post_type' => 'post',
@@ -100,7 +104,10 @@ function runvax_save_article($a, $gone) {
         }
         $post_id = wp_insert_post(wp_slash($data), true);
     }
-    if (is_wp_error($post_id) || !$post_id) return 'same';
+    if (is_wp_error($post_id) || !$post_id) {
+        runvax_result($a['id'], 0, 'failed', is_wp_error($post_id) ? $post_id->get_error_message() : 'WordPress did not save it.');
+        return 'same';
+    }
     update_post_meta($post_id, '_runvax_id', $id);
     update_post_meta($post_id, '_runvax_updated', $a['updated_at']);
     delete_post_meta($post_id, '_runvax_hidden');
@@ -113,8 +120,57 @@ function runvax_save_article($a, $gone) {
         update_post_meta($post_id, $meta, wp_slash(sanitize_text_field((string) $a[$field])));
     }
     runvax_set_image($post_id, $a);
+    if (!empty($a['canonical_url'])) {
+        foreach (array('_runvax_canonical', '_yoast_wpseo_canonical', 'rank_math_canonical_url') as $meta) update_post_meta($post_id, $meta, esc_url_raw($a['canonical_url']));
+    }
     return $old ? 'updated' : 'created';
 }
+
+/** Collects what happened in this run, to tell RUNVAX. */
+function runvax_result($id, $post_id, $status, $error = '') {
+    $GLOBALS['runvax_results'][$id] = array('postId' => $id, 'remoteId' => $post_id ? (string) $post_id : '', 'url' => $post_id ? (string) get_permalink($post_id) : '', 'status' => $status, 'error' => $error);
+}
+
+/** Tells RUNVAX which articles are where. Only changes are sent; a failed report is simply sent again next time. */
+function runvax_report($live) {
+    foreach ($live as $id) {
+        if (isset($GLOBALS['runvax_results'][$id])) continue;
+        $p = runvax_find_post($id);
+        if ($p) runvax_result($id, $p->ID, $p->post_status === 'publish' ? 'published' : 'draft');
+    }
+    $sent = (array) get_option('runvax_blog_reported', array());
+    $changed = array();
+    foreach ((array) ($GLOBALS['runvax_results'] ?? array()) as $id => $item) {
+        if (($sent[$id] ?? '') !== md5(wp_json_encode($item))) $changed[$id] = $item;
+    }
+    $batches = $changed ? array_chunk($changed, 100, true) : array(array());
+    foreach ($batches as $batch) {
+        $site = array('url' => home_url(), 'name' => get_bloginfo('name'), 'platform' => 'wordpress', 'version' => RUNVAX_BLOG_VERSION, 'notifyUrl' => rest_url('runvax/v1/notify'), 'needSecret' => get_option('runvax_blog_secret', '') === '');
+        $res = wp_remote_post(preg_replace('#/content$#', '/connect/report', runvax_api()), array('timeout' => 20, 'headers' => array('Authorization' => 'Bearer ' . runvax_key(), 'Content-Type' => 'application/json'), 'body' => wp_json_encode(array('site' => $site, 'items' => array_values($batch)))));
+        if (is_wp_error($res) || (int) wp_remote_retrieve_response_code($res) !== 200) return;
+        $body = json_decode(wp_remote_retrieve_body($res), true);
+        if (!empty($body['secret'])) update_option('runvax_blog_secret', $body['secret'], false);
+        foreach ($batch as $id => $item) $sent[$id] = md5(wp_json_encode($item));
+        update_option('runvax_blog_reported', $sent, false);
+    }
+}
+
+/** RUNVAX says something changed. Only a correctly signed, recent message starts a sync. */
+function runvax_signature_ok($header, $body, $secret) {
+    if ($secret === '' || !preg_match('/^t=(\d+),(.+)$/', (string) $header, $m)) return false;
+    if (abs(time() - (int) $m[1]) > 300) return false;
+    $expected = 'v1=' . hash_hmac('sha256', $m[1] . '.' . $body, $secret);
+    foreach (explode(',', $m[2]) as $part) if (hash_equals($expected, $part)) return true;
+    return false;
+}
+add_action('rest_api_init', function () {
+    register_rest_route('runvax/v1', '/notify', array('methods' => 'POST', 'permission_callback' => '__return_true', 'callback' => function ($request) {
+        if (!runvax_signature_ok($request->get_header('x-runvax-signature'), $request->get_body(), (string) get_option('runvax_blog_secret', ''))) return new WP_REST_Response(array('ok' => false), 401);
+        wp_schedule_single_event(time(), 'runvax_sync_event', array('nudge-' . time()));
+        spawn_cron();
+        return new WP_REST_Response(array('ok' => true), 200);
+    }));
+});
 
 /** The whole copy. Safe to run again and again. */
 function runvax_sync() {
@@ -137,9 +193,11 @@ function runvax_sync() {
         if (in_array(get_post_meta($p->ID, '_runvax_id', true), $live, true)) continue;
         wp_update_post(array('ID' => $p->ID, 'post_status' => 'draft'));
         update_post_meta($p->ID, '_runvax_hidden', '1');
+        runvax_result(get_post_meta($p->ID, '_runvax_id', true), $p->ID, 'draft', 'Unpublished on RUNVAX.');
         $count['hidden']++;
     }
     update_option('runvax_blog_imported', array_values(array_unique(array_merge($gone, $live))), false);
+    runvax_report($live);
     delete_transient('runvax_lock');
     return runvax_note($count['created'] . ' new, ' . $count['updated'] . ' updated, ' . $count['hidden'] . ' unpublished.');
 }
@@ -161,6 +219,10 @@ register_activation_hook(__FILE__, function () {
     wp_schedule_single_event(time(), 'runvax_sync_event'); // the first copy starts straight away
 });
 register_deactivation_hook(__FILE__, function () { wp_clear_scheduled_hook('runvax_sync_event'); });
+add_filter('get_canonical_url', function ($url, $post) {
+    $c = get_post_meta($post->ID, '_runvax_canonical', true);
+    return $c ? $c : $url;
+}, 10, 2);
 
 /** The description for search engines, unless an SEO plugin already prints one. */
 add_action('wp_head', function () {
@@ -212,6 +274,6 @@ const phpString = (s: string) => `'${s.replace(/\\/g, '\\\\').replace(/'/g, "\\'
 export function pluginZip(key: string, apiBase: string): Buffer {
   return zipStored([
     { name: 'runvax-blog/runvax-blog.php', data: PLUGIN_PHP },
-    { name: 'runvax-blog/config.php', data: `<?php\nif (!defined('ABSPATH')) exit;\n// Your organization's read-only key. It can only read articles you have published. Revoke it in RUNVAX at any time.\ndefine('RUNVAX_BLOG_KEY', ${phpString(key)});\ndefine('RUNVAX_BLOG_API', ${phpString(apiBase)});\n` },
+    { name: 'runvax-blog/config.php', data: `<?php\nif (!defined('ABSPATH')) exit;\n// Your organization's key. It can read your published articles and report where they were posted. Revoke it in RUNVAX at any time.\ndefine('RUNVAX_BLOG_KEY', ${phpString(key)});\ndefine('RUNVAX_BLOG_API', ${phpString(apiBase)});\n` },
   ]);
 }

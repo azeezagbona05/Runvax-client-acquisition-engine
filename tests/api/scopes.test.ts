@@ -2,8 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { effectiveScopes, parseRequestedScopes, parseExpiry, availableScopes, SCOPES } from '@/lib/api/scopes';
 
 describe('API scopes', () => {
-  it('only content:read is grantable today; every other scope is listed as planned', () => {
-    expect(availableScopes()).toEqual(['content:read']);
+  it('only the content scopes are grantable today; every other scope is listed as planned', () => {
+    expect(availableScopes()).toEqual(['content:read', 'content:report']);
     expect(SCOPES.filter((s) => !s.available).length).toBeGreaterThanOrEqual(9);
   });
   it('legacy NULL means content:read, never everything; junk entries are dropped', () => {

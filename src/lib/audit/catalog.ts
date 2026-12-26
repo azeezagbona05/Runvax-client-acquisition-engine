@@ -74,6 +74,7 @@ export const ACTIONS_CATALOG: Record<string, Def> = {
   'content.key.create': d('developer', 'Created an API key'), 'content.key.revoke': d('developer', 'Revoked an API key'), 'content.key.rotate': d('developer', 'Rotated an API key'),
   'apikey.permissions_changed': d('developer', 'Changed API key permissions'),
   'content.webhook.create': d('developer', 'Created a webhook'), 'content.webhook.update': d('developer', 'Changed a webhook'), 'content.webhook.delete': d('developer', 'Deleted a webhook'),
+  'content.site.disconnect': d('developer', 'Disconnected a website'),
   'content.webhook.rotate': d('developer', 'Rotated a webhook secret'), 'content.webhook.disabled': d('developer', 'Webhook disabled after repeated failures'),
   'content.webhook.retry': d('developer', 'Retried a webhook delivery'), 'content.webhook.test': d('developer', 'Sent a test webhook'),
   // Infrastructure
@@ -125,7 +126,7 @@ export const ACTIONS_CATALOG: Record<string, Def> = {
 
 const PREFIX: Array<[string, Category]> = [
   ['member.', 'team'], ['invitation.', 'team'], ['auth.', 'security'], ['prospect.', 'prospecting'], ['crm.', 'crm'], ['campaign.', 'campaigns'], ['outreach.', 'campaigns'], ['integration.', 'campaigns'],
-  ['agent.', 'agents'], ['ai.', 'agents'], ['seo.', 'visibility'], ['content.key', 'developer'], ['content.webhook', 'developer'], ['content.', 'visibility'], ['apikey.', 'developer'], ['webhook.', 'developer'],
+  ['agent.', 'agents'], ['ai.', 'agents'], ['seo.', 'visibility'], ['content.key', 'developer'], ['content.webhook', 'developer'], ['content.site', 'developer'], ['content.', 'visibility'], ['apikey.', 'developer'], ['webhook.', 'developer'],
   ['domain.', 'infrastructure'], ['dns.', 'infrastructure'], ['email.', 'infrastructure'], ['billing.', 'billing'], ['org.', 'organization'],
 ];
 

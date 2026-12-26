@@ -110,6 +110,7 @@ const MIGRATIONS = [
   { dir: '61_growth_content', tables: ['GrowthContent'], columns: [] },
   { dir: '62_growth_phase4', tables: ['GrowthPrompt', 'GrowthAiCheck', 'GrowthLink', 'GrowthSocialPost', 'GrowthCampaign', 'GrowthRun'], columns: [] },
   { dir: '63_growth_actions', tables: ['GrowthAction'], columns: [] },
+  { dir: '64_site_connections', tables: ['SiteConnection', 'SitePublication'], columns: [] },
 ];
 // --only=54,55 limits the run to migrations whose directory starts with one of those numbers.
 const ONLY = (process.argv.find((a) => a.startsWith('--only=')) || '').slice(7).split(',').filter(Boolean);
