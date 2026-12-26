@@ -102,6 +102,7 @@ function Editor({ id, onClose, onChanged }: { id: string | 'new'; onClose: () =>
           <Field id="ar-cat" label="Categories" hint="Separate with commas."><input id="ar-cat" className="acq-input" value={p.categories.join(', ')} disabled={!editable} onChange={(e) => set('categories', e.target.value.split(',').map((s) => s.trim()).filter(Boolean))} /></Field>
           <Field id="ar-tag" label="Tags" hint="Separate with commas."><input id="ar-tag" className="acq-input" value={p.tags.join(', ')} disabled={!editable} onChange={(e) => set('tags', e.target.value.split(',').map((s) => s.trim()).filter(Boolean))} /></Field>
         </div>
+        {!isNew && <OnWebsites id={p.id} />}
         {p.internalNotes && <div className="acq-warn"><b>Note from the agent:</b> {p.internalNotes}</div>}
         {q && (
           <Card title={<>Quality check <span className="acq-faint" style={{ fontWeight: 500, fontSize: 13 }}>{q.stale ? 'Edited since this check: run it again' : `${q.score}/100 · ${q.passed ? 'passed' : 'not passed'} · ${when(q.reviewedAt)}`}</span></>}>
@@ -118,5 +119,17 @@ function Editor({ id, onClose, onChanged }: { id: string | 'new'; onClose: () =>
         {!can('content.edit') && <p className="acq-faint" style={{ fontSize: 12.5 }}>Your role can read articles but not change them.</p>}
       </div>
     </Modal>
+  );
+}
+
+/** Where this article is on the connected websites. Nothing is shown when no website reports back. */
+function OnWebsites({ id }: { id: string }) {
+  const { data } = useApi<{ publications: Array<{ site: string; status: string; url: string | null; error: string | null }> }>(`/api/client-acquisition/content/connections?postId=${encodeURIComponent(id)}`);
+  if (!data?.publications.length) return null;
+  const word: Record<string, string> = { published: 'Posted', draft: 'Draft on the website', kept: 'Left as edited there', failed: 'Failed' };
+  return (
+    <div className="acq-notice"><b>On your websites</b>
+      {data.publications.map((x) => <div key={x.site} style={{ fontSize: 13 }}>{x.site}: {word[x.status] ?? x.status}{x.url && <> · <a className="acq-link" href={x.url} target="_blank" rel="noopener noreferrer">View</a></>}{x.error && x.status !== 'draft' && <> · {x.error}</>}</div>)}
+    </div>
   );
 }

@@ -91,6 +91,8 @@ export default function Blog() {
   const keyStep = <li>Make an API key in <Link className="acq-link" href="/client-acquisition/settings/api-keys">Settings → API Keys</Link>. It is shown once.</li>;
 
   return (
+    <>
+    <ConnectedSites />
     <Card title="Connect your website">
       <p className="acq-sub" style={{ fontSize: 13.5, marginBottom: 10 }}>Connect once. Every article you publish here then appears on your website by itself.</p>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
@@ -125,6 +127,28 @@ export default function Blog() {
           <Code text={react} label="Copy component" />
         </>}
       </>}
+    </Card>
+    </>
+  );
+}
+
+interface Site { id: string; platform: string; name: string; siteUrl: string; lastSeenAt: string; canNudge: boolean; published: number; failed: number }
+function ConnectedSites() {
+  const sites = useApi<{ connections: Site[] }>('/api/client-acquisition/content/connections'); const can = useCan(); const act = useAction();
+  if (!sites.data?.connections.length) return null;
+  const url = (id: string) => `/api/client-acquisition/content/connections/${id}`;
+  const sync = (s: Site) => act.run(s.id, async () => { await api(url(s.id), 'POST'); return `Asked ${s.name} to sync now.`; });
+  const drop = (s: Site) => { if (!window.confirm(`Disconnect ${s.name}? Posts already on the website stay there.`)) return; void act.run(s.id, async () => { await api(url(s.id), 'DELETE'); await sites.reload(); return 'Disconnected.'; }); };
+  return (
+    <Card title="Connected websites">
+      <Msg error={act.error} ok={act.ok} onClose={act.clear} />
+      {sites.data.connections.map((s) => (
+        <div key={s.id} style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', padding: '10px 0', borderTop: '1px solid var(--line)' }}>
+          <div style={{ flex: '1 1 260px', minWidth: 0 }}><b style={{ fontSize: 14 }}>{s.name}</b><div className="acq-faint" style={{ fontSize: 12.5 }}>{s.siteUrl} · last contact {new Date(s.lastSeenAt).toLocaleString()}</div>
+            <div className="acq-sub" style={{ fontSize: 12.5 }}>{s.published} posted{s.failed ? ` · ${s.failed} failed` : ''}</div></div>
+          {s.canNudge && can('content.publish') && <button type="button" className="acq-btn acq-btn-sm" disabled={!!act.busy} onClick={() => void sync(s)}>Sync now</button>}
+          {can('apikey.manage') && <button type="button" className="acq-btn acq-btn-sm" disabled={!!act.busy} onClick={() => drop(s)}>Disconnect</button>}
+        </div>))}
     </Card>
   );
 }

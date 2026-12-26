@@ -2244,6 +2244,7 @@ model PaymentRefund {
 // An Organization is the tenant. A user can belong to several (Membership). Every existing account gets a "personal" org
 // (legacyOwnerUserId) so nothing existing moves yet; later phases attach data to orgs.
 model Organization {
+  siteConnections SiteConnection[]
   id                String    @id @default(cuid())
   name              String    @db.VarChar(160)
   slug              String    @unique @db.VarChar(64)
@@ -3949,4 +3950,41 @@ model WhatsAppOAuthState {
 
   @@index([expiresAt])
   @@index([orgId, userId])
+}
+
+/// A website connected to this organization (a WordPress plugin reporting back, for now).
+model SiteConnection {
+  id           String       @id @default(cuid())
+  orgId        String
+  org          Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  platform     String       @db.VarChar(16)
+  siteUrl      String       @db.VarChar(300)
+  name         String       @db.VarChar(120)
+  keyId        String       @db.VarChar(40) // the content key the site reports with
+  webhookId    String?      @db.VarChar(40) // "sync now" messages to the site
+  version      String?      @db.VarChar(20)
+  status       String       @default("active") @db.VarChar(14) // active | disconnected
+  lastSeenAt   DateTime     @default(now())
+  createdAt    DateTime     @default(now())
+  publications SitePublication[]
+
+  @@unique([orgId, siteUrl])
+}
+
+/// What one connected website did with one article.
+model SitePublication {
+  id           String         @id @default(cuid())
+  orgId        String
+  connectionId String
+  connection   SiteConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  postId       String         @db.VarChar(40)
+  remoteId     String?        @db.VarChar(64)
+  url          String?        @db.VarChar(500)
+  status       String         @db.VarChar(12) // published | draft | kept | failed
+  error        String?        @db.VarChar(300)
+  updatedAt    DateTime       @updatedAt
+  createdAt    DateTime       @default(now())
+
+  @@unique([connectionId, postId])
+  @@index([orgId, postId])
 }
