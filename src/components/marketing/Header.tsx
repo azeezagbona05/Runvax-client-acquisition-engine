@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import { ChevronDown, Menu, Moon, Sun, X } from 'lucide-react';
 import { useTheme } from '@/context/ThemeContext';
 import { NAV, SIGNIN, SIGNUP } from './content';
+import AppBar from './AppBar';
 
 export default function Header() {
   const [solid, setSolid] = useState(false);
@@ -52,6 +53,7 @@ export default function Header() {
   const close = () => { setOpen(null); setMobile(false); };
 
   return (
+    <>
     <header className="mk-header" data-solid={solid || mobile || !!open} ref={ref}>
       <div className="mk-wrap mk-header-in">
         <a href={home ? '#top' : '/'} className="mk-logo" onClick={close}>
@@ -107,5 +109,7 @@ export default function Header() {
         </nav>
       )}
     </header>
+    <AppBar home={home} light={light} onTheme={switchTheme} />
+    </>
   );
 }
