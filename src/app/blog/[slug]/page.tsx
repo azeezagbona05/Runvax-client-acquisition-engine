@@ -4,8 +4,11 @@ import Link from 'next/link';
 import { MDXRemote } from 'next-mdx-remote/rsc';
 import remarkGfm from 'remark-gfm';
 import { getAllPosts, getPost } from '@/lib/blog';
+import { planCopy } from '@/lib/planCopy';
 import { SITE_URL, SITE_NAME } from '@/lib/seo';
 import { Calendar, Clock, ArrowLeft } from 'lucide-react';
+
+export const revalidate = 300;
 
 export async function generateStaticParams() {
   return getAllPosts().map((p) => ({ slug: p.slug }));
@@ -76,9 +79,10 @@ const mdxComponents = {
   ),
 };
 
-export default function BlogPostPage({ params }: { params: { slug: string } }) {
+export default async function BlogPostPage({ params }: { params: { slug: string } }) {
   const post = getPost(params.slug);
   if (!post) notFound();
+  const body = (await planCopy()).fill(post.content);
 
   const jsonLd = {
     '@context': 'https://schema.org',
@@ -145,7 +149,7 @@ export default function BlogPostPage({ params }: { params: { slug: string } }) {
 
         <article className="prose-none">
           {/* GFM for the tables. Single tildes stay literal: posts write "~$15" for "about". */}
-          <MDXRemote source={post.content} components={mdxComponents} options={{ mdxOptions: { remarkPlugins: [[remarkGfm, { singleTilde: false }]] } }} />
+          <MDXRemote source={body} components={mdxComponents} options={{ mdxOptions: { remarkPlugins: [[remarkGfm, { singleTilde: false }]] } }} />
         </article>
 
         <footer className="mt-16 pt-8 border-t border-gray-200 dark:border-gray-800">

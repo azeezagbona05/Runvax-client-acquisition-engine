@@ -14,14 +14,14 @@ interface Props {
 const MESSAGES = {
   ai_limit: {
     title: 'Daily AI limit reached',
-    body: "You've used all 15 AI messages on the Free plan today. Upgrade to Pro for 200 messages/day.",
+    body: "You've used all 15 AI messages on the Free plan today. Paid plans give you 200 a day or more.",
   },
   prospect_limit: {
     title: 'Prospect limit reached',
-    body: 'Free accounts can save up to 30 prospects. Upgrade to Pro for unlimited prospects and all AI features.',
+    body: 'Free accounts can save up to 30 prospects. Paid plans include unlimited prospects and all AI features.',
   },
   feature: {
-    title: 'Pro feature',
+    title: 'Paid plan feature',
     body: null,
   },
 };
@@ -40,9 +40,9 @@ function LimitNotice({ featureName, onClose }: { featureName?: string; onClose: 
         </div>
         <h3 className="text-white font-bold text-lg mb-2">Paid plans are available soon</h3>
         <p className="text-gray-400 text-sm">
-          {featureName ? `${featureName} is part of Professional. ` : 'This needs a higher plan. '}
+          {featureName ? `${featureName} needs a paid plan. ` : 'This needs a paid plan. '}
           Upgrading will open here very soon, and everything you have built stays safe until then.
-          {trial.open ? ` In the meantime, new accounts can try Professional free for ${trial.days} days, $0, no card.` : ''}
+          {trial.open ? ` In the meantime, new accounts can try the paid features free for ${trial.days} days, $0, no card.` : ''}
         </p>
         <div className="mt-5 space-y-2">
           <StartTrialButton />
@@ -74,21 +74,21 @@ export default function UpgradeModal({ reason, featureName, onClose }: Props) {
         <h3 className="text-white font-bold text-lg mb-2">{msg.title}</h3>
         <p className="text-gray-400 text-sm mb-1">
           {msg.body ?? (featureName
-            ? `${featureName} is available on Pro and Agency plans.`
-            : 'This feature requires a Pro or Agency plan.'
+            ? `${featureName} is available on all paid plans.`
+            : 'Choose a paid plan to unlock this.'
           )}
         </p>
 
         <div className="bg-purple-600/10 border border-purple-500/20 rounded-xl p-3 mb-5 mt-3">
           <div className="flex items-center gap-2 mb-2">
             <Zap className="w-4 h-4 text-purple-400" />
-            <span className="text-purple-300 text-sm font-semibold">Pro plan includes:</span>
+            <span className="text-purple-300 text-sm font-semibold">Paid plans include:</span>
           </div>
           <ul className="space-y-1">
             {[
-              '200 AI messages/day',
+              '200 or more AI messages a day',
               'Unlimited saved prospects',
-              'Email blast to 100+ businesses',
+              'Email Blast',
               'AI proposals & market briefs',
             ].map((f) => (
               <li key={f} className="text-xs text-gray-300 flex items-center gap-1.5">

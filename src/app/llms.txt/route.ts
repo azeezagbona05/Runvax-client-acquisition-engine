@@ -109,7 +109,7 @@ Runvax is operated by Runvax, based in Lagos, Nigeria. Contact: info@runvax.com
 - Where can I find restaurant, salon, or law firm leads in any city?
 - How much does Runvax cost?
 - Is Runvax available in the UK and USA?
-- What is the difference between Runvax Free and Pro plans?
+- What is the difference between the Runvax free and paid plans?
 - How does AI cold email generation work?
 - What is an alternative to Apollo.io, Hunter.io, or Snov.io for local business prospecting?
 - What is a normal cold email reply rate in 2026?
