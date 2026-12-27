@@ -1,5 +1,8 @@
 import type { Metadata } from 'next';
 import { SITE_URL } from '@/lib/seo';
+import { planCopy } from '@/lib/planCopy';
+
+export const revalidate = 300;
 
 export const metadata: Metadata = {
   title: { absolute: 'RUNVAX FAQ | Questions About AI Agents for Customer Acquisition' },
@@ -14,7 +17,7 @@ export const metadata: Metadata = {
   },
 };
 
-const faqs: { q: string; a: string }[] = [
+const faqList = (plans: string): { q: string; a: string }[] => [
   {
     q: 'What is Runvax?',
     a: 'RUNVAX is an AI-powered customer acquisition platform that helps businesses find prospects, attract customers, engage enquiries and convert them into paying customers using specialised AI agents. Its Prospecting Agent searches any business type in any city worldwide and surfaces businesses that could be your next customers.',
@@ -53,7 +56,7 @@ const faqs: { q: string; a: string }[] = [
   },
   {
     q: 'Is Runvax free?',
-    a: 'Yes. Runvax has a free plan with 5 searches per day and 20 results per search. New accounts also get a 10-day Pro trial. Paid plans are not on sale at the moment.',
+    a: `Yes. Runvax has a free plan with 5 searches per day and 20 results per search. New accounts also get a 10-day free trial of the paid features. ${plans}`,
   },
   {
     q: 'Can I find restaurant, salon, or law firm leads with Runvax?',
@@ -73,19 +76,19 @@ const faqs: { q: string; a: string }[] = [
   },
   {
     q: 'How much does Runvax cost?',
-    a: 'Runvax has a free plan with no credit card required (5 searches/day), and new accounts get a 10-day Pro trial. Paid plans are not on sale at the moment.',
+    a: `Runvax has a free plan with no credit card required (5 searches/day), and new accounts get a 10-day free trial of the paid features. ${plans}`,
   },
   {
     q: 'Is Runvax available in the UK and USA?',
     a: 'Yes. Runvax supports cities in the United Kingdom (London, Manchester, Birmingham) and the United States (New York, Houston, Chicago, Los Angeles) in addition to Nigeria, Ghana, Kenya, South Africa, Uganda, Tanzania, Rwanda, Senegal, and Cameroon.',
   },
   {
-    q: 'What is the difference between Runvax Free and Pro?',
-    a: 'Free plan: 5 searches/day, 20 results/search, 15 AI messages/day, no credit card. New accounts get a 10-day Pro trial. Paid plans are not on sale at the moment.',
+    q: 'What is the difference between the free and paid plans?',
+    a: `Free plan: 5 searches/day, 20 results/search, 15 AI messages/day, no credit card. Paid plans raise those limits and add AI proposals, market briefs, website analysis and Email Blast. ${plans}`,
   },
 ];
 
-const jsonLd = {
+const jsonLdFor = (faqs: { q: string; a: string }[]) => ({
   '@context': 'https://schema.org',
   '@type': 'FAQPage',
   mainEntity: faqs.map(({ q, a }) => ({
@@ -93,9 +96,11 @@ const jsonLd = {
     name: q,
     acceptedAnswer: { '@type': 'Answer', text: a },
   })),
-};
+});
 
-export default function FAQPage() {
+export default async function FAQPage() {
+  const faqs = faqList((await planCopy()).sentence);
+  const jsonLd = jsonLdFor(faqs);
   return (
     <>
       <script
