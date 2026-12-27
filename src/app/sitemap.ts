@@ -21,6 +21,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
   return [
     // Core pages
     { url: `${SITE_URL}/`,             lastModified: newest,                 changeFrequency: 'weekly',  priority: 1   },
+    { url: `${SITE_URL}/find`,         lastModified: newest,                 changeFrequency: 'weekly',  priority: 0.8 },
     { url: `${SITE_URL}/faq`,          lastModified: new Date('2026-07-01'), changeFrequency: 'monthly', priority: 0.8 },
     { url: `${SITE_URL}/blog`,         lastModified: newest,                 changeFrequency: 'weekly',  priority: 0.8 },
 

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
+import { useAppPathname } from '@/lib/useAppPathname';
 import { Download, X, Share } from 'lucide-react';
 
 interface BeforeInstallPromptEvent extends Event {
@@ -14,6 +15,7 @@ export default function InstallBanner() {
   const [isIOS, setIsIOS] = useState(false);
   const [show, setShow] = useState(false);
   const pathname = usePathname();
+  const real = useAppPathname(); // '/' only for the public home page; a signed-in `/` is the app
 
   useEffect(() => {
     // Running as installed PWA
@@ -67,7 +69,7 @@ export default function InstallBanner() {
   };
 
   // Never cover the sign-in or sign-up form: the banner would sit on top of the buttons on a phone.
-  if (!show || pathname.startsWith('/auth') || pathname.startsWith('/c/')) return null;
+  if (!show || real === '/' || pathname.startsWith('/auth') || pathname.startsWith('/c/')) return null;
 
   return (
     <div className="install-banner fixed z-[60] left-3 right-3 sm:left-auto sm:right-4 sm:max-w-sm"

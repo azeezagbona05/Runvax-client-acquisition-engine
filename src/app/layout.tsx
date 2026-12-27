@@ -64,13 +64,13 @@ export const metadata: Metadata = {
     title: TITLE,
     description: SITE_DESCRIPTION,
     locale: 'en_US',
-    images: [{ url: '/og', width: 1200, height: 630, alt: 'RUNVAX — AI agents that help your business grow' }],
+    images: [{ url: '/og-platform.png', width: 1200, height: 630, alt: 'RUNVAX: One platform. Everything your business needs to grow.' }],
   },
   twitter: {
     card: 'summary_large_image',
     title: TITLE,
     description: SITE_DESCRIPTION,
-    images: ['/og'],
+    images: ['/og-platform.png'],
   },
   robots: {
     index: true,
@@ -85,6 +85,8 @@ const themeScript = `
   try {
     var t = localStorage.getItem('aip_theme') || 'light';
     document.documentElement.classList.add(t);
+    // The public home page is dark unless the visitor chose light (see components/marketing).
+    if (localStorage.getItem('aip_theme') === 'light') document.documentElement.setAttribute('data-mk-light', '');
   } catch(e) {
     document.documentElement.classList.add('light');
   }

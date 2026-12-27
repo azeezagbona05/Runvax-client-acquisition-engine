@@ -43,7 +43,7 @@ export default function QuestTracker() {
   }, []);
 
   const quests = [
-    { id: 'save',     label: 'Save your first prospect', done: prospects.length > 0,                                                  href: '/' },
+    { id: 'save',     label: 'Save your first prospect', done: prospects.length > 0,                                                  href: '/find' },
     { id: 'contact',  label: 'Contact a prospect',        done: prospects.some((p) => p.stage !== 'found' || !!p.outreachSentAt),      href: '/pipeline' },
     { id: 'proposal', label: 'Move a deal to Proposal',   done: prospects.some((p) => ['proposal', 'won'].includes(p.stage)),         href: '/pipeline' },
     { id: 'won',      label: 'Win your first deal',       done: prospects.some((p) => p.stage === 'won'),                              href: '/pipeline' },

@@ -11,6 +11,10 @@ const nextConfig = {
     minimumCacheTTL: 86400,
   },
   i18n: undefined,
+  // The earlier home-page preview; the public home is now at `/`.
+  async redirects() {
+    return [{ source: '/home-new', destination: '/', permanent: false }];
+  },
   reactStrictMode: true,
   experimental: {
     // Nova reads the keyword plan and existing posts from disk at run time.

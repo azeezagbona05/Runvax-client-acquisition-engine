@@ -12,7 +12,7 @@ const cookie = (page: Page) => page.evaluate(() => document.cookie.split('; ').f
 test('on the classic app the switch is big, animated and always on screen', async ({ page, isMobile }) => {
   test.setTimeout(240_000);
   await setup(page);
-  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.goto('/find', { waitUntil: 'domcontentloaded' });
   const banner = page.locator('.v2n-banner');
   await expect(banner).toBeVisible({ timeout: 120_000 });
   await page.waitForLoadState('networkidle').catch(() => {});
@@ -43,7 +43,7 @@ test('on the classic app the switch is big, animated and always on screen', asyn
 test('switching once makes 2.0 the home: the classic home page hands on, and the 2.0 menu has no way back button', async ({ page, isMobile }) => {
   test.setTimeout(240_000);
   await setup(page);
-  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.goto('/find', { waitUntil: 'domcontentloaded' });
   await expect(page.locator('.v2n-pill')).toBeVisible({ timeout: 120_000 });
   await page.waitForLoadState('networkidle').catch(() => {});
   expect(await cookie(page)).toBe('');
@@ -54,7 +54,7 @@ test('switching once makes 2.0 the home: the classic home page hands on, and the
   expect(await cookie(page)).toBe('rv2=1');
 
   // Back on the classic home page: straight on to 2.0 again.
-  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.goto('/find', { waitUntil: 'domcontentloaded' });
   await page.waitForURL('**/client-acquisition', { timeout: 90_000 });
 
   // The 2.0 menu has no "Classic RUNVAX" button any more: it is not in the sidebar, nor behind More on a phone.
@@ -65,7 +65,7 @@ test('switching once makes 2.0 the home: the classic home page hands on, and the
 test('the floating button holds still under the pointer', async ({ page }) => {
   test.setTimeout(240_000);
   await setup(page);
-  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.goto('/find', { waitUntil: 'domcontentloaded' });
   const pill = page.locator('.v2n-pill');
   await expect(pill).toBeVisible({ timeout: 120_000 });
   await pill.hover({ force: true });
@@ -76,7 +76,7 @@ test('the floating button holds still for people who prefer reduced motion', asy
   test.setTimeout(240_000);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await setup(page);
-  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.goto('/find', { waitUntil: 'domcontentloaded' });
   const pill = page.locator('.v2n-pill');
   await expect(pill).toBeVisible({ timeout: 120_000 });
   expect(await pill.evaluate((e) => getComputedStyle(e).animationName)).toBe('none');
