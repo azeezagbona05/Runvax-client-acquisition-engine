@@ -1,0 +1,64 @@
+/* RUNVAX Unveil. Above the app and its celebrations (95), below the maintenance screen (300). */
+.rvu {
+  position: fixed; inset: 0; z-index: 200; overflow: hidden auto; overscroll-behavior: contain;
+  display: flex; flex-direction: column; color: #f5f3ff; outline: none;
+  background: radial-gradient(120% 90% at 50% 0%, #2a1158 0%, #140a2e 45%, #07040f 100%);
+  touch-action: none; user-select: none; -webkit-user-select: none;
+  transition: opacity .52s ease, transform .52s ease;
+}
+.rvu.is-leaving { opacity: 0; transform: scale(1.035); pointer-events: none; }
+.rvu-light { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(38% 34% at 50% 42%, rgba(147, 51, 234, .34), transparent 70%), radial-gradient(30% 30% at 82% 80%, rgba(196, 181, 253, .14), transparent 70%); transition: opacity 1s ease; opacity: .7; }
+.rvu.is-clear .rvu-light { opacity: 1; }
+.rvu-veil { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.rvu.is-clear .rvu-veil { display: none; }
+
+.rvu-content { position: relative; margin: auto; width: 100%; max-width: 720px; padding: 32px 24px 112px; display: flex; flex-direction: column; align-items: center; text-align: center; }
+.rvu-mark { display: inline-flex; padding: 9px; border-radius: 18px; background: #fff; box-shadow: 0 0 0 1px rgba(233, 213, 255, .5), 0 0 48px rgba(168, 85, 247, .55); }
+.rvu-mark img { display: block; width: 44px; height: 44px; object-fit: contain; }
+.acq-root .rvu .rvu-eyebrow { margin: 18px 0 10px; font-size: 12px; font-weight: 700; letter-spacing: .42em; text-indent: .42em; color: #c4b5fd; }
+.acq-root .rvu .rvu-title { font-size: clamp(32px, 6vw, 58px); line-height: 1.08; font-weight: 800; letter-spacing: -.03em; color: #fff; }
+.rvu-title span { background: linear-gradient(100deg, #e9d5ff, #a855f7); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.acq-root .rvu .rvu-line { margin-top: 14px; font-size: clamp(16px, 2.2vw, 20px); color: #ddd6fe; }
+
+.rvu-org { margin-top: 22px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.acq-root .rvu .rvu-org p { display: inline-flex; align-items: center; gap: 9px; padding: 7px 14px 7px 8px; border: 1px solid rgba(196, 181, 253, .26); border-radius: 999px; background: rgba(255, 255, 255, .06); font-size: 13.5px; color: #ddd6fe; }
+.rvu-org strong { color: #fff; }
+.rvu-switch { display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 12.5px; color: #c4b5fd; }
+.rvu-switch [data-org-switcher] > button .acq-only-desktop { display: block !important; }
+.rvu-switch [role="listbox"] { left: auto !important; right: 0; text-align: left; color: #0f172a; }
+
+.rvu-actions { margin-top: 30px; display: flex; flex-direction: column; align-items: center; gap: 12px; opacity: .72; transform: translateY(6px); transition: opacity .7s ease, transform .7s ease; }
+.rvu.is-clear .rvu-actions { opacity: 1; transform: none; }
+.acq-root .rvu-enter { display: inline-flex; align-items: center; gap: 10px; min-height: 50px; padding: 0 28px; border: 0; border-radius: 999px; font-size: 15.5px; font-weight: 700; color: #fff; background: linear-gradient(100deg, #7c3aed, #a855f7); box-shadow: 0 12px 34px rgba(147, 51, 234, .45); }
+.acq-root .rvu-enter:hover { filter: brightness(1.1); }
+.acq-root .rvu-quiet { border: 0; background: transparent; color: #c4b5fd; font-size: 13.5px; text-decoration: underline; text-underline-offset: 3px; }
+
+.rvu-bar { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 18px 24px calc(18px + env(safe-area-inset-bottom)); }
+.acq-root .rvu .rvu-hint { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: #c4b5fd; transition: opacity .6s ease; }
+.rvu-hint.is-gone { opacity: 0; }
+.rvu-bar > div { display: flex; gap: 10px; margin-left: auto; }
+.acq-root .rvu-ghost { min-height: 42px; padding: 0 20px; border-radius: 999px; border: 1px solid rgba(196, 181, 253, .42); background: rgba(14, 8, 34, .66); color: #ede9fe; font-size: 14px; font-weight: 600; }
+.acq-root .rvu-ghost:hover { border-color: #c4b5fd; background: rgba(60, 28, 112, .72); }
+.acq-root .rvu-ghost-solid { background: #ede9fe; border-color: #ede9fe; color: #3b0764; }
+.acq-root .rvu-ghost-solid:hover { background: #fff; border-color: #fff; }
+
+.acq-root .rvu button:focus-visible { outline: 3px solid #f0abfc; outline-offset: 3px; }
+/* "Create organization" is opened from inside the welcome, so it has to sit above it. */
+.acq-root:has(.rvu) .acq-modal-scrim { z-index: 210; }
+
+@media (max-width: 560px) {
+  .rvu-bar { justify-content: center; }
+  .rvu-bar > div { margin: 0; width: 100%; }
+  .rvu-bar .rvu-ghost { flex: 1; }
+  .rvu-content { padding-bottom: 140px; }
+}
+/* Short screens scroll instead of clipping. */
+@media (max-height: 560px) {
+  .rvu { touch-action: pan-y; }
+  .rvu-mark { display: none; }
+  .rvu-content { padding-top: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rvu, .rvu-actions, .rvu-light { transition: none; }
+  .rvu.is-leaving { transform: none; }
+}

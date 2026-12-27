@@ -2,6 +2,7 @@
 
 import { useTheme, type ThemeMode } from '@/context/ThemeContext';
 import { card, note } from './ui';
+import { replayUnveil } from '@/lib/unveil/core';
 
 const OPTIONS: Array<{ id: ThemeMode; label: string; hint: string }> = [
   { id: 'light', label: 'Light', hint: 'Light backgrounds.' },
@@ -13,6 +14,7 @@ const OPTIONS: Array<{ id: ThemeMode; label: string; hint: string }> = [
 export default function AppearancePanel() {
   const { mode, theme, setMode } = useTheme();
   return (
+    <>
     <div style={card}>
       <strong>Theme</strong>
       <p style={note}>Applies to the whole app on this device. Right now it is showing {theme}.</p>
@@ -26,5 +28,11 @@ export default function AppearancePanel() {
       </div>
       <p style={{ ...note, marginTop: 12, marginBottom: 0 }}>Other display options, such as density or accent colour, are not available.</p>
     </div>
+    <div style={{ ...card, marginTop: 12 }}>
+      <strong>Welcome experience</strong>
+      <p style={note}>The full-screen welcome shown each time you log in.</p>
+      <button type="button" className="acq-btn" onClick={replayUnveil}>Replay welcome</button>
+    </div>
+    </>
   );
 }
