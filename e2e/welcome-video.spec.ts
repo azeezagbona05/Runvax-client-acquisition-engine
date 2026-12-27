@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 // Signed out, no account and no database needed: the welcome video opens once on a first visit.
 test('first visit shows the welcome video once, and skipping remembers it', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/find');
   const dialog = page.getByRole('dialog', { name: 'Welcome to RUNVAX' });
   await expect(dialog).toBeVisible({ timeout: 15_000 });
 

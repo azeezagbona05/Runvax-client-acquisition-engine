@@ -54,7 +54,7 @@ export default function Nav() {
 
   const tabs: { href: string; icon: React.ElementType; label: string; badge?: number; badgeColor?: string; authOnly?: boolean }[] = [
     { href: '/command-centre', icon: LayoutDashboard, label: 'Dashboard', authOnly: true },
-    { href: '/',             icon: Search,    label: 'Find' },
+    { href: '/find',         icon: Search,    label: 'Find' },
     { href: '/pipeline',     icon: Columns3,  label: 'CRM', badge: savedCount, authOnly: true },
     { href: '/settings',     icon: Settings,  label: 'Settings', authOnly: true },
   ].filter((t) => !t.authOnly || session?.user);

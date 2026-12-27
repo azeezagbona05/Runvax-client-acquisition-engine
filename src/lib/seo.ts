@@ -19,9 +19,9 @@ export const SHORT_DESCRIPTION =
 
 // ≤160 chars — the homepage meta description
 export const SITE_DESCRIPTION =
-  'Find prospects, attract customers and convert enquiries with RUNVAX. Deploy specialised AI agents for lead generation, marketing, customer engagement and business growth.';
+  'One platform to acquire, convert and grow customers: find prospects, launch campaigns, answer enquiries with AI agents, run your CRM and get found online.';
 
-export const HOME_TITLE = 'RUNVAX | AI Agents for Customer Acquisition and Business Growth';
+export const HOME_TITLE = 'RUNVAX | One Platform. Everything Your Business Needs to Grow.';
 
 /** Absolute URL for a path on the production domain. */
 export const abs = (path: string) => `${SITE_URL}${path === '/' ? '' : path}`;

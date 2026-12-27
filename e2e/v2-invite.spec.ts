@@ -9,7 +9,7 @@ async function signedIn(page: Page) {
 test('the RUNVAX 2.0 invite: animated banner, then a popup that can be snoozed', async ({ page }) => {
   test.setTimeout(150_000);
   await signedIn(page);
-  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.goto('/find', { waitUntil: 'domcontentloaded' });
   const banner = page.getByText('RUNVAX 2.0 is here.');
   await expect(banner).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('.v2n-banner').getByRole('link', { name: /Switch to RUNVAX 2.0/ })).toBeVisible();
@@ -51,7 +51,7 @@ test('the RUNVAX 2.0 invite: animated banner, then a popup that can be snoozed',
 test('motion stops for people who prefer reduced motion', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await signedIn(page);
-  await page.goto('/');
+  await page.goto('/find');
   await expect(page.getByText('RUNVAX 2.0 is here.')).toBeVisible({ timeout: 20_000 });
   expect(await page.locator('.v2n-cta').first().evaluate((el) => getComputedStyle(el).animationName)).toBe('none');
 });

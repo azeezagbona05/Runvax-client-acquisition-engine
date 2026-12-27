@@ -60,7 +60,7 @@ export default function Sidebar() {
   // still exist but are not linked here.
   const tabs = [
     { href: '/command-centre',          icon: LayoutDashboard, label: 'Dashboard',      badge: undefined,                              badgeColor: 'bg-purple-600', authOnly: true },
-    { href: '/',                        icon: Search,          label: 'Find Prospects', badge: undefined,                              badgeColor: 'bg-purple-600', authOnly: false },
+    { href: '/find',                    icon: Search,          label: 'Find Prospects', badge: undefined,                              badgeColor: 'bg-purple-600', authOnly: false },
     { href: '/pipeline',                icon: Columns3,        label: 'Prospect CRM',   badge: savedCount > 0 ? savedCount : undefined, badgeColor: 'bg-purple-600', authOnly: true },
     ...(acquisitionOn
       ? [{ href: '/acquisition',        icon: Target,          label: 'Acquisition',    badge: undefined,                              badgeColor: 'bg-purple-600', authOnly: true }]

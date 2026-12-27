@@ -22,7 +22,7 @@ async function setup(page: Page, o: { seeVideo?: boolean; popup?: boolean } = {}
 const notes = (page: Page) => page.evaluate(() => (window as unknown as { __notes: number }).__notes);
 
 async function switchOver(page: Page) {
-  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.goto('/find', { waitUntil: 'domcontentloaded' });
   const cta = page.locator('.v2n-banner').getByRole('link', { name: /Switch to RUNVAX 2.0/ });
   await expect(cta).toBeVisible({ timeout: 90_000 });
   await page.waitForLoadState('networkidle').catch(() => {});
@@ -60,12 +60,12 @@ test('switching to RUNVAX 2.0 congratulates with flowers and a chime, once, and 
   await expect(page.getByRole('status').filter({ hasText: 'Again' })).toBeHidden();
 
   // With 2.0 as the home, the classic home page hands straight on (to Home).
-  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.goto('/find', { waitUntil: 'domcontentloaded' });
   await page.waitForURL('**/client-acquisition', { timeout: 90_000 });
 
   // Going back to the classic app (the menu no longer has a button for it, so clear the choice) and switching again within a week is not celebrated again.
   await page.context().clearCookies({ name: 'rv2' });
-  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.goto('/find', { waitUntil: 'domcontentloaded' });
   await page.waitForURL((u) => u.pathname === '/', { timeout: 90_000 });
   await page.locator('.v2n-banner').getByRole('link', { name: /Switch to RUNVAX 2.0/ }).click({ timeout: 90_000 });
   await page.waitForURL('**/client-acquisition');
@@ -101,7 +101,7 @@ test('people who prefer reduced motion get the message and the chime but no fall
 test('the popup\'s own button celebrates too', async ({ page }) => {
   test.setTimeout(240_000);
   await setup(page, { popup: true });
-  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.goto('/find', { waitUntil: 'domcontentloaded' });
   const popup = page.getByRole('dialog', { name: /Meet RUNVAX 2.0/ });
   await expect(popup).toBeVisible({ timeout: 120_000 });
   await popup.getByRole('link', { name: /Switch to RUNVAX 2.0/ }).click();

@@ -3,8 +3,8 @@ import { getSiteSettings } from '@/lib/siteSettings';
 import { redirect } from 'next/navigation';
 import { SITE_URL, SITE_NAME } from '@/lib/seo';
 
-const TITLE = 'Runvax Pricing — Free Lead Gen Tool for Web Designers';
-const DESC = 'Start free — no credit card. Find your next customers in any city. Pro from $6/month. Agency unlimited. AI cold email included on all plans.';
+const TITLE = 'RUNVAX Pricing: Plans to Acquire, Convert and Grow Customers';
+const DESC = 'Start free with no card. Paid plans from ₦29,000 a month cover one to five business workspaces.';
 
 export const metadata: Metadata = {
   title: { absolute: TITLE },
