@@ -38,3 +38,10 @@ html[data-mk-light] .mk .mk-doc h1 > span { background-image: linear-gradient(10
 html[data-mk-light] .mk .mk-doc::before { opacity: .35 !important; }
 html[data-mk-light] .mk .mk-doc [class*='bg-indigo-900/'] { background: radial-gradient(90% 130% at 50% 120%, #c4b5fd 0%, #ebe5ff 55%, #f6f4ff 90%) !important; }
 html[data-mk-light] .mk .mk-doc :is(a, button)[class*='bg-gray-800'] { background: rgba(76, 29, 149, .06) !important; }
+
+/* Forms */
+.mk .mk-doc .mk-form { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.mk .mk-doc .mk-form label { display: grid; gap: 6px; font-size: .88rem; font-weight: 600; color: var(--text); align-content: start; }
+.mk .mk-doc .mk-form :is(input, textarea) { width: 100%; min-height: 46px; padding: 11px 13px; border-radius: 12px; border: 1px solid var(--line) !important; background: var(--panel) !important; color: var(--text) !important; font: inherit; font-size: 16px; font-weight: 400; }
+.mk .mk-doc .mk-form .mk-form-wide { grid-column: 1 / -1; }
+.mk .mk-doc .mk-form .mk-form-trap { position: absolute; left: -9999px; }

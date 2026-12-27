@@ -201,7 +201,9 @@ describe('tripwire: every server route that messages prospects uses the guard', 
   // src/lib/org/integrations.ts: only BUILDS the shared-mailbox transport and verifies the login; it never calls sendMail. The campaign sender (sendBatch) uses it and applies checkRecipient to every contact.
   // src/lib/whatsapp/graph.ts: WhatsApp Bot Studio's Meta client. In Phase 1 it only manages the organization's own account (token exchange, account/number lookup, webhook subscription) and sends no message. When replies are added, they go only to people who wrote to the number first, inside Meta's service window: that sender must be reviewed against this rule again.
   // src/lib/studio/notify.ts: tells an organization's OWN owners that someone filled in their landing-page form; it is never addressed to the person who filled it in.
+  // src/app/api/sales-enquiry/route.ts: a website visitor's own enquiry, sent only to RUNVAX's sales address (never to the address typed in).
   const NOT_PROSPECT_FACING = new Set([
+    'src/app/api/sales-enquiry/route.ts',
     'src/lib/studio/notify.ts',
     'src/app/api/admin/users/resend-verification/route.ts', 'src/app/api/auth/forgot-password/route.ts', 'src/app/api/auth/register/route.ts',
     'src/app/api/auth/resend-verification/route.ts', 'src/app/api/cron/admin-daily-brief/route.ts', 'src/app/api/cron/expire-plans/route.ts',

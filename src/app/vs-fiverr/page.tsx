@@ -111,7 +111,7 @@ export default function VsFiverrPage() {
               competition, no commission.
             </p>
             <a
-              href="/"
+              href="/auth/signup"
               className="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-500 transition-colors text-white font-semibold px-8 py-4 rounded-xl text-lg"
             >
               Find clients now — it&apos;s free →
@@ -223,7 +223,7 @@ export default function VsFiverrPage() {
               under 60 seconds.
             </p>
             <a
-              href="/"
+              href="/auth/signup"
               className="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-500 transition-colors text-white font-semibold px-10 py-4 rounded-xl text-lg"
             >
               Start for free →

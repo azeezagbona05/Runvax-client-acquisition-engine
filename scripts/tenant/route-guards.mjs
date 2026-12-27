@@ -26,6 +26,7 @@ export const PUBLIC_ALLOWLIST = [
   [/^src\/app\/api\/oc\//, 'email open/click tracking pixels (tokenised)'],
   [/^src\/app\/api\/site-agent\//, 'public widget protocol (agent key in the URL)'],
   [/^src\/app\/api\/v1\/content\//, 'organization content API: read-only, authenticated by a hashed per-organization API key (contentEndpoint); the organization comes only from the key'],
+  [/^src\/app\/api\/sales-enquiry\//, 'public "Talk to Sales" form on the website (rate limit, bot trap, validation; mails only our own sales address, stores nothing)'],
   [/^src\/app\/api\/forms\//, 'public website-form protocol (form key in the URL; feature flag, signed load token, rate limits, organization taken from the form row)'],
   [/^src\/app\/api\/agent-channel\//, 'Telegram webhook (secret in the URL/header)'],
   [/^src\/app\/api\/integrations\/telegram\/webhook\//, 'Telegram Bot Studio webhook (bot looked up on the server from the address; per-bot secret token checked in constant time; deliveries deduplicated by update_id)'],

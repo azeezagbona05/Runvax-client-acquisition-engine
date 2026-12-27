@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation';
 import { Metadata } from 'next';
 import Link from 'next/link';
 import { MDXRemote } from 'next-mdx-remote/rsc';
+import remarkGfm from 'remark-gfm';
 import { getAllPosts, getPost } from '@/lib/blog';
 import { SITE_URL, SITE_NAME } from '@/lib/seo';
 import { Calendar, Clock, ArrowLeft } from 'lucide-react';
@@ -143,7 +144,8 @@ export default function BlogPostPage({ params }: { params: { slug: string } }) {
         </header>
 
         <article className="prose-none">
-          <MDXRemote source={post.content} components={mdxComponents} />
+          {/* GFM for the tables. Single tildes stay literal: posts write "~$15" for "about". */}
+          <MDXRemote source={post.content} components={mdxComponents} options={{ mdxOptions: { remarkPlugins: [[remarkGfm, { singleTilde: false }]] } }} />
         </article>
 
         <footer className="mt-16 pt-8 border-t border-gray-200 dark:border-gray-800">

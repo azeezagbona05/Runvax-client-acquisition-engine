@@ -8,6 +8,7 @@ import Header from './Header';
 import Footer from './Footer';
 import ScrollFx from './ScrollFx';
 import ProductTour from './ProductTour';
+import PricingPlans from './PricingPlans';
 import AgentShowcase from './AgentShowcase';
 import Vignette from './Vignettes';
 import { AUDIENCES, CONSULTANT_STEPS, FAQS, HERO_SHOT, JOURNEY, PILLARS, SIGNIN, SIGNUP } from './content';
@@ -120,7 +121,9 @@ export default function MarketingPage({ pricing }: { pricing: HomePricing }) {
         {/* 4. Product tour */}
         <section id="tour" className="mk-section">
           <div className="mk-wrap">
-            <SectionHead kicker="Product tour" title="See it work, from first search to closed deal." />
+            <SectionHead kicker="Product tour" title="See it work, from first search to closed deal.">
+              Seven real screens show how one job hands over to the next, so you are not stitching tools together.
+            </SectionHead>
           </div>
           <ProductTour />
         </section>
@@ -179,30 +182,10 @@ export default function MarketingPage({ pricing }: { pricing: HomePricing }) {
         {/* 8. Pricing */}
         <section id="pricing" className="mk-section mk-band">
           <div className="mk-wrap">
-            <SectionHead kicker="Pricing" title={pricing.plans.length ? 'One subscription for your businesses.' : 'Start free. Upgrade when you need more.'}>
-              {pricing.plans.length ? 'Plans are priced and charged in naira through Paystack. Dollar figures are estimates.' : 'No card needed to create your account and run your first search.'}
+            <SectionHead kicker="Pricing" title={pricing.plans.length ? 'Simple pricing. Powerful AI workforce.' : 'Start free. Upgrade when you need more.'}>
+              {pricing.plans.length ? 'Choose the plan that fits your business, with the tools and AI employees to find, attract and convert customers.' : 'No card needed to create your account and run your first search.'}
             </SectionHead>
-            <div className="mk-prices" data-count={pricing.plans.length + 1} data-reveal>
-              <div className="mk-price" data-spot>
-                <h3>Free</h3>
-                <p className="mk-amount">₦0</p>
-                <p className="mk-price-desc">{pricing.trialDays ? `New accounts get ${pricing.trialDays} days of Pro free first.` : 'For trying RUNVAX on your own business.'}</p>
-                <ul>{pricing.free.map((f) => <li key={f}><Check size={15} aria-hidden /> {f}</li>)}</ul>
-                <Link href={SIGNUP} className="mk-btn mk-btn-ghost">Get Started Free</Link>
-              </div>
-              {pricing.plans.map((p) => (
-                <div key={p.code} className="mk-price" data-rec={p.recommended} data-spot>
-                  <h3>{p.name}{p.recommended && <em>Recommended</em>}</h3>
-                  <p className="mk-amount">{p.price ?? 'Custom'}{p.price && <small> / month</small>}</p>
-                  <p className="mk-price-desc">{[p.usd, p.annual && `or ${p.annual} a year`].filter(Boolean).join(' · ') || p.description}</p>
-                  <ul>{p.points.map((f) => <li key={f}><Check size={15} aria-hidden /> {f}</li>)}</ul>
-                  {p.enterprise
-                    ? <a href="mailto:info@runvax.com?subject=RUNVAX%20Enterprise" className="mk-btn mk-btn-ghost">Contact us</a>
-                    : <Link href={SIGNUP} className={`mk-btn ${p.recommended ? 'mk-btn-primary' : 'mk-btn-ghost'}`}>Start with {p.name}</Link>}
-                </div>
-              ))}
-            </div>
-            {pricing.plans.length > 0 && <p className="mk-fine mk-price-note">Create your account, then choose your plan under Settings → Billing &amp; Plans. Already with us? <Link href={`${SIGNIN}?callbackUrl=%2Fclient-acquisition%2Fsettings%2Fbilling`} className="mk-link">Log in to upgrade</Link></p>}
+            <PricingPlans pricing={pricing} />
           </div>
         </section>
 
