@@ -2256,6 +2256,8 @@ model Organization {
   updatedAt         DateTime  @updatedAt
   closedAt          DateTime?
   purgeAfter        DateTime?
+  businessAccountId String?   @db.VarChar(40) // the Business Account that pays for this workspace (plain column, like other org links)
+  planRestricted    Boolean   @default(false) // read-only because the account's plan no longer covers it; nothing is deleted
 
   memberships     Membership[]
   invitations     Invitation[]
@@ -2304,6 +2306,7 @@ model Organization {
   keywords         Keyword[]
 
   @@index([status, purgeAfter])
+  @@index([businessAccountId])
   crmAutomations   CrmAutomation[]
   crmAutomationRuns CrmAutomationRun[]
   crmAutomationSends CrmAutomationSend[]
@@ -3987,4 +3990,120 @@ model SitePublication {
 
   @@unique([connectionId, postId])
   @@index([orgId, postId])
+}
+
+// ───── Business Account billing ────────────────────────────────────────────────────────────────────
+// The commercial customer. Owns one subscription and any number of organizations (as many as the plan allows).
+model BusinessAccount {
+  id           String                  @id @default(cuid())
+  name         String                  @db.VarChar(160)
+  ownerUserId  String                  @unique @db.VarChar(40)
+  createdAt    DateTime                @default(now())
+  updatedAt    DateTime                @updatedAt
+  members      BusinessAccountMember[]
+  subscription BusinessSubscription?
+  invoices     BillingInvoice[]
+  events       BillingEvent[]
+}
+
+model BusinessAccountMember {
+  id        String          @id @default(cuid())
+  accountId String
+  account   BusinessAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  userId    String          @db.VarChar(40)
+  role      String          @db.VarChar(16) // owner | billing_admin
+  createdAt DateTime        @default(now())
+
+  @@unique([accountId, userId])
+  @@index([userId])
+}
+
+// Prices are NGN in kobo. A NULL limit means the plan does not limit it.
+model BillingPlan {
+  id                  String                 @id @default(cuid())
+  code                String                 @unique @db.VarChar(32)
+  name                String                 @db.VarChar(80)
+  description         String?                @db.VarChar(300)
+  priceMonthlyKobo    Int?
+  priceAnnualKobo     Int?
+  annualDiscountPct   Int?
+  maxOrganizations    Int
+  maxTeamSeats        Int?
+  maxAgents           Int?
+  maxWebsites         Int?
+  appPlan             String                 @default("pro") @db.VarChar(16) // the feature and daily-limit level it grants: free | pro | agency
+  isActive            Boolean                @default(true)
+  isPublic            Boolean                @default(true)
+  isRecommended       Boolean                @default(false)
+  isEnterprise        Boolean                @default(false)
+  paystackPlanMonthly String?                @db.VarChar(64)
+  paystackPlanAnnual  String?                @db.VarChar(64)
+  sortOrder           Int                    @default(0)
+  updatedAt           DateTime               @updatedAt
+  subscriptions       BusinessSubscription[]
+}
+
+// One per account. Price and limits are copied from the plan when bought, so editing a plan never changes existing customers.
+model BusinessSubscription {
+  id                       String          @id @default(cuid())
+  accountId                String          @unique
+  account                  BusinessAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  planId                   String
+  plan                     BillingPlan     @relation(fields: [planId], references: [id], onDelete: Restrict)
+  interval                 String          @default("month") @db.VarChar(8) // month | year
+  priceKobo                Int             @default(0) // 0 = granted by an administrator
+  limits                   Json
+  currentPeriodEnd         DateTime?
+  graceEndsAt              DateTime?
+  cancelAtPeriodEnd        Boolean         @default(false)
+  suspendedAt              DateTime?
+  pendingPlanId            String?         @db.VarChar(40) // a downgrade that takes effect with the next payment
+  pendingKeepOrgIds        Json?
+  paystackCustomerCode     String?         @db.VarChar(64)
+  paystackSubscriptionCode String?         @db.VarChar(64)
+  paystackEmailToken       String?         @db.VarChar(64)
+  createdAt                DateTime        @default(now())
+  updatedAt                DateTime        @updatedAt
+
+  @@index([paystackSubscriptionCode])
+  @@index([paystackCustomerCode])
+}
+
+// The server's own record of what a payment is for: written BEFORE checkout, matched when the provider confirms. Never deleted.
+model BillingInvoice {
+  id            String          @id @default(cuid())
+  number        String          @unique @db.VarChar(40)
+  accountId     String
+  account       BusinessAccount @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  planId        String          @db.VarChar(40)
+  planName      String          @db.VarChar(80)
+  interval      String          @db.VarChar(8)
+  amountKobo    Int
+  currency      String          @default("NGN") @db.VarChar(3)
+  status        String          @default("pending") @db.VarChar(10) // pending | paid | failed | refunded
+  reference     String          @unique @db.VarChar(191)
+  failureReason String?         @db.VarChar(200)
+  ngnPerUsd     Float? // the display rate the customer saw at checkout, if they were shown dollars
+  periodStart   DateTime?
+  periodEnd     DateTime?
+  paidAt        DateTime?
+  createdAt     DateTime        @default(now())
+
+  @@index([accountId, createdAt])
+  @@index([status, createdAt])
+}
+
+// Append-only account history: billing changes, administrator adjustments and internal notes.
+model BillingEvent {
+  id        String          @id @default(cuid())
+  accountId String
+  account   BusinessAccount @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  action    String          @db.VarChar(40)
+  actorType String          @db.VarChar(8) // system | admin | user
+  actorId   String?         @db.VarChar(191)
+  reason    String?         @db.VarChar(500)
+  data      Json?
+  createdAt DateTime        @default(now())
+
+  @@index([accountId, createdAt])
 }

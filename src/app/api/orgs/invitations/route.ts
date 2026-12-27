@@ -5,7 +5,7 @@ import { createInvitation, revokeInvitation } from '@/lib/org/invitations';
 import { getAppUrl } from '@/lib/url';
 
 export const dynamic = 'force-dynamic';
-const code = (c: string) => (c === 'FORBIDDEN' ? 403 : c === 'NOT_FOUND' ? 404 : c === 'ALREADY_MEMBER' ? 409 : 400);
+const code = (c: string) => (c === 'FORBIDDEN' ? 403 : c === 'NOT_FOUND' ? 404 : c === 'ALREADY_MEMBER' ? 409 : c === 'PLAN_LIMIT' ? 402 : 400);
 
 export async function GET(req: NextRequest) {
   const g = await requireOrg(req, { minRole: 'admin' });

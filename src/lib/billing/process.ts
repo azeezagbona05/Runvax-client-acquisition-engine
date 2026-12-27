@@ -7,6 +7,8 @@ import { recordHistory } from './history';
 import { sendBillingMail } from './mail';
 import { MAX_EVENT_ATTEMPTS, PERIOD_DAYS, DAY_MS, graceEnd, isPaidPlan, laterOf } from './policy';
 import { openRefundReview, parseRefund } from './refunds';
+import { handleBusinessEvent } from '@/lib/business/subscriptions';
+import { businessBillingOn } from '@/lib/business/rules';
 
 /**
  * Applies ONE recorded payment event. Everything that changes money-related state happens inside a single database transaction
@@ -59,8 +61,8 @@ async function onChargeSuccess(tx: Tx, ev: { id: string; payload: Record<string,
   if (!override) {
     let expected: { amount: number; currency: string } | null = null;
     try { expected = await amountForPlan(plan); } catch { expected = null; }
-    if (expected && (!currency || currency === expected.currency) && amount < expected.amount) {
-      await audit(tx, 'payment_amount_mismatch', `Charge ${reference} paid ${amount} but ${plan} costs ${expected.amount} ${expected.currency}`, `user ${user.id}`);
+    if (!expected || currency !== expected.currency || amount < expected.amount) {
+      await audit(tx, 'payment_amount_mismatch', `Charge ${reference} paid ${amount} ${currency ?? '?'} but ${plan} costs ${expected ? `${expected.amount} ${expected.currency}` : 'an unconfigured price'}`, `user ${user.id}`);
       return ignored('amount_mismatch');
     }
   }
@@ -131,8 +133,10 @@ export async function processPaymentEvent(eventId: string, opts: { override?: bo
   const ev = { id: row.id, eventType: row.eventType, payload, receivedAt: row.receivedAt };
   try {
     const handled = await prisma.$transaction(async (tx) => {
+      const business = businessBillingOn() ? await handleBusinessEvent(tx, row.eventType, payload, row.receivedAt) : null;
       let h: Handled;
-      switch (row.eventType) {
+      if (business) h = business;
+      else switch (row.eventType) {
         case 'charge.success': h = await onChargeSuccess(tx, ev); break;
         case 'invoice.payment_failed': case 'subscription.disable': h = await onGrace(tx, ev); break;
         case 'subscription.create': h = await onSubscriptionCreate(tx, ev); break;

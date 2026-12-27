@@ -1,4 +1,5 @@
 import type { KnowledgePage, KnowledgeSource, Prisma } from '@prisma/client';
+import { limitReached } from '@/lib/business/entitlements';
 import { prisma } from '@/lib/prisma';
 import { normalizeSiteUrl, UnsupportedUrlError } from '@/lib/acquisition/web/url';
 import type { OwnerScope } from '@/lib/org/scope';
@@ -45,6 +46,8 @@ export async function createWebsiteSource(scope: OwnerScope, rawUrl: string, con
   const dup = sites.find((s) => ((s.meta as { host?: string } | null)?.host ?? '') === host);
   if (dup) return { source: await prisma.knowledgeSource.findUniqueOrThrow({ where: { id: dup.id } }), created: false };
   if (sites.length >= LIMITS.sourcesPerUser) throw new KnowledgeAccessError(`You can keep up to ${LIMITS.sourcesPerUser} knowledge sources. Delete one to add another.`, 409);
+  const full = await limitReached(scope.create.orgId, 'websites');
+  if (full) throw new KnowledgeAccessError(full, 409);
   const source = await prisma.knowledgeSource.create({ data: { userId: scope.create.userId, orgId: scope.create.orgId, kind: 'website', name: host.slice(0, 160), status: 'pending', meta: { url: url.origin, host, discovery: true }, config: cfgJson(parseConfig(config)) } });
   await enqueueScan(refOf(source), 'initial');
   return { source, created: true };

@@ -4,6 +4,7 @@ import { requireVerifiedUser } from '@/lib/requireUser';
 import { ensurePersonalOrg } from './personal';
 import { claimLegacyInvitations, syncLegacyForUser } from './legacyTeam';
 import { atLeast, isRole, type Role } from './roles';
+import { restrictedWrite } from '@/lib/business/entitlements';
 
 export const ORG_COOKIE = 'rvx_org';
 export const ORG_HEADER = 'x-org-id';
@@ -58,5 +59,7 @@ export async function requireOrg(req: NextRequest, opts: { minRole?: Role } = {}
   const ctx = await resolveOrgContext(auth.userId, requested);
   if (!ctx) return { ok: false, response: NextResponse.json({ error: 'No organization available' }, { status: 403 }) };
   if (opts.minRole && !atLeast(ctx.role, opts.minRole)) return { ok: false, response: NextResponse.json({ error: 'Insufficient role', code: 'FORBIDDEN_ROLE' }, { status: 403 }) };
+  const blocked = await restrictedWrite(req.method, ctx.orgId);
+  if (blocked) return { ok: false, response: blocked };
   return { ok: true, ctx };
 }

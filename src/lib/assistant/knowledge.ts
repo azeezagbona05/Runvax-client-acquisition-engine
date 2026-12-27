@@ -27,17 +27,12 @@ function fmtLimit(n: number): string {
   return n === Infinity ? 'unlimited' : String(n);
 }
 
-/** Built from PLAN_DEFAULTS so prices and limits always match what the app enforces. */
+/** Daily limits come from PLAN_DEFAULTS so they match what the app enforces. Prices are the launch Business Account plans. */
 function pricingArticle(): KbArticle {
-  const row = (id: PlanId) => {
+  const limits = (id: PlanId) => {
     const p = PLAN_DEFAULTS[id];
-    return `**${p.name}** — ${p.price ?? 'Free'} ${p.price ? p.priceNote : `(${p.priceNote})`}
-- ${fmtLimit(p.searchesPerDay)} searches per day
-- ${fmtLimit(p.resultsPerSearch)} results per search
-- ${fmtLimit(p.aiCallsPerDay)} AI calls per day (outreach, proposals, briefs, reply suggestions)
-- ${fmtLimit(p.maxProspects)} saved prospects`;
+    return `${fmtLimit(p.searchesPerDay)} searches and ${fmtLimit(p.aiCallsPerDay)} AI calls per day, ${fmtLimit(p.resultsPerSearch)} results per search, ${fmtLimit(p.maxProspects)} saved prospects`;
   };
-
   return {
     id: 'pricing-plans',
     title: 'Plans, pricing and limits',
@@ -47,17 +42,21 @@ function pricingArticle(): KbArticle {
       'upgrade', 'subscription', 'limit', 'limits', 'quota', 'naira', 'billing', 'tier',
     ],
     href: '/pricing',
-    body: `Runvax has three plans:
+    body: `There is a free account and four paid plans. One subscription covers all of a business account's organisations.
 
-${row('free')}
+**Free** — ${limits('free')}.
 
-${row('pro')}
+**Starter** — ₦29,000 per month, 1 organisation. ${limits('pro')}.
 
-${row('agency')}
+**Growth** — ₦79,000 per month, 2 organisations. Same daily limits as Starter.
 
-Free does not include the paid features: AI Proposals, Market Intelligence Briefs, Website Weakness Analysis, and Email Blast. Pro and Agency include all four.
+**Business** — ₦199,000 per month, 5 organisations. ${limits('agency')}.
 
-All limits reset daily at midnight UTC. Payment is handled by Paystack (card or bank transfer) — Runvax never stores card details. After paying you are redirected back and the plan activates immediately.
+**Enterprise** — priced on request.
+
+Free does not include AI Proposals, Market Intelligence Briefs, Website Weakness Analysis or Email Blast. All paid plans include them.
+
+Prices are charged in naira through Paystack; Runvax never stores card details. Plans are managed in Settings → Billing & Plans.
 
 An admin can also set a custom per-account search limit, which overrides the plan limit in either direction.`,
   };
@@ -536,11 +535,11 @@ If you think the account is compromised: change the password immediately, sign o
       'delete account', 'close account', 'delete my account', 'cancel subscription',
     ],
     href: '/pricing',
-    body: `Upgrade from /pricing or from any upgrade prompt: pick Pro or Agency, click through to Paystack, and pay by card or bank transfer. You are redirected back and the plan activates immediately. Runvax never stores card details.
+    body: `Choose a plan in Settings → Billing & Plans (the plans are listed at /pricing) and pay through Paystack. The plan activates once the payment is verified. Runvax never stores card details.
 
-**If you paid and the plan did not activate**, first sign out and back in — the plan is carried in your session token, so a stale session can show the old plan after a successful payment. If it is still wrong after that, email ${SUPPORT_EMAIL} with the Paystack reference from your payment receipt.
+**If you paid and the plan did not activate**, sign out and back in. If it is still wrong, email ${SUPPORT_EMAIL} with the Paystack reference from your payment receipt.
 
-**Cancellation** — contact support to cancel. You keep access until the end of the current billing period.
+**Cancellation** — Settings → Billing & Plans → Subscription. You keep access until the end of the period you have paid for.
 
 **Deleting your account** — email ${SUPPORT_EMAIL} from or naming your account email. Deletion is processed within 48 hours and removes all your data permanently.`,
   },

@@ -4,6 +4,8 @@ import { requireFeature } from '@/lib/usage';
 import { trialOfferOpen } from '@/lib/promo';
 import { getSiteSettings } from '@/lib/siteSettings';
 import { ownerScope, type OwnerScope } from '@/lib/org/scope';
+import { restrictedWrite } from '@/lib/business/entitlements';
+import { businessBillingOn } from '@/lib/business/rules';
 
 /** A signed-in campaign user. `scope()` (resolved once, on first use) says which organization's rows to read and where new rows belong. */
 export type CampaignUser = { ok: true; userId: string; scope: () => Promise<OwnerScope> };
@@ -18,7 +20,14 @@ const withScope = (req: NextRequest, userId: string): CampaignUser => {
  */
 export async function requireCampaignUser(req: NextRequest): Promise<CampaignUser | { ok: false; response: NextResponse }> {
   const u = await requireVerifiedUser(req);
-  return u.ok ? withScope(req, u.userId) : u;
+  return u.ok ? writable(req, withScope(req, u.userId)) : u;
+}
+
+/** Changes are refused in an organization that billing has made read-only. */
+async function writable(req: NextRequest, user: CampaignUser): Promise<CampaignUser | { ok: false; response: NextResponse }> {
+  if (!businessBillingOn() || !['POST', 'PUT', 'PATCH'].includes(req.method)) return user;
+  const blocked = await restrictedWrite(req.method, (await user.scope()).orgId);
+  return blocked ? { ok: false, response: blocked } : user;
 }
 
 /**
@@ -30,7 +39,7 @@ export async function requireCampaignSender(req: NextRequest): Promise<CampaignU
   const user = await requireVerifiedUser(req);
   if (!user.ok) return user;
   const gate = await requireFeature(req, 'emailBlast');
-  if (gate.ok) return withScope(req, user.userId);
+  if (gate.ok) return writable(req, withScope(req, user.userId));
   const site = await getSiteSettings();
   return {
     ok: false,

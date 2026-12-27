@@ -10,7 +10,11 @@ const db = new PrismaClient();
 const at = (days, hour = 10) => { const d = new Date(); d.setDate(d.getDate() + days); d.setHours(hour, 0, 0, 0); return d; };
 const login = () => console.log(`\nSign in at http://localhost:3000 with  ${EMAIL}  /  ${PASSWORD}\n`);
 
+// `db push` creates tables but runs no migration data, so the launch billing plans are added here.
+const PLANS = [['starter', 'Starter', 2900000, 1, 'pro'], ['growth', 'Growth', 7900000, 2, 'pro'], ['business', 'Business', 19900000, 5, 'agency'], ['enterprise', 'Enterprise', null, 10, 'agency']];
+
 (async () => {
+  for (const [i, [code, name, priceMonthlyKobo, maxOrganizations, appPlan]] of PLANS.entries()) await db.billingPlan.upsert({ where: { code }, update: {}, create: { code, name, priceMonthlyKobo, priceAnnualKobo: priceMonthlyKobo && priceMonthlyKobo * 10, maxOrganizations, appPlan, isEnterprise: code === 'enterprise', isRecommended: code === 'growth', sortOrder: i + 1 } });
   if (await db.user.findUnique({ where: { email: EMAIL } })) return login();
   await db.$transaction(async (tx) => {
     const user = await tx.user.create({ data: { email: EMAIL, name: 'Demo Owner', password: await bcrypt.hash(PASSWORD, 10), emailVerified: new Date(), termsAcceptedAt: new Date() } });
