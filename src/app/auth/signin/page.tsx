@@ -10,6 +10,7 @@ import type { PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/type
 import WelcomeScene from '@/components/cinematic/WelcomeScene';
 import GoogleButton from '@/components/GoogleButton';
 import { LANDING_HOME } from '@/lib/home';
+import { forgetUnveil } from '@/lib/unveil/core';
 import AuthShell, { Notice, authInput, authLabel, authPrimary, authSecondary } from '@/components/auth/AuthShell';
 
 /** Only same-site paths: '/claim-pro' is fine, 'https://evil.com' and '//evil.com' are not. Without one, signing in lands on Home. */
@@ -30,9 +31,12 @@ function LoginForm() {
   const [showPw, setShowPw] = useState(false);
   const [welcome, setWelcome] = useState(false);
 
-  /** Show the welcome scene for a moment before leaving; no wait for reduced-motion visitors. */
+  // Every new login gets the welcome over Home again.
+  useEffect(() => { forgetUnveil(); }, []);
+
+  /** For a deep link, show the welcome scene for a moment before leaving. Home has its own welcome; no wait for reduced-motion visitors. */
   const enter = async () => {
-    if (!window.matchMedia || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (next === LANDING_HOME || !window.matchMedia || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     setWelcome(true);
     await new Promise((r) => setTimeout(r, 1400));
   };

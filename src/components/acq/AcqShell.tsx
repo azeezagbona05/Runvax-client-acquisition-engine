@@ -3,6 +3,7 @@
 import { useAppPathname } from '@/lib/useAppPathname';
 
 import CelebrationHost from './CelebrationHost';
+import Unveil from './unveil/Unveil';
 import { celebrate, markSwitched, takeSwitchCelebration } from '@/lib/celebrate';
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
@@ -367,6 +368,7 @@ export default function AcqShell({ children, crm = false, whatsapp = false }: { 
           {gate && !(gate !== 'signin' && (isCrm || pathname === DEFAULT_HOME || pathname === SETTINGS_HOME)) ? <GateCard gate={gate} /> : <><SectionTabs all={all} /><Fragment key={orgVersion}>{children}</Fragment></>}
         </main>
       </div>
+      <Unveil />
       <CelebrationHost />
       <MobileTabBar all={all} current={current} inbox={inbox} onMore={() => setMobileOpen(true)} />
     </div>
