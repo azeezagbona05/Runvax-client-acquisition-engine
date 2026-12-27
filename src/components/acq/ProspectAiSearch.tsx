@@ -64,14 +64,14 @@ export default function ProspectAiSearch({ onApply }: { onApply: (f: ProspectFil
           {peopleOnly.length > 0 && (
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               {peopleOnly.map((l) => <span key={l} className="acq-pill acq-pill-gray">{l}</span>)}
-              <span className="acq-faint" style={{ fontSize: 12 }}>These apply to people search.</span>
+              <span className="acq-faint" style={{ fontSize: 12 }}>These apply to Apollo people search.</span>
             </div>
           )}
           {people && !reply.peopleReady && (
-            <p className="acq-notice" role="status" style={{ margin: 0 }}>People search needs your own Apollo API key (Integrations). Until it is connected, this searches businesses by industry and place. Titles, seniority and size are kept above for when it is.</p>
+            <p className="acq-notice" role="status" style={{ margin: 0 }}>Here this searches businesses by industry and place. Titles, seniority and size are only used by the Apollo people search tab, which is optional.</p>
           )}
           {people && reply.peopleReady && (
-            <p className="acq-notice" role="status" style={{ margin: 0 }}>These filters also fill the people search below. Press Search people there to run it.</p>
+            <p className="acq-notice" role="status" style={{ margin: 0 }}>These filters also fill the search on the Apollo people search tab. Press Search people there to run it.</p>
           )}
           {reply.unsupported.length > 0 && (
             <div className="acq-notice" role="status" style={{ margin: 0 }}>

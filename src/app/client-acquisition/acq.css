@@ -712,3 +712,14 @@ button.acq-nav-item { background: transparent; font-family: inherit; }
 
 /* The pages-of-this-section chips: easier to tap on phones. */
 @media (max-width: 767px) { .acq-root a.app-subtab { display: inline-flex; align-items: center; min-height: 44px; } }
+
+/* Tabs inside a page (Find Prospects). A hidden tab panel must stay hidden even though .acq-stack sets display. */
+.acq-root .acq-stack[hidden] { display: none; }
+.acq-tabs { display: flex; flex-wrap: wrap; align-self: flex-start; gap: 4px; padding: 4px; border-radius: 14px; background: var(--line-soft); }
+.acq-root .acq-tab { display: inline-flex; align-items: center; justify-content: center; gap: 7px; border: 0; background: transparent; font: inherit; font-weight: 600; color: var(--sub); padding: 9px 18px; min-height: 42px; border-radius: 11px; cursor: pointer; }
+.acq-root .acq-tab[aria-pressed=true] { background: var(--card); color: var(--brand-ink); box-shadow: 0 1px 4px rgba(15, 23, 42, .14); }
+.acq-root .acq-tabs { justify-self: start; }
+@media (max-width: 767px) {
+  .acq-root .acq-tabs { justify-self: stretch; flex-wrap: nowrap; }
+  .acq-root .acq-tab { flex: 1 1 0; min-width: 0; padding: 6px 8px; font-size: 13px; line-height: 1.25; }
+}
