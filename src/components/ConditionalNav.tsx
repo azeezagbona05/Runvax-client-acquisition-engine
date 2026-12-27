@@ -49,7 +49,7 @@ function AppShell({ children }: { children: React.ReactNode }) {
 }
 
 /** Public pages that wear the home page's header and footer for visitors who are not signed in. */
-const PUBLIC_PAGES = new Set(['/ai-agents', '/ai-receptionist', '/visibility-agent', '/ai-lead-generation', '/ai-crm', '/campaign-studio', '/ai-lead-follow-up', '/for-web-developers', '/for-ai-agent-builders', '/ai-for-client-acquisition', '/web-design-clients-lagos', '/blog', '/vs-apollo', '/vs-clay', '/faq', '/privacy', '/terms', '/data-deletion']);
+const PUBLIC_PAGES = new Set(['/ai-agents', '/ai-receptionist', '/visibility-agent', '/ai-lead-generation', '/ai-crm', '/campaign-studio', '/ai-lead-follow-up', '/for-web-developers', '/for-ai-agent-builders', '/ai-for-client-acquisition', '/web-design-clients-lagos', '/blog', '/vs-apollo', '/vs-clay', '/vs-fiverr', '/contact-sales', '/faq', '/privacy', '/terms', '/data-deletion']);
 
 export default function ConditionalNav({ children }: { children: React.ReactNode }) {
   const pathname = useAppPathname();
