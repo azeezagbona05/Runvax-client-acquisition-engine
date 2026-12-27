@@ -53,7 +53,7 @@ const comparisons = [
   {
     feature: 'Cost',
     fiverr: '20% on every project (on a ₦50k job = ₦10k gone)',
-    runvax: '$6/month flat — keeps 100% of all revenue',
+    runvax: 'Free to start, no commission — you keep 100% of your revenue',
   },
 ];
 
@@ -230,7 +230,7 @@ export default function VsFiverrPage() {
             </a>
             <p className="text-gray-600 text-sm mt-4">
               Already on Pro?{' '}
-              <a href="/pricing" className="text-indigo-400 hover:underline">
+              <a href="/#pricing" className="text-indigo-400 hover:underline">
                 See all plan features
               </a>
             </p>

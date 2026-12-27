@@ -53,7 +53,7 @@ const faqs: { q: string; a: string }[] = [
   },
   {
     q: 'Is Runvax free?',
-    a: 'Yes. Runvax has a free plan with 5 searches per day and 20 results per search. Paid plans start at $6 per month (Pro) for 20 searches and 60 results, and $15 per month (Agency) for unlimited searches and results.',
+    a: 'Yes. Runvax has a free plan with 5 searches per day and 20 results per search. New accounts also get a 10-day Pro trial. Paid plans are not on sale at the moment.',
   },
   {
     q: 'Can I find restaurant, salon, or law firm leads with Runvax?',
@@ -73,7 +73,7 @@ const faqs: { q: string; a: string }[] = [
   },
   {
     q: 'How much does Runvax cost?',
-    a: 'Runvax has a free plan with no credit card required (5 searches/day). Pro is $6/month (~£5 GBP) with 20 searches/day and 60 results. Agency is $15/month (~£12 GBP) with unlimited searches, results, and AI calls.',
+    a: 'Runvax has a free plan with no credit card required (5 searches/day), and new accounts get a 10-day Pro trial. Paid plans are not on sale at the moment.',
   },
   {
     q: 'Is Runvax available in the UK and USA?',
@@ -81,7 +81,7 @@ const faqs: { q: string; a: string }[] = [
   },
   {
     q: 'What is the difference between Runvax Free and Pro?',
-    a: 'Free plan: 5 searches/day, 20 results/search, 15 AI messages/day — no credit card. Pro plan ($6/month): 20 searches/day, 60 results/search, 200 AI calls/day. Agency plan ($15/month): unlimited everything plus bulk email blast.',
+    a: 'Free plan: 5 searches/day, 20 results/search, 15 AI messages/day, no credit card. New accounts get a 10-day Pro trial. Paid plans are not on sale at the moment.',
   },
 ];
 
@@ -141,7 +141,7 @@ export default function FAQPage() {
               Search any city, any industry. Free plan — no credit card needed.
             </p>
             <a
-              href="/"
+              href="/auth/signup"
               className="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-500 transition-colors text-white font-semibold px-8 py-3 rounded-xl"
             >
               Start finding clients →
@@ -150,7 +150,7 @@ export default function FAQPage() {
 
           {/* More links */}
           <div className="mt-10 flex flex-wrap gap-4 justify-center text-sm text-gray-500">
-            <a href="/pricing" className="hover:text-indigo-400 transition-colors">
+            <a href="/#pricing" className="hover:text-indigo-400 transition-colors">
               Pricing
             </a>
             <a href="/blog" className="hover:text-indigo-400 transition-colors">

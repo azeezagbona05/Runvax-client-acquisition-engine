@@ -183,7 +183,7 @@ export default function LagosPage() {
               ))}
             </div>
             <p className="text-gray-400 text-sm mt-4">
-              One Lagos client paying ₦150,000 covers over a year of Runvax Pro ($6/month).
+              Runvax is free to start, so your first Lagos client is not paying off a tool.
             </p>
           </div>
 

@@ -155,7 +155,7 @@ export default function BlogPostPage({ params }: { params: { slug: string } }) {
               Runvax searches any city, any industry, and finds local businesses to approach. Generate cold emails in one click. No credit card needed.
             </p>
             <Link
-              href="/"
+              href="/auth/signup"
               className="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-4 py-2.5 rounded-lg transition-colors"
             >
               Start free — no card needed
