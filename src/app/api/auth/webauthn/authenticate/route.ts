@@ -1,3 +1,4 @@
+import { auditAccount } from '@/lib/audit/account';
 import { NextRequest, NextResponse } from 'next/server';
 import {
   generateAuthenticationOptions,
@@ -66,7 +67,7 @@ export async function POST(req: NextRequest) {
   // Find credential in DB
   const cred = await prisma.webAuthnCredential.findUnique({
     where: { credentialId: body.response.id },
-    include: { user: { select: { id: true, email: true, name: true, plan: true } } },
+    include: { user: { select: { id: true, email: true, name: true, plan: true, isSuspended: true } } },
   });
 
   if (!cred || cred.userId !== userId) {
@@ -103,6 +104,11 @@ export async function POST(req: NextRequest) {
     where: { id: cred.id },
     data: { counter: verification.authenticationInfo.newCounter },
   });
+
+  if (cred.user.isSuspended) {
+    return NextResponse.json({ error: 'This account is suspended' }, { status: 403 });
+  }
+  await auditAccount(cred.user.id, { action: 'auth.login' }, req);
 
   // Issue a NextAuth session JWT so the user is fully logged in
   const secret = process.env.NEXTAUTH_SECRET!;
