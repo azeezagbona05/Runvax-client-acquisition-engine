@@ -64,7 +64,7 @@ const comparisons = [
   {
     feature: 'Pricing',
     clay: 'Free tier is limited; paid plans from ~$167–$185/month, metered in credits',
-    runvax: '$6/month. Free plan, no card',
+    runvax: 'Free to start, no card',
   },
 ];
 
@@ -83,7 +83,7 @@ const faqs = [
   },
   {
     q: 'Which is cheaper?',
-    a: 'Runvax. It has a free plan with no card, and its paid plan is roughly $6/month. Clay also has a free tier, and its paid plans start around $167–$185/month depending on billing term (checked September 2026).',
+    a: 'Runvax is free to start, with no card. Clay also has a free tier, and its paid plans start around $167–$185/month depending on billing term (checked September 2026).',
   },
 ];
 
@@ -140,7 +140,7 @@ export default function VsClayPage() {
               Runvax is built for you.
             </p>
             <a
-              href="/"
+              href="/auth/signup"
               className="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-500 transition-colors text-white font-semibold px-8 py-4 rounded-xl text-lg"
             >
               Try Runvax free &rarr;
@@ -261,13 +261,13 @@ export default function VsClayPage() {
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
               <a
-                href="/"
+                href="/auth/signup"
                 className="inline-flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-500 transition-colors text-white font-semibold px-10 py-4 rounded-xl text-lg"
               >
                 Start free &rarr;
               </a>
               <a
-                href="/pricing"
+                href="/#pricing"
                 className="inline-flex items-center justify-center gap-2 bg-gray-800 hover:bg-gray-700 transition-colors text-white font-semibold px-10 py-4 rounded-xl text-lg"
               >
                 See pricing

@@ -46,7 +46,7 @@ const faqs = [
   },
   {
     q: 'What does Runvax cost?',
-    a: 'There is a free plan with no card — 5 searches a day, 15 AI drafts a day. Paid plans start at roughly $6/month for higher limits.',
+    a: 'There is a free plan with no card — 5 searches a day, 15 AI drafts a day. New accounts also get a 10-day Pro trial.',
   },
 ];
 
@@ -101,7 +101,7 @@ export default function ForWebDevelopersPage() {
               and drafts the first message so you spend your time building, not prospecting.
             </p>
             <a
-              href="/"
+              href="/auth/signup"
               className="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-500 transition-colors text-white font-semibold px-8 py-4 rounded-xl text-lg"
             >
               Try Runvax free &rarr;
@@ -198,13 +198,13 @@ export default function ForWebDevelopersPage() {
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
               <a
-                href="/"
+                href="/auth/signup"
                 className="inline-flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-500 transition-colors text-white font-semibold px-10 py-4 rounded-xl text-lg"
               >
                 Start free &rarr;
               </a>
               <a
-                href="/pricing"
+                href="/#pricing"
                 className="inline-flex items-center justify-center gap-2 bg-gray-800 hover:bg-gray-700 transition-colors text-white font-semibold px-10 py-4 rounded-xl text-lg"
               >
                 See pricing

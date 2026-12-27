@@ -1,0 +1,40 @@
+/* Public pages inside the home page's shell. Their markup uses plain utility classes; this dresses those in the home page's theme. */
+.mk .mk-doc { padding-top: calc(68px + env(safe-area-inset-top)); position: relative; isolation: isolate; }
+/* The hero's light, horizon and all, behind the top of every page. */
+.mk .mk-doc::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 760px; z-index: -1; pointer-events: none;
+  background: radial-gradient(70% 55% at 50% -5%, rgba(124, 58, 237, .5), transparent 70%), radial-gradient(520px 420px at 6% 30%, rgba(124, 58, 237, .22), transparent 70%), radial-gradient(620px 480px at 96% 55%, rgba(99, 102, 241, .18), transparent 70%); }
+.mk .mk-doc :is(main, .min-h-screen) { background: transparent !important; color: var(--text) !important; min-height: 0; }
+
+/* Headings */
+.mk .mk-doc h1 { color: var(--text) !important; font-size: clamp(2rem, 4.2vw, 3.2rem); max-width: none; }
+.mk .mk-doc h1 > span { background: linear-gradient(100deg, #e9e4ff 5%, #a78bfa 45%, #d8b4fe 95%); -webkit-background-clip: text; background-clip: text; color: transparent !important; }
+.mk .mk-doc h2 { font-size: clamp(1.45rem, 2.6vw, 2rem); color: var(--text) !important; }
+.mk .mk-doc :is(.text-white, .text-gray-900) { color: var(--text) !important; }
+.mk .mk-doc :is(.text-gray-800, .text-gray-200, .text-gray-300, .text-gray-100) { color: var(--text) !important; opacity: .92 !important; }
+.mk .mk-doc :is(.text-gray-400, .text-gray-500, .text-gray-600) { color: var(--muted) !important; }
+.mk .mk-doc :is(.text-indigo-400, .text-indigo-300, .text-blue-600, .text-blue-400) { color: var(--lav) !important; }
+
+/* Cards: the same lit glass as the home page */
+.mk .mk-doc :is(.bg-gray-900, .bg-gray-50, .bg-gray-100, [class*='bg-gray-900/'], [class*='bg-gray-800/'], [class*='bg-indigo-950/'], [class*='bg-blue-950/']) { background: linear-gradient(165deg, rgba(124, 58, 237, .16), rgba(124, 58, 237, .03) 65%) !important; }
+.mk .mk-doc :is([class~='border-gray-800'], [class~='border-gray-700'], [class~='border-gray-200'], [class*='border-indigo-'], .divide-gray-800 > *, .divide-gray-100 > *) { border-color: var(--line) !important; }
+.mk .mk-doc :is(div, section, li, article).rounded-2xl { border-radius: 20px; }
+.mk .mk-doc :is(.grid > .rounded-2xl, ul > li.rounded-2xl, article.rounded-2xl) { transition: transform .3s, border-color .3s; }
+@media (hover: hover) { .mk .mk-doc :is(.grid > .rounded-2xl, article.rounded-2xl):hover { transform: translateY(-4px); border-color: rgba(196, 181, 253, .5) !important; } }
+
+/* The closing band */
+.mk .mk-doc [class*='bg-indigo-900/'] { background: radial-gradient(90% 130% at 50% 120%, #6d28d9 0%, rgba(76, 29, 149, .45) 45%, rgba(124, 58, 237, .08) 80%) !important; border-color: rgba(196, 181, 253, .35) !important; }
+
+/* Buttons */
+.mk .mk-doc :is(a, button)[class*='bg-indigo-600'], .mk .mk-doc :is(a, button)[class*='bg-blue-600'] { background: linear-gradient(135deg, var(--violet), var(--purple)) !important; color: #fff !important; box-shadow: 0 10px 30px -12px rgba(147, 51, 234, .8); opacity: 1 !important; }
+.mk .mk-doc :is(a, button)[class*='bg-gray-800'] { background: rgba(255, 255, 255, .06) !important; border: 1px solid var(--line); color: var(--text) !important; }
+
+/* Tables */
+.mk .mk-doc table tr { background: transparent !important; }
+.mk .mk-doc thead tr { background: rgba(124, 58, 237, .2) !important; }
+.mk .mk-doc tbody tr:nth-child(even) { background: rgba(124, 58, 237, .07) !important; }
+
+/* Light theme */
+html[data-mk-light] .mk .mk-doc h1 > span { background-image: linear-gradient(100deg, #5b21b6 5%, #7c3aed 45%, #9333ea 95%); }
+html[data-mk-light] .mk .mk-doc::before { opacity: .35 !important; }
+html[data-mk-light] .mk .mk-doc [class*='bg-indigo-900/'] { background: radial-gradient(90% 130% at 50% 120%, #c4b5fd 0%, #ebe5ff 55%, #f6f4ff 90%) !important; }
+html[data-mk-light] .mk .mk-doc :is(a, button)[class*='bg-gray-800'] { background: rgba(76, 29, 149, .06) !important; }

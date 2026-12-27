@@ -48,7 +48,7 @@ const comparisons = [
   {
     feature: 'Pricing',
     apollo: '~$49–$119/month per user — priced per seat, so it scales with headcount',
-    runvax: '$6/month. Free plan available.',
+    runvax: 'Free to start, no card',
   },
   {
     feature: 'Pipeline management',
@@ -89,7 +89,7 @@ export default function VsApolloPage() {
               website, you need Runvax.
             </p>
             <a
-              href="/"
+              href="/auth/signup"
               className="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-500 transition-colors text-white font-semibold px-8 py-4 rounded-xl text-lg"
             >
               Try Runvax free →
@@ -114,7 +114,7 @@ export default function VsApolloPage() {
                 <li>• Web designers finding local businesses that need a website</li>
                 <li>• Reaching small businesses via cold email or WhatsApp</li>
                 <li>• Real-time search for any city — including cities across Africa</li>
-                <li>• Freelancers and small agencies with $6/month budget</li>
+                <li>• Freelancers and small agencies on a small budget</li>
                 <li>• Finding the businesses that DON&apos;T have a web presence yet</li>
               </ul>
             </div>
@@ -192,13 +192,13 @@ export default function VsApolloPage() {
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
               <a
-                href="/"
+                href="/auth/signup"
                 className="inline-flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-500 transition-colors text-white font-semibold px-10 py-4 rounded-xl text-lg"
               >
                 Start free →
               </a>
               <a
-                href="/pricing"
+                href="/#pricing"
                 className="inline-flex items-center justify-center gap-2 bg-gray-800 hover:bg-gray-700 transition-colors text-white font-semibold px-10 py-4 rounded-xl text-lg"
               >
                 See pricing

@@ -122,7 +122,7 @@ export default function ForAiAgentBuildersPage() {
               writes a first message that earns a reply without ever leading with &quot;AI&quot;.
             </p>
             <a
-              href="/"
+              href="/auth/signup"
               className="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-500 transition-colors text-white font-semibold px-8 py-4 rounded-xl text-lg"
             >
               Try Runvax free &rarr;
@@ -241,13 +241,13 @@ export default function ForAiAgentBuildersPage() {
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
               <a
-                href="/"
+                href="/auth/signup"
                 className="inline-flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-500 transition-colors text-white font-semibold px-10 py-4 rounded-xl text-lg"
               >
                 Start free &rarr;
               </a>
               <a
-                href="/pricing"
+                href="/#pricing"
                 className="inline-flex items-center justify-center gap-2 bg-gray-800 hover:bg-gray-700 transition-colors text-white font-semibold px-10 py-4 rounded-xl text-lg"
               >
                 See pricing

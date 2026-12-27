@@ -73,7 +73,7 @@ const faqs = [
   },
   {
     q: 'How much does AI client acquisition cost?',
-    a: 'Enterprise enrichment tools run $49–349/month. Runvax has a free plan with no card and a paid plan at roughly $6/month.',
+    a: 'Enterprise enrichment tools run $49–349/month. Runvax is free to start, with no card.',
   },
 ];
 
@@ -129,7 +129,7 @@ export default function AiForClientAcquisitionPage() {
               anyone selling websites, AI systems, or digital services to local businesses.
             </p>
             <a
-              href="/"
+              href="/auth/signup"
               className="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-500 transition-colors text-white font-semibold px-8 py-4 rounded-xl text-lg"
             >
               Try Runvax free &rarr;
@@ -249,13 +249,13 @@ export default function AiForClientAcquisitionPage() {
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
               <a
-                href="/"
+                href="/auth/signup"
                 className="inline-flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-500 transition-colors text-white font-semibold px-10 py-4 rounded-xl text-lg"
               >
                 Start free &rarr;
               </a>
               <a
-                href="/pricing"
+                href="/#pricing"
                 className="inline-flex items-center justify-center gap-2 bg-gray-800 hover:bg-gray-700 transition-colors text-white font-semibold px-10 py-4 rounded-xl text-lg"
               >
                 See pricing

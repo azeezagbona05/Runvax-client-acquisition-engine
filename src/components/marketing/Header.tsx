@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { ChevronDown, Menu, Moon, Sun, X } from 'lucide-react';
 import { useTheme } from '@/context/ThemeContext';
 import { NAV, SIGNIN, SIGNUP } from './content';
@@ -11,6 +12,9 @@ export default function Header() {
   const [open, setOpen] = useState<string | null>(null);
   const [mobile, setMobile] = useState(false);
   const ref = useRef<HTMLElement>(null);
+  // Section links ("#pricing") live on the home page, so from any other page they lead back there.
+  const home = usePathname() === '/';
+  const to = (href: string) => (home || !href.startsWith('#') ? href : `/${href}`);
   const { setMode } = useTheme();
   const [light, setLight] = useState(false);
 
@@ -50,7 +54,7 @@ export default function Header() {
   return (
     <header className="mk-header" data-solid={solid || mobile || !!open} ref={ref}>
       <div className="mk-wrap mk-header-in">
-        <a href="#top" className="mk-logo" onClick={close}>
+        <a href={home ? '#top' : '/'} className="mk-logo" onClick={close}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/logo-icon.webp" alt="" width={28} height={28} />
           RUNVAX
@@ -58,7 +62,7 @@ export default function Header() {
 
         <nav className="mk-nav" aria-label="Main">
           {NAV.map((m) => 'href' in m ? (
-            <a key={m.id} href={m.href} className="mk-nav-btn" onClick={close}>{m.label}</a>
+            <a key={m.id} href={to(m.href)} className="mk-nav-btn" onClick={close}>{m.label}</a>
           ) : (
             <div key={m.id} className="mk-nav-item" onMouseEnter={() => setOpen(m.id)} onMouseLeave={() => setOpen(null)}>
               <button type="button" className="mk-nav-btn" aria-expanded={open === m.id} aria-controls={`mk-menu-${m.id}`} onClick={() => setOpen((o) => (o === m.id ? null : m.id))}>
@@ -67,7 +71,7 @@ export default function Header() {
               {/* Always in the HTML so search engines can follow the links; shown when open. */}
               <div className="mk-menu" id={`mk-menu-${m.id}`} hidden={open !== m.id}>
                 {m.items.map((it) => (
-                  <Link key={it.href} href={it.href} prefetch={false} onClick={close}><b>{it.label}</b><span>{it.note}</span></Link>
+                  <Link key={it.href} href={to(it.href)} prefetch={false} onClick={close}><b>{it.label}</b><span>{it.note}</span></Link>
                 ))}
               </div>
             </div>
@@ -94,8 +98,8 @@ export default function Header() {
             <div key={m.id}>
               <p>{m.label}</p>
               {'href' in m
-                ? <a href={m.href} onClick={close}>See plans</a>
-                : m.items.map((it) => <Link key={it.href} href={it.href} prefetch={false} onClick={close}>{it.label}</Link>)}
+                ? <a href={to(m.href)} onClick={close}>See plans</a>
+                : m.items.map((it) => <Link key={it.href} href={to(it.href)} prefetch={false} onClick={close}>{it.label}</Link>)}
             </div>
           ))}
           <Link href={SIGNUP} className="mk-btn mk-btn-primary">Get Started Free</Link>

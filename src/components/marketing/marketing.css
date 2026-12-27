@@ -6,14 +6,15 @@ html:has(.mk) { scroll-behavior: smooth; background: #070817; }
 body:has(.mk) { overflow-x: clip; background: #070817 !important; color: #f4f3ff !important; }
 body:has(.mk) .app-content { padding: 0; }
 .mk [id] { scroll-margin-top: 84px; }
-.mk :where(a) { color: inherit; text-decoration: none; }
+.mk :where(a:not(.mk-doc a)) { color: inherit; text-decoration: none; }
 .mk :focus-visible { outline: 2px solid var(--lav); outline-offset: 3px; border-radius: 8px; }
 .mk [hidden] { display: none !important; }
-.mk h1, .mk h2, .mk h3 { letter-spacing: -.025em; line-height: 1.12; font-weight: 750; text-wrap: balance; margin: 0; }
-.mk h2 { font-size: clamp(1.85rem, 4vw, 3.1rem); }
-.mk h3 { font-size: clamp(1.2rem, 2vw, 1.6rem); }
-.mk p { margin: 0; }
-.mk ul, .mk ol, .mk dl, .mk dd { margin: 0; padding: 0; list-style: none; }
+.mk h1, .mk h2, .mk h3 { letter-spacing: -.025em; line-height: 1.12; font-weight: 750; text-wrap: balance; }
+.mk h1:where(:not(.mk-doc *)), .mk h2:where(:not(.mk-doc *)), .mk h3:where(:not(.mk-doc *)) { margin: 0; }
+.mk h2:where(:not(.mk-doc *)) { font-size: clamp(1.85rem, 4vw, 3.1rem); }
+.mk h3:where(:not(.mk-doc *)) { font-size: clamp(1.2rem, 2vw, 1.6rem); }
+.mk p:where(:not(.mk-doc *)) { margin: 0; }
+.mk ul:where(:not(.mk-doc *)), .mk ol:where(:not(.mk-doc *)), .mk dl:where(:not(.mk-doc *)), .mk dd:where(:not(.mk-doc *)) { margin: 0; padding: 0; list-style: none; }
 .mk-wrap { width: min(1140px, 100% - 40px); margin-inline: auto; }
 .mk-narrow { max-width: 800px; }
 .mk-section { padding: clamp(72px, 10vw, 136px) 0; position: relative; }
