@@ -1,27 +1,35 @@
 'use client';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { CalendarDays, List } from 'lucide-react';
 import { NewAppointment, Reschedule } from '@/components/crm/Booking';
 import { api, useApi, useSchedConfig, fmtIn, APPT_LABEL, apptTone, type Appt } from '@/components/crm/api';
 import { Err, Pill, Title } from '@/components/crm/parts';
 import { Card, EmptyState, Skeleton } from '@/components/acq/ui';
 import { FilterBar } from '@/components/crm/Responsive';
+import { CalendarBoard } from '@/components/crm/CalendarBoard';
 
-interface List { appointments: Appt[]; counts: { byStatus: Record<string, number>; upcomingConfirmed: number; awaitingConfirmation: number; requested: number } }
+interface Listing { appointments: Appt[]; counts: { byStatus: Record<string, number>; upcomingConfirmed: number; awaitingConfirmation: number; requested: number } }
 
 export default function Appointments() {
   const { data: cfg } = useSchedConfig(); const tz = cfg?.settings.timezone ?? 'UTC';
   const [scope, setScope] = useState('upcoming'); const [status, setStatus] = useState(''); const [staffId, setStaffId] = useState(''); const [q, setQ] = useState(''); const [adding, setAdding] = useState(false);
   const [err, setErr] = useState(''); const [moving, setMoving] = useState<string | null>(null); const [serviceId, setServiceId] = useState(''); const [forContact, setForContact] = useState('');
+  const [section, setSection] = useState<'calendar' | 'list'>('calendar'); const [version, setVersion] = useState(0);
   useEffect(() => { const c = new URLSearchParams(window.location.search).get('contact'); if (c) { setForContact(c); setAdding(true); } }, []);
-  const { data, error, reload } = useApi<List>(`/api/crm-core/scheduling/appointments?scope=${scope === 'all' ? '' : scope}&status=${status}&staffId=${staffId}&serviceId=${serviceId}&q=${encodeURIComponent(q)}`);
-  const act = async (id: string, body: Record<string, unknown>) => { const r = await api(`/api/crm-core/scheduling/appointments/${id}`, { method: 'PATCH', body }); if (!r.ok) setErr(r.error); else { setErr(''); setMoving(null); reload(); } };
+  const { data, error, reload } = useApi<Listing>(`/api/crm-core/scheduling/appointments?scope=${scope === 'all' ? '' : scope}&status=${status}&staffId=${staffId}&serviceId=${serviceId}&q=${encodeURIComponent(q)}`);
+  const act = async (id: string, body: Record<string, unknown>) => { const r = await api(`/api/crm-core/scheduling/appointments/${id}`, { method: 'PATCH', body }); if (!r.ok) setErr(r.error); else { setErr(''); setMoving(null); reload(); setVersion((v) => v + 1); } };
   const c = data?.counts;
   return (
     <>
       <Title title="Appointments" sub={`Times are shown in ${tz}. A request, an unfinished booking and a confirmed appointment are kept apart.`} right={<button className="acq-btn acq-btn-primary" onClick={() => setAdding((v) => !v)}>New appointment</button>} />
-      {adding && <NewAppointment tz={tz} contactId={forContact || undefined} done={() => { setAdding(false); reload(); }} />}
+      {adding && <NewAppointment tz={tz} contactId={forContact || undefined} done={() => { setAdding(false); reload(); setVersion((v) => v + 1); }} />}
       <Err msg={error || err} />
+      <div className="crm-sections" role="group" aria-label="Show appointments as">
+        <button type="button" aria-pressed={section === 'calendar'} onClick={() => setSection('calendar')}><CalendarDays size={16} aria-hidden="true" /> Calendar</button>
+        <button type="button" aria-pressed={section === 'list'} onClick={() => setSection('list')}><List size={16} aria-hidden="true" /> List</button>
+      </div>
+      {section === 'calendar' ? <CalendarBoard version={version} /> : <>
       {c && <div className="crm-grid" style={{ marginBottom: 14 }}>
         <div className="crm-stat"><b>{c.upcomingConfirmed}</b><span>Confirmed, upcoming</span></div><div className="crm-stat"><b>{c.awaitingConfirmation}</b><span>Awaiting confirmation</span></div>
         <div className="crm-stat"><b>{c.requested}</b><span>Requests with no time</span></div><div className="crm-stat"><b>{c.byStatus.cancelled ?? 0}</b><span>Cancelled</span></div><div className="crm-stat"><b>{c.byStatus.no_show ?? 0}</b><span>No-shows</span></div>
@@ -52,6 +60,7 @@ export default function Appointments() {
           </tbody></table></div>
         )}
       </Card>
+      </>}
     </>
   );
 }

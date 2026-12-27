@@ -24,7 +24,7 @@ export function sections(crm: boolean, opts: { career?: boolean; whatsapp?: bool
       { label: 'Companies', href: '/crm/companies' },
       { label: 'Conversations', href: '/crm/conversations', also: ['/crm/receptionist'], children: [{ label: 'All conversations', href: '/crm/conversations' }, { label: 'Receptionist activity', href: '/crm/receptionist' }] },
       { label: 'Appointments & Calendar', href: '/crm/appointments', also: ['/crm/calendar', '/crm/availability', '/crm/config/services', `${AC}/appointments`], children: [
-        { label: 'List', href: '/crm/appointments' }, { label: 'Calendar', href: '/crm/calendar' }, { label: 'Availability & staff', href: '/crm/availability' }, { label: 'Services', href: '/crm/config/services' }, { label: 'Campaign bookings', href: `${AC}/appointments` }] },
+        { label: 'Appointments', href: '/crm/appointments' }, { label: 'Calendar', href: '/crm/calendar' }, { label: 'Availability & staff', href: '/crm/availability' }, { label: 'Services', href: '/crm/config/services' }, { label: 'Campaign bookings', href: `${AC}/appointments` }] },
       { label: 'Tasks & Follow-ups', href: '/crm/tasks', also: ['/crm/follow-ups', '/crm/automations'], children: [
         { label: 'Tasks', href: '/crm/tasks' }, { label: 'AI follow-ups', href: '/crm/follow-ups' }, { label: 'Email automations', href: '/crm/automations' }] },
       { label: 'Sales Pipeline', href: '/crm/pipeline', also: ['/crm/config/pipelines'] },

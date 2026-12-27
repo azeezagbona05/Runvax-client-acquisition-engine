@@ -124,8 +124,8 @@
   .crm-send-more { display: none; }
 }
 
-/* ───────────── Contact profile and calendar ───────────── */
-.crm-quick, .crm-switch, .crm-phone-only, .crm-day-count { display: none; }
+/* ───────────── Contact profile ───────────── */
+.crm-quick, .crm-switch, .crm-phone-only { display: none; }
 
 @media (max-width: 767px) {
   .crm input.acq-input, .crm select.acq-input { height: 46px !important; font-size: 16px !important; }
@@ -146,20 +146,6 @@
 
   .crm .crm-slots .acq-btn { height: 44px !important; }
   .crm .crm-resched { min-width: 0 !important; }
-
-  .crm-cal-bar > .acq-btn { flex: 1; justify-content: center; padding: 0 6px; }
-  .crm-cal-bar > .crm-cal-title { order: -1; flex: 1 0 100%; margin: 0 !important; text-align: center; }
-  .crm-bar.crm-cal-bar > .crm-cal-space { display: block; flex: 1 0 100% !important; height: 0; }
-  .crm-cal-bar > .crm-cal-view { flex: 1 1 0; min-width: 0; }
-  .crm-bar.crm-cal-bar > .crm-filter-toggle { flex: 1 0 100%; }
-  .crm-week { grid-template-columns: minmax(0, 1fr) !important; }
-  .crm-week > div { min-height: 0 !important; }
-  .crm .crm-cal-item { min-height: 44px; padding: 8px 10px !important; font-size: 14px !important; line-height: 1.35; white-space: normal !important; overflow-wrap: anywhere; }
-  /* Month: days with how much is booked; tapping a day opens it. */
-  .crm-day { position: relative; min-height: 48px !important; padding: 0 !important; }
-  .crm-day > :not(button:first-of-type) { display: none !important; }
-  .crm-day > button:first-of-type { position: absolute; inset: 0; width: 100%; font-size: 14px !important; color: var(--ink) !important; }
-  .crm .crm-day > .crm-day-count { display: block !important; position: absolute; bottom: 3px; left: 50%; transform: translateX(-50%); min-width: 16px; border-radius: 8px; background: var(--brand-soft); color: var(--brand-ink); font-size: 10px; font-weight: 700; line-height: 14px; text-align: center; pointer-events: none; z-index: 1; }
 }
 
 /* ───────────── Appointment and settings screens ───────────── */
