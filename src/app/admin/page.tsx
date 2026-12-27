@@ -22,6 +22,7 @@ import { CAREER_AGENT_ENABLED } from '@/lib/careerFlag';
 import AdminSecurity from './AdminSecurity';
 import PlatformOverview from './PlatformOverview';
 import OrganizationsPanel from './OrganizationsPanel';
+import BusinessBillingAdmin from './BusinessBillingAdmin';
 import AgentRegistryPanel from './AgentRegistryPanel';
 import AgentConnectPanel from './AgentConnectPanel';
 import AuditLogsPanel from './AuditLogsPanel';
@@ -881,7 +882,7 @@ function botScore(u: AdminUser): number {
   return score;
 }
 
-type AdminTab = 'overview' | 'users' | 'operations' | 'campaigns' | 'behaviour' | 'payments' | 'revenue' | 'plans' | 'costs' | 'site' | 'support' | 'prospect-lab' | 'organizations' | 'agents' | 'agent-connect' | 'audit-logs' | 'career-pilot';
+type AdminTab = 'overview' | 'users' | 'operations' | 'campaigns' | 'behaviour' | 'payments' | 'revenue' | 'plans' | 'costs' | 'site' | 'support' | 'prospect-lab' | 'organizations' | 'agents' | 'agent-connect' | 'audit-logs' | 'career-pilot' | 'billing';
 
 /** Sidebar structure: every section of the admin panel sits under one category. */
 const ADMIN_NAV: Array<{ heading: string; items: Array<{ id: AdminTab; label: string; desc: string; icon: typeof Users }> }> = [
@@ -900,6 +901,7 @@ const ADMIN_NAV: Array<{ heading: string; items: Array<{ id: AdminTab; label: st
     { id: 'agent-connect', label: 'Agent Connect', desc: 'Telegram, WhatsApp, website and API channels', icon: ExternalLink },
   ] },
   { heading: 'Finance', items: [
+    { id: 'billing', label: 'Billing & Subscriptions', desc: 'Business accounts, plans and subscription payments', icon: Users },
     { id: 'payments', label: 'Payments', desc: 'Every payment received', icon: Receipt },
     { id: 'revenue', label: 'Revenue by month', desc: 'Monthly revenue summary', icon: CalendarDays },
     { id: 'costs', label: 'API costs', desc: 'What users cost us in API usage', icon: Wallet },
@@ -1412,6 +1414,7 @@ export default function AdminPage() {
         </>)}
 
         {tab === 'organizations' && <OrganizationsPanel />}
+        {tab === 'billing' && <BusinessBillingAdmin />}
         {tab === 'agents' && <AgentRegistryPanel />}
         {tab === 'agent-connect' && <AgentConnectPanel />}
         {tab === 'audit-logs' && <AuditLogsPanel />}

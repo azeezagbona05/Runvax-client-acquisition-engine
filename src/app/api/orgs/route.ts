@@ -4,6 +4,8 @@ import { requireOrg } from '@/lib/org/context';
 import { requireVerifiedUser } from '@/lib/requireUser';
 import { freeSlug } from '@/lib/org/slug';
 import { auditOrg } from '@/lib/org/audit';
+import { createAccountOrg } from '@/lib/business/orgs';
+import { businessBillingOn } from '@/lib/business/rules';
 
 export const dynamic = 'force-dynamic';
 const MAX_OWNED = 10;
@@ -35,6 +37,11 @@ export async function POST(req: NextRequest) {
   const body = (await req.json().catch(() => ({}))) as { name?: string };
   const name = (body.name ?? '').trim().slice(0, 160);
   if (name.length < 2) return NextResponse.json({ error: 'Give the organization a name.' }, { status: 400 });
+  if (businessBillingOn()) {
+    const r = await createAccountOrg(auth.userId, name);
+    if (!r.ok) return NextResponse.json({ error: r.message, code: r.code, used: r.used, limit: r.limit, plan: r.plan }, { status: 402 });
+    return NextResponse.json({ organization: { ...r.organization, role: 'owner' } }, { status: 201 });
+  }
   const owned = await prisma.membership.count({ where: { userId: auth.userId, role: 'owner', org: { kind: 'business', status: 'active' } } });
   if (owned >= MAX_OWNED) return NextResponse.json({ error: `You can own up to ${MAX_OWNED} organizations.` }, { status: 409 });
 

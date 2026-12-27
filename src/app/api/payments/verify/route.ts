@@ -24,6 +24,10 @@ export async function GET(req: NextRequest) {
     const event = { event: 'charge.success', data: { ...tx } as unknown as Record<string, unknown> };
     const { row } = await recordEvent({ eventKey: `charge.success::${reference}`, eventType: 'charge.success', payload: event, source: 'verify', reference });
     const r = await processPaymentEvent(row.id);
+    if ((tx.metadata as { kind?: string } | undefined)?.kind === 'business') {
+      const done = r.outcome === 'processed' || r.outcome === 'busy';
+      return go(`/client-acquisition/settings/billing?payment=${done ? 'success' : 'review'}`);
+    }
 
     if (r.outcome === 'processed') return go('/dashboard?upgraded=1');
     if (r.outcome === 'ignored') return go(`/pricing?error=${encodeURIComponent(r.note ?? 'not_applied')}`);

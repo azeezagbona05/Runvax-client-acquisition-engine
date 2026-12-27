@@ -20,7 +20,7 @@ export const SETTINGS_NAV: SettingsGroup[] = [
     { id: 'team', label: 'Team', blurb: 'Members, roles and invitations.', scope: 'org', built: true },
     { id: 'activity', label: 'Activity', blurb: 'What has happened across your organization: team members, AI agents, automations and connected apps.', scope: 'org', built: true, min: 'manager' },
     { id: 'security-audit', label: 'Security & Audit', blurb: 'Who accessed the organization, which sensitive actions occurred and what changed.', scope: 'org', built: true, min: 'admin' },
-    { id: 'billing', label: 'Billing & Plans', blurb: 'Your plan and payments.', scope: 'org', href: '/pricing' },
+    { id: 'billing', label: 'Billing & Plans', blurb: 'Your plan and payments.', scope: 'org', built: true },
   ] },
   { label: 'AI & Automation', items: [
     { id: 'ai', label: 'AI Settings', blurb: 'What each AI agent in the organization may do: tone, approval and autopilot.', scope: 'org', built: true, min: 'admin' },

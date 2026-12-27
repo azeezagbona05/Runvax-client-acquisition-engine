@@ -1,7 +1,6 @@
 // Built-in plan defaults — the single source of truth for tier names, prices and
 // limits when the DB has no PlanConfig row (or can't be reached). No server-only
-// imports (no prisma), so this is safe to import from client components too:
-// the marketing pricing page renders these while /api/plans loads.
+// imports (no prisma), so this is safe to import from client components too.
 //
 // At runtime the DB row wins — see getPlanConfig() in ./plans. Change a limit
 // here and it only affects installs with no PlanConfig row for that plan; to
@@ -23,6 +22,8 @@ export interface PlanDefaults {
   highlight: boolean;
 }
 
+// 'pro' and 'agency' are no longer sold. They remain the feature levels the Business Account plans grant, and their prices are what
+// existing subscribers' renewals are checked against, so do not blank them while any such subscription is live.
 export const PLAN_DEFAULTS: Record<PlanId, PlanDefaults> = {
   free: {
     name: 'Free',

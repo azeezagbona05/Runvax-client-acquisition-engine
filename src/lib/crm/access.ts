@@ -4,6 +4,7 @@ import { requireVerifiedUser } from '@/lib/requireUser';
 import { ORG_COOKIE, ORG_HEADER, resolveOrgContext } from '@/lib/org/context';
 import { orgScopedReads, personalOrgIdOf } from '@/lib/org/scope';
 import { atLeast, isRole, type Role } from '@/lib/org/roles';
+import { restrictedWrite } from '@/lib/business/entitlements';
 
 /**
  * Team access for the CRM. Two modes, switched by ORG_SCOPED_READS (default off = the original behaviour, untouched):
@@ -107,6 +108,8 @@ export async function requireCrm(req: NextRequest): Promise<{ ok: true; ctx: Crm
   }
   ctx ??= await resolveWorkspace(u.userId);
   if (!ctx) return { ok: false, response: NextResponse.json({ error: 'Your account has no email address.' }, { status: 400 }) };
+  const blocked = await restrictedWrite(req.method, ctx.orgId);
+  if (blocked) return { ok: false, response: blocked };
   return { ok: true, ctx };
 }
 

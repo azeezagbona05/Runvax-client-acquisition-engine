@@ -163,10 +163,7 @@ export function limitReachedEmailHtml(name: string, appUrl: string, appName: str
         </td>
       </tr>
     </table>
-    ${ctaButton('Upgrade to Pro — $6/mo', `${appUrl}/pricing`)}
-    <p style="margin:-16px 0 0;text-align:center;">
-      <a href="${appUrl}/pricing" style="font-size:13px;color:#ea580c;font-weight:600;text-decoration:none;">Agency plan — $15/mo (Unlimited everything) &rarr;</a>
-    </p>
+    ${ctaButton('See plans', `${appUrl}/pricing`)}
     ${securityNotice('⏰ Your free limit resets at midnight — or upgrade now and never wait again.')}
   `;
   return emailShell(appName, body, "You've hit today's free limit — upgrade to keep finding and pitching clients.");

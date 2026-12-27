@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { limitReached } from '@/lib/business/entitlements';
 import { getSiteSettings, AGENTS_PAUSED_MESSAGE } from '@/lib/siteSettings';
 import { prisma } from '@/lib/prisma';
 import { auditUser } from '@/lib/audit/route';
@@ -39,6 +40,8 @@ export async function POST(req: NextRequest) {
   const sc = await u.scope();
   if (sc.agentReadOnly) return NextResponse.json({ error: 'Viewers can look at agents but not change them.' }, { status: 403 });
   if ((await prisma.customAgent.count({ where: sc.where })) >= MAX_AGENTS) return NextResponse.json({ error: `You can have up to ${MAX_AGENTS} agents. Delete one to add another.` }, { status: 400 });
+  const full = await limitReached(sc.create.orgId, 'agents');
+  if (full) return NextResponse.json({ error: full, code: 'PLAN_LIMIT' }, { status: 402 });
   const config = sanitizeConfig(body.kind, body.config);
   const name = (typeof body.name === 'string' ? body.name.trim() : '').slice(0, 120) || agentLabel(body.kind, config);
   const agent = await prisma.customAgent.create({ data: { ...sc.create, kind: body.kind, name, status: 'draft', publicKey: newPublicKey(), config: config as unknown as object, secret: sealSecrets({ webhookSecret: newSecret() }) } });

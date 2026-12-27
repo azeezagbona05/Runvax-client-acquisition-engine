@@ -2,13 +2,14 @@ import crypto from 'node:crypto';
 import { prisma } from '@/lib/prisma';
 import { auditOrg } from './audit';
 import { grantableRoles, isRole, type Role } from './roles';
+import { limitReached } from '@/lib/business/entitlements';
 
 export const INVITE_DAYS = 7;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const hashToken = (t: string) => crypto.createHash('sha256').update(t).digest('hex');
 const isDup = (e: unknown) => (e as { code?: string })?.code === 'P2002';
 
-export type InviteError = 'INVALID_EMAIL' | 'INVALID_ROLE' | 'FORBIDDEN' | 'ALREADY_MEMBER' | 'NOT_FOUND' | 'EXPIRED' | 'EMAIL_MISMATCH' | 'REVOKED' | 'ALREADY_USED';
+export type InviteError = 'INVALID_EMAIL' | 'INVALID_ROLE' | 'FORBIDDEN' | 'ALREADY_MEMBER' | 'NOT_FOUND' | 'EXPIRED' | 'EMAIL_MISMATCH' | 'REVOKED' | 'ALREADY_USED' | 'PLAN_LIMIT';
 type Fail = { ok: false; code: InviteError; message: string };
 const fail = (code: InviteError, message: string): Fail => ({ ok: false, code, message });
 
@@ -24,6 +25,9 @@ export async function createInvitation(a: { orgId: string; actorId: string; acto
 
   const existing = await prisma.membership.findFirst({ where: { orgId: a.orgId, user: { email } }, select: { id: true } });
   if (existing) return fail('ALREADY_MEMBER', 'That person is already a member.');
+
+  const full = await limitReached(a.orgId, 'teamSeats');
+  if (full) return fail('PLAN_LIMIT', full);
 
   const token = crypto.randomBytes(32).toString('base64url');
   const expiresAt = new Date(Date.now() + INVITE_DAYS * 86_400_000);

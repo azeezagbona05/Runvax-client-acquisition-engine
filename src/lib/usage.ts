@@ -3,6 +3,8 @@ import { getSiteSettings } from './siteSettings';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from './prisma';
 import { getPlanConfig } from './plans';
+import { planForOrg } from './business/entitlements';
+import { ORG_COOKIE, ORG_HEADER } from './org/context';
 import { FeatureId, FEATURE_LABELS } from './features';
 import { createTransporter, limitReachedEmailHtml } from './email';
 import { getAppUrl, getAppName } from './url';
@@ -66,7 +68,7 @@ export async function requireFeature(req: NextRequest, feature: FeatureId): Prom
     return { ok: false, error: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) };
   }
 
-  const plan = (token?.plan as string) ?? 'free';
+  const plan = await requestPlan(req, userId, (token?.plan as string) ?? 'free');
   const planConfig = await getPlanConfig(plan);
   if (!planConfig.features.includes(feature)) {
     return {
@@ -81,6 +83,11 @@ export async function requireFeature(req: NextRequest, feature: FeatureId): Prom
   }
 
   return { ok: true, plan };
+}
+
+/** The person's plan, raised to what the active organization's account pays for. */
+function requestPlan(req: NextRequest, userId: string, own: string): Promise<string> {
+  return planForOrg(own, userId, req.headers.get(ORG_HEADER) ?? req.cookies.get(ORG_COOKIE)?.value ?? null);
 }
 
 function todayStr(): string {
@@ -155,7 +162,7 @@ export async function checkAndIncrementAI(req: NextRequest): Promise<UsageCheckR
     };
   }
 
-  const userPlan = (token?.plan as string) ?? 'free';
+  const userPlan = await requestPlan(req, userId, (token?.plan as string) ?? 'free');
   const result = await checkAndIncrementAIForUser(userId, userPlan);
 
   if (!result.ok) {
@@ -274,7 +281,7 @@ export async function checkAndIncrementSearch(req: NextRequest): Promise<SearchC
     };
   }
 
-  const userPlan = (token?.plan as string) ?? 'free';
+  const userPlan = await requestPlan(req, userId, (token?.plan as string) ?? 'free');
   const result = await checkAndIncrementSearchForUser(userId, userPlan);
 
   if (!result.ok) {
