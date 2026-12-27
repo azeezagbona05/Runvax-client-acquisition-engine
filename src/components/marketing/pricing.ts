@@ -1,7 +1,7 @@
 /**
  * What the home page shows under Pricing, read from the same places that bill and enforce limits. Read only.
- * Paid prices appear only when Business billing is on AND the admin "Pricing and checkout" switch is on;
- * otherwise the page offers the free start and quotes nothing.
+ * With Business billing on AND the admin "Pricing and checkout" switch on, prices come from the billing plans.
+ * Until then the launch prices below are shown, marked as not open for checkout (keep them equal to migration 65's seed).
  */
 import { unstable_cache } from 'next/cache';
 import { prisma } from '@/lib/prisma';
@@ -27,13 +27,31 @@ async function limitLines(plan: PlanId) {
   ];
 }
 
+const LAUNCH = [
+  { code: 'starter', name: 'Starter', monthly: 29_000, orgs: 1, limits: 'pro', recommended: false, description: 'For individuals and small businesses starting with AI-powered customer acquisition.' },
+  { code: 'growth', name: 'Growth', monthly: 79_000, orgs: 2, limits: 'pro', recommended: true, description: 'For growing businesses that want to automate acquisition, visibility and conversion.' },
+  { code: 'business', name: 'Business', monthly: 199_000, orgs: 5, limits: 'agency', recommended: false, description: 'For established businesses running several brands and teams.' },
+] as const;
+
+async function launchPlans(): Promise<PricedPlan[]> {
+  const fx = await ngnPerUsd();
+  const usd = (n: number) => (fx ? `about $${Math.round(n / fx.rate).toLocaleString('en-US')}` : null);
+  const money = (n: number) => naira(n * 100);
+  return Promise.all(LAUNCH.map(async (p): Promise<PricedPlan> => ({
+    code: p.code, name: p.name, description: p.description, recommended: p.recommended, enterprise: false,
+    price: money(p.monthly), annual: money(p.monthly * 10), saving: money(p.monthly * 2),
+    usd: usd(p.monthly), usdAnnual: usd(p.monthly * 10),
+    points: [many(p.orgs, 'business workspace'), ...await limitLines(p.limits)],
+  })));
+}
+
 async function load(): Promise<HomePricing> {
   const settings = await getSiteSettings();
   const free = [...await limitLines('free')];
   const max = (await getPlanConfig('free')).maxProspects;
   if (finite(max)) free.push(`Save up to ${max} prospects`);
   const trialDays = settings.trialOpen && trialOfferOpen() ? settings.trialDays : null;
-  if (!settings.pricingVisible || !businessBillingOn()) return { free, plans: [], trialDays };
+  if (!settings.pricingVisible || !businessBillingOn()) return { free, plans: await launchPlans(), trialDays, onSale: false };
 
   const rows = await prisma.billingPlan.findMany({ where: { isActive: true, isPublic: true }, orderBy: { sortOrder: 'asc' } });
   const fx = await ngnPerUsd();
@@ -58,7 +76,7 @@ async function load(): Promise<HomePricing> {
   return { free, plans, trialDays };
 }
 
-const cached = unstable_cache(load, ['home-pricing'], { revalidate: 300 });
+const cached = unstable_cache(load, ['home-pricing-v3'], { revalidate: 300 });
 
 /** Never breaks the home page: with no database (or before migration 65) it shows the free start only. */
 export async function homePricing(): Promise<HomePricing> {
