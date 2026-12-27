@@ -106,7 +106,7 @@ export default function AgentShowcase() {
 
       {/* Every panel is in the HTML; only the chosen one is shown. */}
       {AGENTS.map((a) => (
-        <div key={a.id} id={`mk-panel-${a.id}`} role="tabpanel" aria-labelledby={`mk-tab-${a.id}`} hidden={a.id !== id} className="mk-agent-panel">
+        <div key={a.id} id={`mk-panel-${a.id}`} role="tabpanel" aria-labelledby={`mk-tab-${a.id}`} hidden={a.id !== id} className="mk-agent-panel" data-spot>
           <div>
             <h3>{a.name}</h3>
             <p className="mk-label">The problem</p>

@@ -1,3 +1,4 @@
+import { Fragment, type CSSProperties } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { ArrowRight, Check, Plus } from 'lucide-react';
@@ -11,6 +12,8 @@ import Vignette from './Vignettes';
 import { AUDIENCES, CONSULTANT_STEPS, FAQS, HERO_SHOT, JOURNEY, PILLARS, SIGNIN, SIGNUP } from './content';
 import type { HomePricing } from './pricing';
 import './marketing.css';
+
+const HEADLINE = 'Everything Your Business Needs to Acquire, Convert and Grow Customers.'.split(' ');
 
 const faqJsonLd = {
   '@context': 'https://schema.org',
@@ -39,14 +42,20 @@ export default function MarketingPage({ pricing }: { pricing: HomePricing }) {
       <main>
         {/* 1. Hero */}
         <section className="mk-hero" data-scroll="hero">
+          <div className="mk-scene" aria-hidden>
+            <div className="mk-stars" />
+            <div className="mk-beams" />
+            <div className="mk-floor"><i /></div>
+            <div className="mk-horizon" />
+          </div>
           <div className="mk-glow mk-glow-a" aria-hidden />
           <div className="mk-glow mk-glow-b" aria-hidden />
           <div className="mk-wrap mk-hero-copy">
             <SiteBanner />
             <p className="mk-pill">One Platform. Everything Your Business Needs to Grow.</p>
             <h1>
-              Everything Your Business Needs to Acquire, Convert and Grow Customers.{' '}
-              <span>Powered by AI Agents.</span>
+              {HEADLINE.map((word, i) => <Fragment key={i}><span className="mk-w" style={{ '--i': i } as CSSProperties}>{word}</span>{' '}</Fragment>)}
+              <span className="mk-accent">Powered by AI Agents.</span>
             </h1>
             <p className="mk-sub">Find prospects. Launch campaigns. Automate customer conversations. Convert leads. Increase your online visibility. Manage everything from one intelligent platform.</p>
             <div className="mk-row mk-center">
@@ -76,7 +85,7 @@ export default function MarketingPage({ pricing }: { pricing: HomePricing }) {
               Most businesses stitch together a lead tool, a chat widget, a CRM and a writer. RUNVAX does the whole path, and each part feeds the next.
             </SectionHead>
             {PILLARS.map((p, i) => (
-              <article key={p.id} id={p.id} className="mk-pillar" data-flip={i % 2 === 1}>
+              <article key={p.id} id={p.id} className="mk-pillar" data-flip={i % 2 === 1} data-n={`0${i + 1}`}>
                 <div data-reveal>
                   <p className="mk-kicker">{`0${i + 1}`} · {p.kicker}</p>
                   <h3>{p.title}</h3>
@@ -86,7 +95,7 @@ export default function MarketingPage({ pricing }: { pricing: HomePricing }) {
                   </ul>
                   <Link href={p.link.href} prefetch={false} className="mk-link">{p.link.label} <ArrowRight size={14} aria-hidden /></Link>
                 </div>
-                <div className="mk-pillar-art" data-reveal><Vignette id={p.id} /></div>
+                <div className="mk-pillar-art" data-reveal data-scroll="enter" data-spot><Vignette id={p.id} /></div>
               </article>
             ))}
           </div>
@@ -139,7 +148,7 @@ export default function MarketingPage({ pricing }: { pricing: HomePricing }) {
             <SectionHead kicker="Built for your business" title="What it looks like on a normal week." />
             <dl className="mk-audiences">
               {AUDIENCES.map((a) => (
-                <div key={a.id} data-reveal>
+                <div key={a.id} data-reveal data-spot>
                   <dt>{a.who}</dt>
                   <dd>{a.example}<span>{a.uses.join(' · ')}</span></dd>
                 </div>
@@ -161,7 +170,7 @@ export default function MarketingPage({ pricing }: { pricing: HomePricing }) {
               </div>
             </div>
             <ol>
-              {CONSULTANT_STEPS.map((s) => <li key={s.t} data-reveal><h3>{s.t}</h3><p>{s.d}</p></li>)}
+              {CONSULTANT_STEPS.map((s) => <li key={s.t} data-reveal data-spot><h3>{s.t}</h3><p>{s.d}</p></li>)}
             </ol>
           </div>
         </section>
@@ -173,7 +182,7 @@ export default function MarketingPage({ pricing }: { pricing: HomePricing }) {
               {pricing.plans.length ? 'Plans are priced and charged in naira through Paystack. Dollar figures are estimates.' : 'No card needed to create your account and run your first search.'}
             </SectionHead>
             <div className="mk-prices" data-count={pricing.plans.length + 1} data-reveal>
-              <div className="mk-price">
+              <div className="mk-price" data-spot>
                 <h3>Free</h3>
                 <p className="mk-amount">₦0</p>
                 <p className="mk-price-desc">{pricing.trialDays ? `New accounts get ${pricing.trialDays} days of Pro free first.` : 'For trying RUNVAX on your own business.'}</p>
@@ -181,7 +190,7 @@ export default function MarketingPage({ pricing }: { pricing: HomePricing }) {
                 <Link href={SIGNUP} className="mk-btn mk-btn-ghost">Get Started Free</Link>
               </div>
               {pricing.plans.map((p) => (
-                <div key={p.code} className="mk-price" data-rec={p.recommended}>
+                <div key={p.code} className="mk-price" data-rec={p.recommended} data-spot>
                   <h3>{p.name}{p.recommended && <em>Recommended</em>}</h3>
                   <p className="mk-amount">{p.price ?? 'Custom'}{p.price && <small> / month</small>}</p>
                   <p className="mk-price-desc">{[p.usd, p.annual && `or ${p.annual} a year`].filter(Boolean).join(' · ') || p.description}</p>
@@ -201,7 +210,7 @@ export default function MarketingPage({ pricing }: { pricing: HomePricing }) {
           <div className="mk-wrap mk-narrow">
             <SectionHead kicker="Questions" title="Before you sign up." />
             {FAQS.map((f) => (
-              <details key={f.q} className="mk-faq">
+              <details key={f.q} className="mk-faq" data-spot>
                 <summary>{f.q}<Plus size={18} aria-hidden /></summary>
                 <p>{f.a}</p>
               </details>
@@ -210,6 +219,7 @@ export default function MarketingPage({ pricing }: { pricing: HomePricing }) {
         </section>
 
         <section className="mk-final" data-scroll="enter">
+          <div className="mk-scene" aria-hidden><div className="mk-stars" /><div className="mk-floor"><i /></div><div className="mk-horizon" /></div>
           <div className="mk-wrap mk-zoom">
             <h2>One Platform. Everything Your Business Needs to Grow.</h2>
             <p className="mk-sub">Create your account, describe your business and run your first search today.</p>

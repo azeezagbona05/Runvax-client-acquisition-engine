@@ -27,6 +27,7 @@ export default function ScrollFx() {
     const update = () => {
       frame = 0;
       const vh = window.innerHeight;
+      root.style.setProperty('--page', (window.scrollY / Math.max(1, document.documentElement.scrollHeight - vh)).toFixed(4));
       for (const el of tracked) {
         const r = el.getBoundingClientRect();
         if (r.bottom < -200 || r.top > vh + 200) continue;
@@ -42,7 +43,33 @@ export default function ScrollFx() {
     update();
     window.addEventListener('scroll', queue, { passive: true });
     window.addEventListener('resize', queue);
+    // With a mouse, the hero scene leans a little toward the pointer (--mx, --my: -1 to 1).
+    const hero = root.querySelector<HTMLElement>('.mk-hero');
+    let lean = 0;
+    const point = (e: PointerEvent) => {
+      if (lean || !hero || e.pointerType !== 'mouse') return;
+      lean = requestAnimationFrame(() => {
+        lean = 0;
+        hero.style.setProperty('--mx', ((e.clientX / window.innerWidth) * 2 - 1).toFixed(3));
+        hero.style.setProperty('--my', ((e.clientY / window.innerHeight) * 2 - 1).toFixed(3));
+      });
+    };
+    hero?.addEventListener('pointermove', point, { passive: true });
+
+    // Cards marked [data-spot] carry a light that follows the mouse (--x, --y inside the card).
+    const spot = (e: PointerEvent) => {
+      const card = e.pointerType === 'mouse' ? (e.target as Element).closest<HTMLElement>('[data-spot]') : null;
+      if (!card) return;
+      const r = card.getBoundingClientRect();
+      card.style.setProperty('--x', `${Math.round(e.clientX - r.left)}px`);
+      card.style.setProperty('--y', `${Math.round(e.clientY - r.top)}px`);
+    };
+    root.addEventListener('pointermove', spot, { passive: true });
+
     return () => {
+      root.removeEventListener('pointermove', spot);
+      hero?.removeEventListener('pointermove', point);
+      cancelAnimationFrame(lean);
       io.disconnect();
       cancelAnimationFrame(frame);
       window.removeEventListener('scroll', queue);
