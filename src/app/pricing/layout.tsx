@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { SITE_URL, SITE_NAME } from '@/lib/seo';
 
 const TITLE = 'RUNVAX Pricing: Plans to Acquire, Convert and Grow Customers';
-const DESC = 'Start free with no card. Paid plans from ₦29,000 a month cover one to five business workspaces.';
+const DESC = 'Start free with no card. Upgrade when you need more.';
 
 export const metadata: Metadata = {
   title: { absolute: TITLE },
