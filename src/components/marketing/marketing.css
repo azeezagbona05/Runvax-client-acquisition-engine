@@ -492,3 +492,43 @@ html[data-mk-light] .mk-price { box-shadow: 0 40px 70px -45px rgba(46, 16, 101, 
 .mk-enterprise p:not(.mk-kicker) { color: var(--muted); }
 html[data-mk-light] .mk-enterprise { background: linear-gradient(135deg, #f6f4ff, #e9e2ff); }
 html[data-mk-light] .mk-enterprise .mk-btn-light { background: linear-gradient(135deg, var(--violet), var(--purple)); color: #fff; }
+
+/* Phones show less: headlines, names and screens. Longer explanations stay on wider screens (and in the HTML). */
+@media (max-width: 759px) {
+  .mk .mk-section { padding: 44px 0; }
+  .mk .mk-head { margin-bottom: 22px; gap: 8px; }
+  .mk .mk-head .mk-sub, .mk .mk-hero .mk-pill, .mk .mk-wide, .mk .mk-final .mk-sub { display: none; }
+
+  .mk .mk-pillar { padding: 26px 0; gap: 0; }
+  .mk .mk-pillar::before, .mk .mk-pillar-art { display: none; }
+  .mk .mk-pillar ul { display: flex; flex-wrap: wrap; gap: 8px; }
+  .mk .mk-pillar li { padding: 6px 12px; border: 1px solid var(--line); border-radius: 99px; font-size: 0; }
+  .mk .mk-pillar li svg { display: none; }
+  .mk .mk-pillar li b { font-size: .84rem; margin: 0; }
+
+  .mk .mk-agent-panel { gap: 18px; padding: 20px 16px; }
+  .mk .mk-agent-panel > div:first-child > :is(p:not(:last-of-type), ol) { display: none; }
+  .mk .mk-agent-panel .mk-row { margin-top: 14px; }
+  .mk .mk-more { display: none; }
+
+  .mk .mk-tour-steps > li { gap: 10px; padding: 18px 16px; }
+  .mk .mk-tour-steps > li > :is(p:not(.mk-kicker), ul) { display: none; }
+  .mk .mk-tour-inline img { aspect-ratio: 4 / 5; }
+  .mk .mk-tour-end { margin-top: 20px; padding: 20px; gap: 14px; }
+  .mk .mk-tour-end p { display: none; }
+
+  .mk .mk-journey li { padding: 5px 0; align-items: center; }
+  .mk .mk-journey li > div { padding: 11px 14px; }
+  .mk .mk-journey li p, .mk .mk-journey .mk-feeds { display: none; }
+
+  .mk .mk-consult-in { gap: 22px; }
+  .mk .mk-consult ol { gap: 8px; }
+  .mk .mk-consult ol li { padding-block: 12px; }
+  .mk .mk-consult ol li::before { top: 13px; }
+  .mk .mk-consult ol p { display: none; }
+
+  /* Swipe instead of a long stack; the next card peeks in. */
+  .mk .mk-audiences, .mk .mk-prices { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; margin-inline: -20px; padding: 2px 20px; scroll-padding-inline: 20px; }
+  .mk .mk-audiences > div, .mk .mk-prices > .mk-price { flex: 0 0 84%; scroll-snap-align: start; }
+  .mk .mk-prices > .mk-price:first-child { order: 1; } /* paid plans first, Free at the end */
+}

@@ -59,7 +59,7 @@ export default function MarketingPage({ pricing }: { pricing: HomePricing }) {
               {HEADLINE.map((word, i) => <Fragment key={i}><span className="mk-w" style={{ '--i': i } as CSSProperties}>{word}</span>{' '}</Fragment>)}
               <span className="mk-accent">Powered by AI Agents.</span>
             </h1>
-            <p className="mk-sub">Find prospects. Launch campaigns. Automate customer conversations. Convert leads. Increase your online visibility. Manage everything from one intelligent platform.</p>
+            <p className="mk-sub">Find prospects. Launch campaigns. Automate customer conversations. Convert leads.<span className="mk-wide"> Increase your online visibility. Manage everything from one intelligent platform.</span></p>
             <div className="mk-row mk-center">
               <Link href={SIGNUP} className="mk-btn mk-btn-primary mk-btn-lg">Get Started Free <ArrowRight size={18} aria-hidden /></Link>
               <a href="#platform" className="mk-btn mk-btn-ghost mk-btn-lg">Explore Platform</a>
@@ -121,8 +121,8 @@ export default function MarketingPage({ pricing }: { pricing: HomePricing }) {
         {/* 4. Product tour */}
         <section id="tour" className="mk-section">
           <div className="mk-wrap">
-            <SectionHead kicker="Product tour" title="See it work, from first search to closed deal.">
-              Seven real screens show how one job hands over to the next, so you are not stitching tools together.
+            <SectionHead kicker="Product tour" title="See what your AI workforce can do.">
+              Explore the tools and AI employees that help businesses find prospects, attract customers, manage enquiries and turn opportunities into sales.
             </SectionHead>
           </div>
           <ProductTour />

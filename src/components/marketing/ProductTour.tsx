@@ -89,11 +89,11 @@ export default function ProductTour() {
       <p className="mk-note">Screens are from RUNVAX itself, using sample data. Phone numbers are masked.</p>
       <div className="mk-tour-end" data-reveal data-spot>
         <div>
-          <h3>Now try it on your own market.</h3>
-          <p>Pick an industry and a place, and see real businesses you could approach.</p>
+          <h3>Ready to put your AI workforce to work?</h3>
+          <p>Start free, or try a prospect search on your own market first.</p>
         </div>
         <div className="mk-row">
-          <Link href={SIGNUP} className="mk-btn mk-btn-primary mk-btn-lg">Get Started Free <ArrowRight size={18} aria-hidden /></Link>
+          <Link href={SIGNUP} className="mk-btn mk-btn-primary mk-btn-lg">Get Started <ArrowRight size={18} aria-hidden /></Link>
           <Link href="/find" prefetch={false} className="mk-btn mk-btn-ghost mk-btn-lg">Try a prospect search</Link>
         </div>
       </div>
