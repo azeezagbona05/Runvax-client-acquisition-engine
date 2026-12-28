@@ -1,7 +1,7 @@
 import { Fragment, type CSSProperties } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { ArrowRight, Check, Plus } from 'lucide-react';
+import { ArrowRight, Check, PlayCircle, Plus, Sparkles } from 'lucide-react';
 import { WORKFORCE } from '@/lib/workforce';
 import { SiteBanner } from '@/components/SiteNotice';
 import Header from './Header';
@@ -9,7 +9,7 @@ import Footer from './Footer';
 import ScrollFx from './ScrollFx';
 import GuidedTour from './GuidedTour';
 import PhoneTour from './PhoneTour';
-import PhoneLive from './PhoneLive';
+import PhoneHome from './PhoneHome';
 import PricingPlans from './PricingPlans';
 import Vignette from './Vignettes';
 import { AUDIENCES, CONSULTANT_STEPS, FAQS, HERO_SHOT, JOURNEY, PILLARS, SIGNIN, SIGNUP } from './content';
@@ -55,21 +55,22 @@ export default function MarketingPage({ pricing }: { pricing: HomePricing }) {
           <div className="mk-glow mk-glow-b" aria-hidden />
           <div className="mk-wrap mk-hero-copy">
             <SiteBanner />
-            <p className="mk-pill">One Platform. Everything Your Business Needs to Grow.</p>
+            <p className="mk-pill"><span className="mk-say"><Sparkles size={15} aria-hidden /> AI Customer Acquisition Platform</span><span className="mk-wide">One Platform. Everything Your Business Needs to Grow.</span></p>
             <h1>
               {/* Phones say it in fewer words. */}
-              <span className="mk-say">Find customers.<br />Win them with <em>AI.</em></span>
+              <span className="mk-say">Your AI Workforce<br />for <em>Business Growth</em></span>
               <span className="mk-wide">{HEADLINE.map((word, i) => <Fragment key={i}><span className="mk-w" style={{ '--i': i } as CSSProperties}>{word}</span>{' '}</Fragment>)}
               <span className="mk-accent">Powered by AI Agents.</span></span>
             </h1>
-            <p className="mk-sub"><span className="mk-say">RUNVAX is an AI team for your business. It finds people to sell to, answers them day and night, and follows up until they reply.</span><span className="mk-wide">Find prospects. Launch campaigns. Automate customer conversations. Convert leads. Increase your online visibility. Manage everything from one intelligent platform.</span></p>
+            <p className="mk-sub"><span className="mk-say">Deploy AI employees that find prospects, engage customers, follow up automatically and turn enquiries into paying customers.</span><span className="mk-wide">Find prospects. Launch campaigns. Automate customer conversations. Convert leads. Increase your online visibility. Manage everything from one intelligent platform.</span></p>
             <div className="mk-row mk-center">
               <Link href={SIGNUP} className="mk-btn mk-btn-primary mk-btn-lg">Get Started Free <ArrowRight size={18} aria-hidden /></Link>
-              <a href="#platform" className="mk-btn mk-btn-ghost mk-btn-lg">Explore Platform</a>
+              <a href="#platform" className="mk-btn mk-btn-ghost mk-btn-lg mk-wide">Explore Platform</a>
+              <a href="#tours" className="mk-btn mk-btn-ghost mk-btn-lg mk-say"><PlayCircle size={20} aria-hidden /> Watch Demo</a>
             </div>
             <p className="mk-fine">Free to start · No card needed{pricing.trialDays ? ` · ${pricing.trialDays}-day Pro trial for new accounts` : ''}</p>
-            <PhoneLive />
           </div>
+          <PhoneHome />
 
           <div className="mk-stage mk-wrap">
             <div className="mk-stage-tilt">
