@@ -11,6 +11,7 @@ import WelcomeScene from '@/components/cinematic/WelcomeScene';
 import GoogleButton from '@/components/GoogleButton';
 import { LANDING_HOME } from '@/lib/home';
 import { forgetUnveil } from '@/lib/unveil/core';
+import { askAfterLogin, rememberedPasskeyEmail, rememberPasskey } from '@/lib/passkey';
 import AuthShell, { Notice, authInput, authLabel, authPrimary, authSecondary } from '@/components/auth/AuthShell';
 
 /** Only same-site paths: '/claim-pro' is fine, 'https://evil.com' and '//evil.com' are not. Without one, signing in lands on Home. */
@@ -31,8 +32,10 @@ function LoginForm() {
   const [showPw, setShowPw] = useState(false);
   const [welcome, setWelcome] = useState(false);
 
-  // Every new login gets the welcome over Home again.
-  useEffect(() => { forgetUnveil(); }, []);
+  const [remembered, setRemembered] = useState('');
+
+  // Every new login gets the welcome over Home again, and the passkey offer if this device has none.
+  useEffect(() => { forgetUnveil(); askAfterLogin(); }, []);
 
   /** For a deep link, show the welcome scene for a moment before leaving. Home has its own welcome; no wait for reduced-motion visitors. */
   const enter = async () => {
@@ -68,6 +71,15 @@ function LoginForm() {
     }
   };
 
+  // Someone who turned on Face ID / fingerprint here gets the button straight away.
+  useEffect(() => {
+    const saved = rememberedPasskeyEmail();
+    if (!saved) return;
+    setEmail((current) => current || saved);
+    setRemembered(saved);
+    void checkBiometric(saved);
+  }, []);
+
   const handleBiometricLogin = async () => {
     if (!email) { setError('Enter your email first'); return; }
     setBiometricLoading(true);
@@ -87,6 +99,7 @@ function LoginForm() {
       });
       const verifyJson = await verifyRes.json() as { ok?: boolean; error?: string };
       if (!verifyRes.ok || !verifyJson.ok) throw new Error(verifyJson.error ?? 'Verification failed');
+      rememberPasskey(email.trim());
       // Full reload (not router.push) — the session cookie was set via raw fetch,
       // so next-auth/react's SessionProvider cache needs a fresh mount to see it.
       await enter();
@@ -118,6 +131,15 @@ function LoginForm() {
     }
   }
 
+  const passkeyFirst = biometricAvailable && !!remembered && email.trim().toLowerCase() === remembered;
+  const passkeyButton = (
+    <button type="button" onClick={handleBiometricLogin} disabled={biometricLoading} className={`${authSecondary} flex items-center justify-center gap-2.5`}>
+      {biometricLoading
+        ? <><Loader2 className="h-5 w-5 animate-spin" /> Authenticating…</>
+        : <><Fingerprint className="h-5 w-5" /> Log in with Face ID / fingerprint</>}
+    </button>
+  );
+
   return (
     <AuthShell
       title="Welcome back"
@@ -131,6 +153,8 @@ function LoginForm() {
       {(error || authError) && (
         <Notice tone="error">{error || 'Google sign-in did not complete. Try again, or log in with your email and password.'}</Notice>
       )}
+
+      {passkeyFirst && <div className="mb-4">{passkeyButton}</div>}
 
       <GoogleButton callbackUrl={next} dividerLabel="or continue with email" />
 
@@ -176,13 +200,7 @@ function LoginForm() {
           {loading ? <span className="flex items-center justify-center gap-2"><Loader2 className="h-5 w-5 animate-spin" /> Logging in…</span> : 'Log in'}
         </button>
 
-        {biometricAvailable && (
-          <button type="button" onClick={handleBiometricLogin} disabled={biometricLoading} className={`${authSecondary} flex items-center justify-center gap-2.5`}>
-            {biometricLoading
-              ? <><Loader2 className="h-5 w-5 animate-spin" /> Authenticating…</>
-              : <><Fingerprint className="h-5 w-5" /> Log in with Face ID / Touch ID</>}
-          </button>
-        )}
+        {biometricAvailable && !passkeyFirst && passkeyButton}
         {checkingBiometric && (
           <div className="flex items-center justify-center gap-2 text-xs text-slate-400"><Loader2 className="h-3 w-3 animate-spin" /> Checking biometric…</div>
         )}

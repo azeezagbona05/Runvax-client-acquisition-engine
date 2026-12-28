@@ -8,10 +8,11 @@ import { Loader2, Eye, EyeOff } from 'lucide-react';
 import GoogleButton from '@/components/GoogleButton';
 import { LANDING_HOME } from '@/lib/home';
 import { forgetUnveil } from '@/lib/unveil/core';
+import { askAfterLogin } from '@/lib/passkey';
 import AuthShell, { Notice, authInput, authLabel, authPrimary } from '@/components/auth/AuthShell';
 
 export default function SignUpPage() {
-  useEffect(() => { forgetUnveil(); }, []);   // a new account is welcomed over Home
+  useEffect(() => { forgetUnveil(); askAfterLogin(); }, []);   // a new account is welcomed over Home
   const router = useRouter();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
