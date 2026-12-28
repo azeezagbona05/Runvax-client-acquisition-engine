@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation';
 import { ChevronDown, Menu, Moon, Sun, X } from 'lucide-react';
 import { useTheme } from '@/context/ThemeContext';
 import { NAV, SIGNIN, SIGNUP } from './content';
-import AppBar from './AppBar';
+import MenuSheet from './MenuSheet';
 
 export default function Header() {
   const [solid, setSolid] = useState(false);
@@ -109,7 +109,8 @@ export default function Header() {
         </nav>
       )}
     </header>
-    <AppBar home={home} />
+    {/* Phones get the sheet, wider screens the panel above; the stylesheet shows one of them. */}
+    {mobile && <MenuSheet home={home} onClose={close} />}
     </>
   );
 }
