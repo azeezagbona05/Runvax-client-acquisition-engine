@@ -86,7 +86,7 @@ export const PILLARS: Array<{ id: PillarId; kicker: string; title: string; promi
 
 export interface Shot { src: string; w: number; h: number; alt: string }
 
-export const HERO_SHOT: Shot = { src: '/marketing/hero.webp', w: 1440, h: 900, alt: 'RUNVAX Workforce Overview: AI employees, leads captured, conversations and articles waiting for approval' };
+export const HERO_SHOT: Shot = { src: '/marketing/workforce-overview.webp', w: 1440, h: 900, alt: 'RUNVAX Workforce Overview: AI employees, leads captured, conversations and articles waiting for approval' };
 
 export const JOURNEY = [
   { verb: 'Discover', title: 'Discover potential customers', text: 'Prospect Discovery builds the list from an industry and a place.', feeds: 'Saved prospects' },
