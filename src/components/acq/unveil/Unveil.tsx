@@ -11,6 +11,7 @@ import { useAppPathname } from '@/lib/useAppPathname';
 import { DEFAULT_HOME, LANDING_HOME } from '@/lib/home';
 import { hasSeenUnveil, isWeakDevice, markUnveilSeen, UNVEIL_ANY_KEY, UNVEIL_EVENT } from '@/lib/unveil/core';
 import { createVeil, type Veil } from '@/lib/unveil/veil';
+import PasskeyOffer from '@/components/auth/PasskeyOffer';
 import './unveil.css';
 
 const EXIT_MS = 520;
@@ -176,5 +177,6 @@ export default function Unveil() {
   }, []);
 
   if (open && userId) return <Stage userId={userId} firstName={session?.user?.name?.trim().split(/\s+/)[0] ?? ''} onClosed={() => setOpen(false)} />;
-  return cover ? <div className="rvu" aria-hidden="true" /> : null;
+  if (cover) return <div className="rvu" aria-hidden="true" />;
+  return <PasskeyOffer />;   // after the welcome, never over it
 }

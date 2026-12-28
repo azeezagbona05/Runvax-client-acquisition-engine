@@ -50,6 +50,8 @@ export async function GET(req: NextRequest) {
     })),
     authenticatorSelection: {
       residentKey: 'preferred',
+      // The after-login offer asks for this device's own Face ID / fingerprint, not a phone or security key.
+      ...(req.nextUrl.searchParams.get('platform') ? { authenticatorAttachment: 'platform' as const } : {}),
       userVerification: 'preferred',
     },
   });
