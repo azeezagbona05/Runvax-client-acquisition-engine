@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Bot, Home, LayoutGrid, Magnet, MessagesSquare, Moon, PlayCircle, Plus, Search, Sun, Tag, TrendingUp, Users, X, ChevronRight } from 'lucide-react';
-import { SIGNIN, SIGNUP } from './content';
+import { Bot, Home, LayoutGrid, Magnet, MessagesSquare, PlayCircle, Plus, Search, Tag, TrendingUp, Users, X, ChevronRight } from 'lucide-react';
+import { SIGNUP } from './content';
 
 /* The phone layout's two app controls: the tab bar along the bottom and the menu sheet that rises from it. */
 
@@ -17,19 +17,16 @@ const TILES = [
 ];
 
 const ROWS = [
-  { label: 'AI Receptionist', href: '/ai-receptionist' },
-  { label: 'For web developers', href: '/for-web-developers' },
-  { label: 'For AI builders', href: '/for-ai-agent-builders' },
   { label: 'Help & FAQ', href: '/faq' },
 ];
 
 const TABS = [
   { id: 'top', label: 'Home', icon: Home },
-  { id: 'agents', label: 'Tour', icon: PlayCircle },
+  { id: 'tours', label: 'Tour', icon: PlayCircle },
   { id: 'pricing', label: 'Pricing', icon: Tag },
 ];
 
-export default function AppBar({ home, light, onTheme }: { home: boolean; light: boolean; onTheme: () => void }) {
+export default function AppBar({ home }: { home: boolean }) {
   const [open, setOpen] = useState(false);
   const [at, setAt] = useState('top');
   const sheet = useRef<HTMLDivElement>(null);
@@ -42,12 +39,10 @@ export default function AppBar({ home, light, onTheme }: { home: boolean; light:
     const onScroll = () => {
       const line = window.innerHeight * 0.5;
       let now = 'top';
-      for (const { id } of TABS.slice(1)) {
+      if (window.scrollY > 120) for (const { id } of TABS.slice(1)) {
         const r = document.getElementById(id)?.getBoundingClientRect();
         if (r && r.top < line && r.bottom > line) now = id;
       }
-      const crm = document.getElementById('tour')?.getBoundingClientRect(); // the second half of the tour
-      if (crm && crm.top < line && crm.bottom > line) now = 'agents';
       setAt(now);
     };
     onScroll();
@@ -88,7 +83,6 @@ export default function AppBar({ home, light, onTheme }: { home: boolean; light:
             <i className="mk-grab" aria-hidden />
             <div className="mk-sheet-head">
               <b>Menu</b>
-              <button type="button" onClick={onTheme} aria-label={light ? 'Switch to dark theme' : 'Switch to light theme'}>{light ? <Moon size={18} aria-hidden /> : <Sun size={18} aria-hidden />}</button>
               <button type="button" onClick={close} aria-label="Close menu"><X size={18} aria-hidden /></button>
             </div>
             <div className="mk-tiles">
@@ -98,10 +92,6 @@ export default function AppBar({ home, light, onTheme }: { home: boolean; light:
             </div>
             <div className="mk-rows">
               {ROWS.map((r) => <Link key={r.href} href={r.href} prefetch={false} onClick={close}>{r.label}<ChevronRight size={16} aria-hidden /></Link>)}
-            </div>
-            <div className="mk-sheet-cta">
-              <Link href={SIGNIN} className="mk-btn mk-btn-ghost">Log in</Link>
-              <Link href={SIGNUP} className="mk-btn mk-btn-primary">Get Started Free</Link>
             </div>
           </div>
         </div>

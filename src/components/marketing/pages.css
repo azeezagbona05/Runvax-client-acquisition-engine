@@ -45,3 +45,15 @@ html[data-mk-light] .mk .mk-doc :is(a, button)[class*='bg-gray-800'] { backgroun
 .mk .mk-doc .mk-form :is(input, textarea) { width: 100%; min-height: 46px; padding: 11px 13px; border-radius: 12px; border: 1px solid var(--line) !important; background: var(--panel) !important; color: var(--text) !important; font: inherit; font-size: 16px; font-weight: 400; }
 .mk .mk-doc .mk-form .mk-form-wide { grid-column: 1 / -1; }
 .mk .mk-doc .mk-form .mk-form-trap { position: absolute; left: -9999px; }
+
+/* Phones: what it is, how it works, what you get. The longer explanation stays on wider screens. */
+@media (max-width: 759px) {
+  .mk .mk-doc .mk-phone-cut { display: none; }
+  .mk button.fixed.w-14.h-14 { display: none; } /* the floating chat button sat on top of the words */
+  .mk .mk-doc main > .py-16 { padding-block: 28px; }
+  .mk .mk-doc header.text-center { text-align: left; margin-bottom: 28px; }
+  .mk .mk-doc main section { margin-bottom: 28px; }
+  .mk .mk-doc main section.p-8, .mk .mk-doc main section.p-10 { padding: 20px; }
+  .mk .mk-doc main .grid > .p-5 { padding: 14px 18px; }
+  .mk .mk-doc main .grid > .p-5 h3 { margin: 0; }
+}

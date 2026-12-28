@@ -9,6 +9,7 @@ import type { HomePricing } from './pricing';
 /** Free and paid plans with a monthly / yearly switch, and the custom package underneath. */
 export default function PricingPlans({ pricing }: { pricing: HomePricing }) {
   const [yearly, setYearly] = useState(false);
+  const [full, setFull] = useState(false); // phones list only names and prices until asked
   const [inNigeria, setInNigeria] = useState(false);
   useEffect(() => { setInNigeria(Intl.DateTimeFormat().resolvedOptions().timeZone === 'Africa/Lagos'); }, []);
 
@@ -25,7 +26,7 @@ export default function PricingPlans({ pricing }: { pricing: HomePricing }) {
           <button type="button" aria-pressed={year} onClick={() => setYearly(true)}>Annually{paid.every((p) => p.saving) && <em>2 months free</em>}</button>
         </div>
       )}
-      <div className="mk-prices" data-count={paid.length + 1} data-reveal>
+      <div className="mk-prices" data-count={paid.length + 1} data-full={full || undefined} data-reveal>
         <div className="mk-price" data-spot>
           <h3>Free</h3>
           <p className="mk-amount">₦0</p>
@@ -48,8 +49,9 @@ export default function PricingPlans({ pricing }: { pricing: HomePricing }) {
           );
         })}
       </div>
+      <button type="button" className="mk-price-more" aria-expanded={full} onClick={() => setFull((v) => !v)}>{full ? 'Show less' : 'See what’s included'}</button>
       {paid.length > 0 && (
-        <p className="mk-fine mk-price-note">
+        <p className="mk-fine mk-price-note" data-full={full || undefined}>
           {onSale
             ? <>Create your account, then choose your plan under Settings → Billing &amp; Plans. Already with us? <Link href={`${SIGNIN}?callbackUrl=%2Fclient-acquisition%2Fsettings%2Fbilling`} className="mk-link">Log in to upgrade</Link></>
             : <>Paid plans are not open for checkout yet. Start free today and upgrade when they open.</>}

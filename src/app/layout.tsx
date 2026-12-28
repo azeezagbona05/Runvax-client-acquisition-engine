@@ -85,8 +85,9 @@ const themeScript = `
   try {
     var t = localStorage.getItem('aip_theme') || 'light';
     document.documentElement.classList.add(t);
-    // The public home page is dark unless the visitor chose light (see components/marketing).
-    if (localStorage.getItem('aip_theme') === 'light') document.documentElement.setAttribute('data-mk-light', '');
+    // The public pages keep the visitor's own choice; until they make one: light by day, dark from 7pm to 7am, by their clock.
+    var saved = localStorage.getItem('aip_theme'), h = new Date().getHours();
+    if (saved ? saved === 'light' : h >= 7 && h < 19) document.documentElement.setAttribute('data-mk-light', '');
   } catch(e) {
     document.documentElement.classList.add('light');
   }

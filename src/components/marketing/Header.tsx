@@ -109,7 +109,7 @@ export default function Header() {
         </nav>
       )}
     </header>
-    <AppBar home={home} light={light} onTheme={switchTheme} />
+    <AppBar home={home} />
     </>
   );
 }

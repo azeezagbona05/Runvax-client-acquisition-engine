@@ -22,7 +22,7 @@ function place(app: HTMLElement, name?: string) {
 }
 
 /**
- * A guided demo of the app: a cursor types and clicks through rebuilt RUNVAX screens while a camera zooms to what matters.
+ * Wider screens only (phones get PhoneTour). A guided demo of the app: a cursor types and clicks through rebuilt RUNVAX screens while a camera zooms to what matters.
  * It plays only while on screen. It never moves on to the next part while the mouse is over it.
  */
 export default function GuidedTour({ tour }: { tour: keyof typeof TOURS }) {
@@ -85,6 +85,7 @@ export default function GuidedTour({ tour }: { tour: keyof typeof TOURS }) {
   useBrowserLayout(aim, [aim, done, biz]);
   useEffect(() => { const ro = new ResizeObserver(aim); if (stage.current) ro.observe(stage.current); return () => ro.disconnect(); }, [aim]);
 
+  const pick = (id: string) => { setPaused(false); window.dispatchEvent(new CustomEvent(PICKED, { detail: id })); };
   const back = () => (n > 0 ? go(c, n - 1) : c > 0 ? go(c - 1, chapters[c - 1].steps.length - 1) : undefined);
   const forward = () => (last ? nextPart() : go(c, n + 1));
 
@@ -92,7 +93,7 @@ export default function GuidedTour({ tour }: { tour: keyof typeof TOURS }) {
     <div className="gt mk-wrap" ref={box} data-play={playing} onPointerEnter={(e) => e.pointerType === 'mouse' && setOver(true)} onPointerLeave={() => setOver(false)}>
       <div className="gt-biz" role="group" aria-label="Show the tour for">
         <span>Show it for</span>
-        {BUSINESSES.map((x) => <button key={x.id} type="button" aria-pressed={x.id === b.id} onClick={() => { setPaused(false); window.dispatchEvent(new CustomEvent(PICKED, { detail: x.id })); }}>{x.label}</button>)}
+        {BUSINESSES.map((x) => <button key={x.id} type="button" aria-pressed={x.id === b.id} onClick={() => pick(x.id)}>{x.label}</button>)}
       </div>
       <div className="gt-parts">
         {chapters.map((ch, i) => (
@@ -102,10 +103,11 @@ export default function GuidedTour({ tour }: { tour: keyof typeof TOURS }) {
           </button>
         ))}
       </div>
-      <p className="gt-part-text">{chapter.text}</p>
 
       <div className="gt-window">
-        <div className="gt-chrome" aria-hidden><i /><i /><i /><span><Lock size={11} /> {chapter.url(n, b)}</span><em>Sample data</em></div>
+        <div className="gt-chrome">
+          <i aria-hidden /><i aria-hidden /><i aria-hidden /><span aria-hidden><Lock size={11} /> {chapter.url(n, b)}</span><em>Sample data</em>
+        </div>
         <div className="gt-stage" ref={stage}>
           {/* A picture of the app, not controls: the words below say what is happening. */}
           <div className="gt-cam" ref={app} aria-hidden style={{ transform: `translate(${cam.x}px, ${cam.y}px) scale(${cam.s})` }}>

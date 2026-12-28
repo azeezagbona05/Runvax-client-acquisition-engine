@@ -153,7 +153,7 @@ export default function AiForClientAcquisitionPage() {
           </div>
 
           {/* Tool categories */}
-          <div className="mb-16">
+          <div className="mk-phone-cut mb-16">
             <h2 className="text-2xl font-bold mb-4 text-center">The AI client acquisition tool landscape</h2>
             <p className="text-gray-400 text-sm text-center max-w-2xl mx-auto mb-8">
               &quot;AI client acquisition&quot; covers three very different kinds of tool. Buying the
@@ -228,7 +228,7 @@ export default function AiForClientAcquisitionPage() {
           </div>
 
           {/* FAQ */}
-          <div className="mb-16">
+          <div className="mk-phone-cut mb-16">
             <h2 className="text-2xl font-bold mb-8 text-center">Questions</h2>
             <div className="space-y-4">
               {faqs.map((f, i) => (
