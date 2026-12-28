@@ -68,3 +68,11 @@
 @keyframes rvu-line-in { from { opacity: 0; transform: translateY(6px); } }
 @media (max-width: 520px) { .acq-root .rvu .rvu-line { min-height: 3em; } }
 @media (prefers-reduced-motion: reduce) { .rvu-line span { animation: none; } }
+
+/* Before the welcome's code has started (see PRE_PAINT_SCRIPT). It gives up after 8s so a failed load never stays covered. */
+html[data-unveil-pending] body::after {
+  content: ''; position: fixed; inset: 0; z-index: 200;
+  background: radial-gradient(120% 90% at 50% 0%, #2a1158 0%, #140a2e 45%, #07040f 100%);
+  animation: rvu-pending-out 0s 8s forwards;
+}
+@keyframes rvu-pending-out { to { visibility: hidden; } }
