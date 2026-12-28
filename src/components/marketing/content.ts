@@ -12,13 +12,14 @@ export const NAV = [
       { href: '#acquire', label: 'Acquire customers', note: 'Prospects, campaigns and lead capture' },
       { href: '#convert', label: 'Convert customers', note: 'Receptionist, CRM and follow-ups' },
       { href: '#visibility', label: 'Increase visibility', note: 'Content, SEO and GEO' },
-      { href: '#tour', label: 'Product tour', note: 'The real screens, step by step' },
+      { href: '#agents', label: 'AI agents tour', note: 'See each one being set up' },
+      { href: '#tour', label: 'CRM tour', note: 'From first search to signed deal' },
       { href: '/find', label: 'Try prospect search', note: 'Search businesses by industry and place' },
     ],
   },
   {
     id: 'agents', label: 'AI Agents', items: [
-      { href: '#agents', label: 'Meet the agents', note: 'What each one does for you' },
+      { href: '#agents', label: 'Meet the agents', note: 'Set up from one sentence' },
       { href: '/ai-agents', label: 'AI agents overview', note: 'How they work together' },
       { href: '/ai-receptionist', label: 'AI Receptionist', note: 'Answers, qualifies and books' },
       { href: '/visibility-agent', label: 'Visibility Agent', note: 'Reviews your site and publishes' },

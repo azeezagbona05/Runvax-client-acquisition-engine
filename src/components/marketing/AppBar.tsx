@@ -25,7 +25,7 @@ const ROWS = [
 
 const TABS = [
   { id: 'top', label: 'Home', icon: Home },
-  { id: 'tour', label: 'Tour', icon: PlayCircle },
+  { id: 'agents', label: 'Tour', icon: PlayCircle },
   { id: 'pricing', label: 'Pricing', icon: Tag },
 ];
 
@@ -46,6 +46,8 @@ export default function AppBar({ home, light, onTheme }: { home: boolean; light:
         const r = document.getElementById(id)?.getBoundingClientRect();
         if (r && r.top < line && r.bottom > line) now = id;
       }
+      const crm = document.getElementById('tour')?.getBoundingClientRect(); // the second half of the tour
+      if (crm && crm.top < line && crm.bottom > line) now = 'agents';
       setAt(now);
     };
     onScroll();

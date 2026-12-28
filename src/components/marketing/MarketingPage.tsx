@@ -9,7 +9,6 @@ import Footer from './Footer';
 import ScrollFx from './ScrollFx';
 import TourStory from './TourStory';
 import PricingPlans from './PricingPlans';
-import AgentShowcase from './AgentShowcase';
 import Vignette from './Vignettes';
 import { AUDIENCES, CONSULTANT_STEPS, FAQS, HERO_SHOT, JOURNEY, PILLARS, SIGNIN, SIGNUP } from './content';
 import type { HomePricing } from './pricing';
@@ -93,7 +92,32 @@ export default function MarketingPage({ pricing }: { pricing: HomePricing }) {
           </div>
         </section>
 
-        {/* 2. Platform */}
+        {/* 2. Tour one: AI agents, each set up from one sentence */}
+        <section id="agents" className="mk-section mk-band">
+          <div className="mk-wrap">
+            <SectionHead kicker="Product tour · AI agents" title="Describe the job. Your agent is set up in seconds.">
+              Type one sentence. RUNVAX prepares the agent, you review it and switch it on.
+            </SectionHead>
+          </div>
+          <TourStory tour="agents" />
+          <div className="mk-wrap mk-more" data-reveal>
+            <p><b>Also ready to set up:</b> Sales, Lead Qualification, Customer Support, Appointment, Shopping Assistant, Order Help and Internal Knowledge agents, or a custom agent with the skills you choose.</p>
+            <p className="mk-label">Every account also gets a six-agent campaign team</p>
+            <ul>{WORKFORCE.map((w) => <li key={w.id}><b>{w.name}</b><span>{w.role}</span></li>)}</ul>
+          </div>
+        </section>
+
+        {/* 3. Tour two: the CRM */}
+        <section id="tour" className="mk-section">
+          <div className="mk-wrap">
+            <SectionHead kicker="Product tour · CRM" title="Watch a stranger become a customer.">
+              One example, from first search to signed deal, with every step kept in one CRM.
+            </SectionHead>
+          </div>
+          <TourStory tour="crm" />
+        </section>
+
+        {/* 4. Platform */}
         <section id="platform" className="mk-section mk-platform" data-scroll="enter">
           <div className="mk-wrap mk-zoom">
             <SectionHead kicker="The platform" title="Three jobs. One connected system.">
@@ -114,31 +138,6 @@ export default function MarketingPage({ pricing }: { pricing: HomePricing }) {
               </article>
             ))}
           </div>
-        </section>
-
-        {/* 3. AI agents */}
-        <section id="agents" className="mk-section mk-band">
-          <div className="mk-wrap">
-            <SectionHead kicker="AI Agents" title="Hire software that does a specific job.">
-              Each agent takes one business problem, works from your own information, and tells you when it needs a person.
-            </SectionHead>
-            <div data-reveal><AgentShowcase /></div>
-            <div className="mk-more" data-reveal>
-              <p><b>Also ready to set up:</b> Customer Support, Appointment, Shopping Assistant, Order Help and Internal Knowledge agents, or a custom agent with the skills you choose.</p>
-              <p className="mk-label">Every account also gets a six-agent campaign team</p>
-              <ul>{WORKFORCE.map((w) => <li key={w.id}><b>{w.name}</b><span>{w.role}</span></li>)}</ul>
-            </div>
-          </div>
-        </section>
-
-        {/* 4. Product tour */}
-        <section id="tour" className="mk-section">
-          <div className="mk-wrap">
-            <SectionHead kicker="Product tour" title="Watch a stranger become a customer.">
-              One example, from first search to signed deal, with your AI workforce doing the work in between.
-            </SectionHead>
-          </div>
-          <TourStory />
         </section>
 
         {/* 5. How it works */}
