@@ -17,7 +17,7 @@ export const Chosen = createContext<Business | null>(null);
 const useName = () => useContext(Chosen)?.name ?? '';
 
 /** Types its text out while `on`, starting `after` letters' time later; shows all of it once `done`. */
-function Type({ text, on, done, speed = 42, after = 0, hint }: { text: string; on: boolean; done: boolean; speed?: number; after?: number; hint?: string }) {
+export function Type({ text, on, done, speed = 42, after = 0, hint }: { text: string; on: boolean; done: boolean; speed?: number; after?: number; hint?: string }) {
   const run = useContext(Running);
   const [c, setC] = useState(-after);
   useEffect(() => { if (!on) setC(-after); }, [on, after]);

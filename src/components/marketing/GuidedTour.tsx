@@ -22,7 +22,7 @@ function place(app: HTMLElement, name?: string) {
 }
 
 /**
- * A guided demo of the app: a cursor types and clicks through rebuilt RUNVAX screens while a camera zooms to what matters.
+ * Wider screens only (phones get PhoneTour). A guided demo of the app: a cursor types and clicks through rebuilt RUNVAX screens while a camera zooms to what matters.
  * It plays only while on screen. It never moves on to the next part while the mouse is over it.
  */
 export default function GuidedTour({ tour }: { tour: keyof typeof TOURS }) {
@@ -103,13 +103,10 @@ export default function GuidedTour({ tour }: { tour: keyof typeof TOURS }) {
           </button>
         ))}
       </div>
-      <p className="gt-part-text">{chapter.text}</p>
 
       <div className="gt-window">
         <div className="gt-chrome">
           <i aria-hidden /><i aria-hidden /><i aria-hidden /><span aria-hidden><Lock size={11} /> {chapter.url(n, b)}</span><em>Sample data</em>
-          {/* Phones pick the business here, in place of the row of buttons above. */}
-          <select aria-label="Show the tour for" value={b.id} onChange={(e) => pick(e.target.value)}>{BUSINESSES.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select>
         </div>
         <div className="gt-stage" ref={stage}>
           {/* A picture of the app, not controls: the words below say what is happening. */}
@@ -127,7 +124,7 @@ export default function GuidedTour({ tour }: { tour: keyof typeof TOURS }) {
           )}
         </div>
         <div className="gt-say">
-          <p><small>{held ? 'Waiting for you. Move the mouse away to continue.' : <><span className="gt-step">{`Step ${n + 1} of ${chapter.steps.length}`}</span><span className="gt-now">{chapter.title}</span></>}</small><b key={`${c}-${n}`}>{step.say}</b></p>
+          <p><small>{held ? 'Waiting for you. Move the mouse away to continue.' : `Step ${n + 1} of ${chapter.steps.length}`}</small><b key={`${c}-${n}`}>{step.say}</b></p>
           <div>
             <button type="button" aria-label="Previous step" onClick={back}><ChevronLeft size={20} aria-hidden /></button>
             <button type="button" aria-label={paused ? 'Play' : 'Pause'} onClick={() => setPaused((v) => !v)}>{paused ? <Play size={18} aria-hidden /> : <Pause size={18} aria-hidden />}</button>

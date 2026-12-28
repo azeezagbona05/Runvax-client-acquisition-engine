@@ -8,7 +8,7 @@ import Header from './Header';
 import Footer from './Footer';
 import ScrollFx from './ScrollFx';
 import GuidedTour from './GuidedTour';
-import TourSwitch from './TourSwitch';
+import PhoneTour from './PhoneTour';
 import PricingPlans from './PricingPlans';
 import Vignette from './Vignettes';
 import { AUDIENCES, CONSULTANT_STEPS, FAQS, HERO_SHOT, JOURNEY, PILLARS, SIGNIN, SIGNUP } from './content';
@@ -80,8 +80,8 @@ export default function MarketingPage({ pricing }: { pricing: HomePricing }) {
           </div>
         </section>
 
-        <div id="tours" data-tour="agents">
-        <TourSwitch />
+        <div id="tours">
+        <PhoneTour />
         {/* 2. Tour one: AI employees */}
         <section id="agents" className="mk-section mk-band">
           <div className="mk-wrap">
