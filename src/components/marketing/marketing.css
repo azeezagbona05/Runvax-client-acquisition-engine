@@ -596,7 +596,7 @@ html[data-mk-light] .mk .st-worry { color: #b45309; }
 .st-cal [data-on] { animation: st-day .4s calc(var(--lead) + .8s) both; }
 .st-list, .st-see { display: none; }
 .mk .mk-story { max-width: 520px; }
-@media (max-width: 359px) { .st-box { height: 640px; } .mk .st-board > p { padding-inline: 2px; font-size: .75rem; } }
+@media (max-width: 359px) { .st-box { height: 640px; } .st-search { padding-inline: 12px; font-size: .86rem; } .mk .st-board > p { padding-inline: 2px; font-size: .75rem; } }
 @media (min-width: 960px) {
   .mk .mk-more.mk-wrap { margin-top: 48px; }
   .mk .mk-story { max-width: 1140px; display: grid; grid-template-columns: 370px 1fr; gap: 0 40px; align-items: center; }
