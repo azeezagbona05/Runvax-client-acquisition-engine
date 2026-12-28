@@ -4,7 +4,11 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import Link from 'next/link';
 import { ArrowRight, ChevronLeft, ChevronRight, Lock, Pause, Play, RotateCcw } from 'lucide-react';
 import { SIGNUP } from './content';
-import { Running, TOURS } from './tourScreens';
+import { BUSINESSES } from './tourBusinesses';
+import { Chosen, Running, TOURS } from './tourScreens';
+
+/** Choosing a business in one tour changes the other one too. */
+const PICKED = 'mk-tour-business';
 
 const useBrowserLayout = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
@@ -22,7 +26,9 @@ function place(app: HTMLElement, name?: string) {
  * It plays only while on screen. It never moves on to the next part while the mouse is over it.
  */
 export default function GuidedTour({ tour }: { tour: keyof typeof TOURS }) {
-  const { chapters, end, text } = TOURS[tour];
+  const { chapters, end, text, first } = TOURS[tour];
+  const [biz, setBiz] = useState<string>(first);
+  const b = BUSINESSES.find((x) => x.id === biz) ?? BUSINESSES[0];
   const [{ c, n }, setAt] = useState({ c: 0, n: 0 });
   const [seen, setSeen] = useState(false);
   const [paused, setPaused] = useState(false);
@@ -43,10 +49,16 @@ export default function GuidedTour({ tour }: { tour: keyof typeof TOURS }) {
   }, []);
 
   const go = useCallback((c: number, n: number) => { setHeld(false); setDone(false); setAt({ c, n }); }, []);
+  // The same part starts again with the chosen business.
+  useEffect(() => {
+    const on = (e: Event) => { setBiz((e as CustomEvent<string>).detail); setHeld(false); setDone(false); setAt((o) => ({ c: o.c, n: 0 })); };
+    window.addEventListener(PICKED, on);
+    return () => window.removeEventListener(PICKED, on);
+  }, []);
   const nextPart = useCallback(() => { if (c + 1 < chapters.length) go(c + 1, 0); else { setHeld(false); setDone(true); } }, [c, chapters.length, go]);
 
   // The clock. Pausing keeps what is left of the step.
-  useEffect(() => { left.current = step.ms ?? 4000; }, [step]);
+  useEffect(() => { left.current = step.ms ?? 4000; }, [step, biz]);
   const overRef = useRef(over); overRef.current = over;
   useEffect(() => {
     if (!playing) return;
@@ -57,7 +69,7 @@ export default function GuidedTour({ tour }: { tour: keyof typeof TOURS }) {
       else nextPart();
     }, left.current);
     return () => { clearTimeout(t); left.current = Math.max(300, left.current - (Date.now() - from)); };
-  }, [playing, step, last, c, n, go, nextPart]);
+  }, [playing, step, biz, last, c, n, go, nextPart]);
   useEffect(() => { if (held && !over) nextPart(); }, [held, over, nextPart]);
 
   // The camera: fit the named part in the frame, never showing past the edge of the app.
@@ -70,7 +82,7 @@ export default function GuidedTour({ tour }: { tour: keyof typeof TOURS }) {
     const f = r ?? (p && H * base > vh ? p : null);
     setCam((o) => ({ s, x: f ? mid(f.x, f.w, vw, W) : 0, y: f ? mid(f.y, f.h, vh, H) : 0, cx: p ? p.x + Math.min(p.w * 0.6, p.w - 14) : o.cx, cy: p ? p.y + Math.min(p.h * 0.65, 70) : o.cy }));
   }, [step]);
-  useBrowserLayout(aim, [aim, done]);
+  useBrowserLayout(aim, [aim, done, biz]);
   useEffect(() => { const ro = new ResizeObserver(aim); if (stage.current) ro.observe(stage.current); return () => ro.disconnect(); }, [aim]);
 
   const back = () => (n > 0 ? go(c, n - 1) : c > 0 ? go(c - 1, chapters[c - 1].steps.length - 1) : undefined);
@@ -78,6 +90,10 @@ export default function GuidedTour({ tour }: { tour: keyof typeof TOURS }) {
 
   return (
     <div className="gt mk-wrap" ref={box} data-play={playing} onPointerEnter={(e) => e.pointerType === 'mouse' && setOver(true)} onPointerLeave={() => setOver(false)}>
+      <div className="gt-biz" role="group" aria-label="Show the tour for">
+        <span>Show it for</span>
+        {BUSINESSES.map((x) => <button key={x.id} type="button" aria-pressed={x.id === b.id} onClick={() => { setPaused(false); window.dispatchEvent(new CustomEvent(PICKED, { detail: x.id })); }}>{x.label}</button>)}
+      </div>
       <div className="gt-parts">
         {chapters.map((ch, i) => (
           <button key={ch.id} type="button" aria-current={i === c && !done ? 'step' : undefined} onClick={() => { setPaused(false); go(i, 0); }}>
@@ -89,11 +105,11 @@ export default function GuidedTour({ tour }: { tour: keyof typeof TOURS }) {
       <p className="gt-part-text">{chapter.text}</p>
 
       <div className="gt-window">
-        <div className="gt-chrome" aria-hidden><i /><i /><i /><span><Lock size={11} /> {chapter.url(n)}</span><em>Sample data</em></div>
+        <div className="gt-chrome" aria-hidden><i /><i /><i /><span><Lock size={11} /> {chapter.url(n, b)}</span><em>Sample data</em></div>
         <div className="gt-stage" ref={stage}>
           {/* A picture of the app, not controls: the words below say what is happening. */}
           <div className="gt-cam" ref={app} aria-hidden style={{ transform: `translate(${cam.x}px, ${cam.y}px) scale(${cam.s})` }}>
-            <Running.Provider value={playing}>{chapter.screen(n)}</Running.Provider>
+            <Running.Provider value={playing}><Chosen.Provider value={b}><div key={b.id}>{chapter.screen(n, b)}</div></Chosen.Provider></Running.Provider>
             <div className="gt-cursor" data-hide={!step.point || undefined} style={{ transform: `translate(${cam.cx}px, ${cam.cy}px)` }}>
               {step.click && <i key={`${c}-${n}`} />}
               <svg width="26" height="26" viewBox="0 0 24 24"><path d="M4 2l16 9.5-7 1.6L9.4 20z" fill="#17132f" stroke="#fff" strokeWidth="1.6" strokeLinejoin="round" /></svg>

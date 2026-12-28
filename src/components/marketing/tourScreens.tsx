@@ -1,5 +1,6 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Bot, CalendarCheck, Check, Globe, Headset, LayoutDashboard, Loader2, MapPin, MessageCircle, Newspaper, Play, Plus, Search, Send, ShoppingBag, Sparkles, Users, WandSparkles, Briefcase } from 'lucide-react';
+import type { Business } from './tourBusinesses';
 
 /*
  * The screens of the two guided tours: RUNVAX's own pages rebuilt small, with sample data, so they can be typed in, clicked and zoomed.
@@ -7,10 +8,13 @@ import { Bot, CalendarCheck, Check, Globe, Headset, LayoutDashboard, Loader2, Ma
  * change them together. `data-t` names the parts the camera and the cursor can go to.
  */
 export interface Step { say: string; look?: string; point?: string; click?: boolean; zoom?: number; ms?: number }
-export interface Chapter { id: string; title: string; text: string; url: (n: number) => string; steps: Step[]; screen: (n: number) => ReactNode }
+export interface Chapter { id: string; title: string; text: string; url: (n: number, b: Business) => string; steps: Step[]; screen: (n: number, b: Business) => ReactNode }
 
 /** Whether the tour is running, so typing stops when it is paused. */
 export const Running = createContext(true);
+/** The business the visitor chose, for the parts every screen shares. */
+export const Chosen = createContext<Business | null>(null);
+const useName = () => useContext(Chosen)?.name ?? '';
 
 /** Types its text out while `on`, starting `after` letters' time later; shows all of it once `done`. */
 function Type({ text, on, done, speed = 42, after = 0, hint }: { text: string; on: boolean; done: boolean; speed?: number; after?: number; hint?: string }) {
@@ -35,6 +39,7 @@ const MENU = [
 ] as const;
 
 function App({ on, title, sub, action, children }: { on: string; title: string; sub?: string; action?: ReactNode; children: ReactNode }) {
+  const name = useName();
   return (
     <div className="gt-app">
       <aside>
@@ -45,7 +50,7 @@ function App({ on, title, sub, action, children }: { on: string; title: string; 
         ))}
       </aside>
       <div className="gt-main">
-        <div className="gt-top"><i>S</i><b>Sample Dental Studio</b><em>D</em></div>
+        <div className="gt-top"><i>S</i><b>{name}</b><em>D</em></div>
         <div className="gt-head"><div><h4>{title}</h4>{sub && <p>{sub}</p>}</div>{action}</div>
         {children}
       </div>
@@ -54,7 +59,8 @@ function App({ on, title, sub, action, children }: { on: string; title: string; 
 }
 
 function Site({ children }: { children: ReactNode }) {
-  return <div className="gt-site"><div className="gt-site-bar"><b>Sample Dental Studio</b><span>Services</span><span>Blog</span><span>Contact</span></div>{children}</div>;
+  const b = useContext(Chosen);
+  return <div className="gt-site" style={{ '--site': b?.colour } as CSSProperties}><div className="gt-site-bar"><b>{b?.name}</b><span>Services</span><span>Blog</span><span>Contact</span></div>{children}</div>;
 }
 
 const Btn = ({ t, children }: { t?: string; children: ReactNode }) => <span className="gt-btn" data-t={t}>{children}</span>;
@@ -64,15 +70,12 @@ const Row = ({ title, sub, side, t, fresh }: { title: string; sub: string; side:
 /* ---------- Tour one: AI employees ---------- */
 
 const BUILD = ['Reading your website', 'Understanding the job', 'Writing its role and instructions', 'Choosing its skills', 'Final checks'];
-const POSTS = [
-  ['How often should your family have a check-up?', '14 Dec 2026, 09:00'],
-  ['Teeth whitening: what to expect at your first visit', '18 Dec 2026, 09:00'],
-  ['Braces or clear aligners? Questions to ask', '21 Dec 2026, 09:00'],
-  ['What to do about a chipped tooth', '28 Dec 2026, 09:00'],
-] as const;
+const DATES = ['14 Dec 2026, 09:00', '18 Dec 2026, 09:00', '21 Dec 2026, 09:00', '28 Dec 2026, 09:00'];
+/** Newest first, as the app and the website list them. */
+const posts = (b: Business) => b.posts.map((t, i) => [t, DATES[i]] as const).reverse();
 
-function receptionist(n: number) {
-  if (n === 0) return <Overview />;
+function receptionist(n: number, b: Business) {
+  if (n === 0) return <Overview b={b} />;
   if (n <= 3) return (
     <App on="Create AI Employee" title="Create AI Employee" sub="Describe the responsibility. You review the proposed setup.">
       <section className="gt-card">
@@ -86,9 +89,9 @@ function receptionist(n: number) {
       </section>
       <section className="gt-card" data-t="form">
         <h5>2. Tell it about your business</h5>
-        <div className="gt-field gt-tall"><Type text="We are a dental clinic, open Monday to Saturday. Answer patients’ questions and book their visits." on={n === 2} done={n > 2} speed={38} after={10} /></div>
+        <div className="gt-field gt-tall"><Type text={b.about} on={n === 2} done={n > 2} speed={38} after={10} /></div>
         <h5>Your website</h5>
-        <div className="gt-field"><Type text="sampledental.com" on={n === 2} done={n > 2} speed={45} after={92} /></div>
+        <div className="gt-field"><Type text={b.site} on={n === 2} done={n > 2} speed={45} after={92} /></div>
         <Btn t="build"><Sparkles size={15} /> Build my agent</Btn>
       </section>
     </App>
@@ -103,7 +106,7 @@ function receptionist(n: number) {
     <App on="Create AI Employee" title="Review your AI Receptionist">
       <section className="gt-card" data-t="review">
         <h5>Agent name</h5><div className="gt-field">Front Desk</div>
-        <h5>Role</h5><div className="gt-field gt-tall">Welcome patients, answer from the clinic’s own information, and book visits.</div>
+        <h5>Role</h5><div className="gt-field gt-tall">{b.role}</div>
         <h5>Skills</h5><div className="gt-chips"><span>Answers from your information</span><span>Lead capture</span><span>Appointment booking</span><span>Hand over to a person</span></div>
         <Btn t="save"><Check size={15} /> Save agent</Btn>
       </section>
@@ -117,25 +120,25 @@ function receptionist(n: number) {
   );
   return (
     <Site>
-      <div className="gt-hero"><h4>Healthy teeth, happy family</h4><p>Dental care for all ages.</p></div>
+      <div className="gt-hero"><h4>{b.headline}</h4><p>{b.tagline}</p></div>
       <div className="gt-chat" data-t="chat">
         <p><Headset size={16} /> Front Desk <small>21:14</small></p>
-        <div><span className="gt-in">Do you do teeth whitening? Can I come on Friday?</span>
-          <span className="gt-out" style={{ animationDelay: '1.1s' }}>Yes, it takes about 60 minutes. Friday 10:00 or 14:30?</span>
-          {n > 8 && <><span className="gt-in" style={{ animationDelay: '.3s' }}>10:00 please. I’m Ada.</span><span className="gt-ok" style={{ animationDelay: '1.4s' }}><CalendarCheck size={15} /> Visit booked. Lead saved in your CRM.</span></>}
+        <div><span className="gt-in">{b.ask}</span>
+          <span className="gt-out" style={{ animationDelay: '1.1s' }}>{b.answer}</span>
+          {n > 8 && <><span className="gt-in" style={{ animationDelay: '.3s' }}>{b.choose}</span><span className="gt-ok" style={{ animationDelay: '1.4s' }}><CalendarCheck size={15} /> {b.booked}. Lead saved in your CRM.</span></>}
         </div>
       </div>
     </Site>
   );
 }
 
-function visibility(n: number) {
+function visibility(n: number, b: Business) {
   if (n <= 3) return (
     <App on="Visibility Agent" title="Content & Publishing" sub="Your agent’s articles, and where each one goes.">
       <section className="gt-card" data-t="list"><h5>Articles</h5>
-        {[...POSTS].reverse().map(([t, d], i) => {
+        {posts(b).map(([t, d], i) => {
           const waiting = i === 0 && n < 3;
-          return <Row key={t} t={i === 0 ? 'newest' : undefined} title={t} sub={waiting ? 'Written by Sample Dental Visibility' : `Published ${d}`} fresh={i === 0 && n === 3}
+          return <Row key={t} t={i === 0 ? 'newest' : undefined} title={t} sub={waiting ? 'Written by your Visibility Agent' : `Published ${d}`} fresh={i === 0 && n === 3}
             side={waiting ? <>{n < 2 && <Pill c="amber">Waiting for you</Pill>}{n === 2 && <Btn t="approve"><Check size={14} /> Approve</Btn>}</> : <Pill c="green">Published</Pill>} />;
         })}
       </section>
@@ -144,23 +147,23 @@ function visibility(n: number) {
   return (
     <Site>
       <div className="gt-blog"><h4>From our blog</h4>
-        <div>{[...POSTS].reverse().map(([t, d], i) => <article key={t} data-t={i === 0 ? 'post' : undefined}><i data-k={i} /><time>{d}</time><b>{t}</b><small>Read more →</small></article>)}</div>
+        <div>{posts(b).map(([t, d], i) => <article key={t} data-t={i === 0 ? 'post' : undefined}><i data-k={i} /><time>{d}</time><b>{t}</b><small>Read more →</small></article>)}</div>
       </div>
     </Site>
   );
 }
 
-function Overview() {
+function Overview({ b }: { b: Business }) {
   return (
     <App on="Workforce Overview" title="Workforce Overview" sub="What your AI employees are doing for this workspace." action={<Btn t="create"><Plus size={15} /> Create AI Employee</Btn>}>
       <section className="gt-card" data-t="results"><h5>Results, last 30 days</h5>
         <div className="gt-kpis">{[['Leads captured', 18], ['Visitor conversations', 64], ['Articles published', 4], ['Campaign replies', 9]].map(([l, v]) => <div key={l}><small>{l}</small><b>{v}</b></div>)}</div></section>
       <section className="gt-card" data-t="activity"><h5>Recent activity</h5>
-        <Row title="Booked a visit and captured a lead" sub="Front Desk · Ada Okafor" side={<Pill c="green">Completed</Pill>} />
-        <Row title="Published an article" sub="Sample Dental Visibility · What to do about a chipped tooth" side={<Pill c="green">Completed</Pill>} />
+        <Row title="Captured a lead and made a booking" sub="Front Desk · Ada Okafor" side={<Pill c="green">Completed</Pill>} />
+        <Row title="Published an article" sub={`Visibility Agent · ${b.posts[3]}`} side={<Pill c="green">Completed</Pill>} />
         <Row title="Answered a visitor" sub="Front Desk · Chidi Nwosu" side={<Pill c="green">Completed</Pill>} /></section>
       <section className="gt-card" data-t="needs"><h5>Needs you</h5>
-        <Row title="Article waiting for your approval" sub="Sample Dental Visibility · Five habits that protect children’s teeth" side={<Pill c="amber">Waiting for you</Pill>} /></section>
+        <Row title="Article waiting for your approval" sub={`Visibility Agent · ${b.next}`} side={<Pill c="amber">Waiting for you</Pill>} /></section>
     </App>
   );
 }
@@ -168,7 +171,7 @@ function Overview() {
 const AGENTS: Chapter[] = [
   {
     id: 'receptionist', title: 'Create an AI Receptionist', text: 'It answers customers and books them in, even at night.',
-    url: (n) => (n === 0 ? 'runvax.com/overview' : n < 6 ? 'runvax.com/agents/new' : n < 8 ? 'runvax.com/agents' : 'sampledental.com'), screen: receptionist,
+    url: (n, b) => (n === 0 ? 'runvax.com/overview' : n < 6 ? 'runvax.com/agents/new' : n < 8 ? 'runvax.com/agents' : b.site), screen: receptionist,
     steps: [
       { say: 'Click “Create AI Employee”.', point: 'create', click: true, ms: 4200 },
       { say: 'Choose the job. Here, a receptionist.', look: 'pick', point: 'pick', click: true, zoom: 1.35, ms: 3800 },
@@ -179,12 +182,12 @@ const AGENTS: Chapter[] = [
       { say: 'Switch it on.', look: 'switch', point: 'switch', click: true, zoom: 1.4, ms: 3600 },
       { say: 'Paste one line on your website. That’s the setup done.', look: 'deploy', zoom: 1.35, ms: 4600 },
       { say: 'A customer writes at 21:14. It answers straight away.', look: 'chat', zoom: 1.5, ms: 5000 },
-      { say: 'It books the visit and saves the lead for you.', look: 'chat', zoom: 1.5, ms: 5600 },
+      { say: 'It makes the booking and saves the lead for you.', look: 'chat', zoom: 1.5, ms: 5600 },
     ],
   },
   {
     id: 'visibility', title: 'Get found online', text: 'The Visibility Agent writes posts and publishes them on your website.',
-    url: (n) => (n < 4 ? 'runvax.com/visibility/content' : 'sampledental.com/blog'), screen: visibility,
+    url: (n, b) => (n < 4 ? 'runvax.com/visibility/content' : `${b.site}/blog`), screen: visibility,
     steps: [
       { say: 'The Visibility Agent writes posts for you, on a schedule.', ms: 5000 },
       { say: 'A new one is ready. It waits for your approval.', look: 'newest', zoom: 1.45, ms: 4400 },
@@ -196,7 +199,7 @@ const AGENTS: Chapter[] = [
   },
   {
     id: 'report', title: 'See what they did', text: 'One report shows the work of every AI employee.',
-    url: () => 'runvax.com/overview', screen: () => <Overview />,
+    url: () => 'runvax.com/overview', screen: (_, b) => <Overview b={b} />,
     steps: [
       { say: 'Open the Workforce Overview any time.', ms: 4600 },
       { say: 'See the results: leads, conversations, posts and replies.', look: 'results', zoom: 1.35, ms: 5600 },
@@ -208,31 +211,29 @@ const AGENTS: Chapter[] = [
 
 /* ---------- Tour two: from campaign to customer ---------- */
 
-const PROMPT = 'Promote our teeth whitening to adults in the city. I want appointment enquiries.';
-
 /** The campaign's own public page, small beside the editor or full size. `fill` is how far the visitor has got. */
-function Page({ fill = 0 }: { fill?: 0 | 1 | 2 }) {
+function Page({ b, fill = 0 }: { b: Business; fill?: 0 | 1 | 2 }) {
   return (
     <div className="gt-lp">
-      <div><b>Sample Dental Studio</b><h4>A brighter smile in one visit</h4><p>Safe teeth whitening by qualified dentists. About 60 minutes.</p></div>
+      <div><b>{b.name}</b><h4>{b.offer}</h4><p>{b.offerText}</p></div>
       <div className="gt-lp-form" data-t="lead">
-        <b>Book your visit</b>
+        <b>{b.form}</b>
         <span><Type hint="Your name" text="Ben Carter" on={fill === 1} done={fill === 2} speed={65} after={14} /></span>
         <span><Type hint="Email" text="ben@example.test" on={fill === 1} done={fill === 2} speed={65} after={26} /></span>
         <span><Type hint="When suits you?" text="Friday morning, if possible" on={fill === 1} done={fill === 2} speed={60} after={46} /></span>
-        <em data-t="book">Request an appointment</em>
+        <em data-t="book">Send my request</em>
       </div>
     </div>
   );
 }
 
-function describe(n: number) {
+function describe(n: number, b: Business) {
   if (n <= 1) return (
     <App on="Campaign Studio" title="Landing pages" sub="Describe it, and RUNVAX writes the page and the form.">
       <section className="gt-card" data-t="prompt"><h5>Create a landing page</h5>
-        <div className="gt-field gt-tall"><Type text={PROMPT} on={n === 0} done={n > 0} speed={45} /></div>
+        <div className="gt-field gt-tall"><Type text={b.prompt} on={n === 0} done={n > 0} speed={45} /></div>
         <Btn t="page"><Sparkles size={15} /> Create page</Btn></section>
-      <section className="gt-card"><h5>Your pages</h5><Row title="Free check-up week" sub="Published" side={<Pill c="green">Published</Pill>} /></section>
+      <section className="gt-card"><h5>Your pages</h5><Row title={b.oldPage} sub="Published" side={<Pill c="green">Published</Pill>} /></section>
     </App>
   );
   if (n === 2) return (
@@ -241,35 +242,35 @@ function describe(n: number) {
     </App>
   );
   if (n <= 4) return (
-    <App on="Campaign Studio" title="Landing page" sub="Teeth whitening" action={n === 3 ? <Btn t="publish"><Globe size={15} /> Publish</Btn> : <Pill c="green">● Published</Pill>}>
-      <div data-t="preview" className="gt-preview"><Page /></div>
+    <App on="Campaign Studio" title="Landing page" sub={b.service} action={n === 3 ? <Btn t="publish"><Globe size={15} /> Publish</Btn> : <Pill c="green">● Published</Pill>}>
+      <div data-t="preview" className="gt-preview"><Page b={b} /></div>
     </App>
   );
-  return <Page />;
+  return <Page b={b} />;
 }
 
-const LEADS = [['Ada Okafor', 'Check-up', 'AI Receptionist', '27 Dec, 21:16'], ['Dana Lee', 'Braces', 'Website form', '26 Dec, 15:40'], ['Chidi Nwosu', 'Check-up', 'Manual', '23 Dec, 10:05']];
+const LEADS = [['Ada Okafor', 'AI Receptionist', '27 Dec, 21:16'], ['Dana Lee', 'Website form', '26 Dec, 15:40'], ['Chidi Nwosu', 'Manual', '23 Dec, 10:05']];
 
-function capture(n: number) {
-  if (n <= 1) return <Page fill={n === 0 ? 1 : 2} />;
+function capture(n: number, b: Business) {
+  if (n <= 1) return <Page b={b} fill={n === 0 ? 1 : 2} />;
   return (
     <App on="CRM" title="Leads" sub="Every enquiry from every channel." action={<Btn>Add lead</Btn>}>
       <section className="gt-card gt-table"><div className="gt-tr gt-th"><span>Contact</span><span>Service</span><span>Source</span><span>Status</span><span>Added</span></div>
-        <div className="gt-tr" data-t="new" data-fresh><span><b>Ben Carter</b></span><span>Teeth whitening</span><span>Campaign</span><span><Pill c="amber">New</Pill></span><span>28 Dec, 09:12</span></div>
-        {LEADS.map(([a, b, c, d]) => <div className="gt-tr" key={a}><span><b>{a}</b></span><span>{b}</span><span>{c}</span><span><Pill c="violet">Contacted</Pill></span><span>{d}</span></div>)}
+        <div className="gt-tr" data-t="new" data-fresh><span><b>Ben Carter</b></span><span>{b.service}</span><span>Campaign</span><span><Pill c="amber">New</Pill></span><span>28 Dec, 09:12</span></div>
+        {LEADS.map(([a, c, d], i) => <div className="gt-tr" key={a}><span><b>{a}</b></span><span>{b.otherServices[i]}</span><span>{c}</span><span><Pill c="violet">Contacted</Pill></span><span>{d}</span></div>)}
       </section>
     </App>
   );
 }
 
-function convert(n: number) {
+function convert(n: number, b: Business) {
   if (n <= 3) return (
-    <App on="CRM" title="Ben Carter" sub="Teeth whitening · from your campaign page" action={<Pill c={n === 3 ? 'violet' : 'amber'}>{n === 3 ? 'Replied' : 'Following up'}</Pill>}>
+    <App on="CRM" title="Ben Carter" sub={`${b.service} · from your campaign page`} action={<Pill c={n === 3 ? 'violet' : 'amber'}>{n === 3 ? 'Replied' : 'Following up'}</Pill>}>
       <section className="gt-card" data-t="line"><h5>Timeline</h5>
         <Row t="e0" title="New lead. Follow-up started" sub="28 Dec, 09:12 · New enquiry follow-up" side={<Pill c="green">Automatic</Pill>} />
-        {n >= 1 && <Row t="e1" fresh={n === 1} title="Email sent: “Your whitening visit, Ben”" sub="28 Dec, 09:20 · Hi Ben, thanks for asking about whitening. Friday 10:00 is free…" side={<Pill c="green">Sent</Pill>} />}
-        {n >= 2 && <Row t="e2" fresh={n === 2} title="No reply yet. Second email sent" sub="30 Dec, 09:20 · Hi Ben, would you still like the Friday visit?" side={<Pill c="green">Sent</Pill>} />}
-        {n >= 3 && <Row t="e3" fresh title="Ben replied: “Yes please, book me in.”" sub="30 Dec, 11:03 · Follow-ups stopped" side={<Pill c="violet">Reply</Pill>} />}
+        {n >= 1 && <Row t="e1" fresh={n === 1} title={`Email sent: “${b.subject}”`} sub={`28 Dec, 09:20 · ${b.first}`} side={<Pill c="green">Sent</Pill>} />}
+        {n >= 2 && <Row t="e2" fresh={n === 2} title="No reply yet. Second email sent" sub={`30 Dec, 09:20 · ${b.second}`} side={<Pill c="green">Sent</Pill>} />}
+        {n >= 3 && <Row t="e3" fresh title={`Ben replied: “${b.reply}”`} sub="30 Dec, 11:03 · Follow-ups stopped" side={<Pill c="violet">Reply</Pill>} />}
       </section>
     </App>
   );
@@ -277,7 +278,7 @@ function convert(n: number) {
     <App on="CRM" title="Sales pipeline" sub="What you might sell, to whom, and how far along it is.">
       <div className="gt-board" data-t="board" data-won={n === 5 || undefined}>
         {['New', 'Contacted', 'Proposal', 'Won'].map((s) => <div key={s} data-t={s === 'Won' ? 'won' : undefined}><b>{s}</b></div>)}
-        <p data-t="deal"><b>Ben Carter</b><small>Teeth whitening</small><em>₦150,000</em></p>
+        <p data-t="deal"><b>Ben Carter</b><small>{b.service}</small><em>{b.price}</em></p>
       </div>
     </App>
   );
@@ -286,7 +287,7 @@ function convert(n: number) {
 const CAMPAIGN: Chapter[] = [
   {
     id: 'describe', title: 'Describe your campaign', text: 'RUNVAX creates the landing page and the form.',
-    url: (n) => (n < 5 ? 'runvax.com/campaign-studio' : 'runvax.com/c/teeth-whitening'), screen: describe,
+    url: (n, b) => (n < 5 ? 'runvax.com/campaign-studio' : `runvax.com/c/${b.slug}`), screen: describe,
     steps: [
       { say: 'Say what you want to promote, in plain words.', look: 'prompt', point: 'prompt', zoom: 1.35, ms: 6000 },
       { say: 'Click “Create page”.', look: 'prompt', point: 'page', click: true, zoom: 1.35, ms: 3200 },
@@ -298,10 +299,10 @@ const CAMPAIGN: Chapter[] = [
   },
   {
     id: 'capture', title: 'Leads go to your CRM', text: 'Someone fills the form, and they appear in your list.',
-    url: (n) => (n < 2 ? 'runvax.com/c/teeth-whitening' : 'runvax.com/crm/leads'), screen: capture,
+    url: (n, b) => (n < 2 ? `runvax.com/c/${b.slug}` : 'runvax.com/crm/leads'), screen: capture,
     steps: [
       { say: 'Ben sees your page and fills in the form.', look: 'lead', point: 'lead', zoom: 1.4, ms: 5400 },
-      { say: 'He asks for an appointment.', look: 'lead', point: 'book', click: true, zoom: 1.4, ms: 3400 },
+      { say: 'He sends his request.', look: 'lead', point: 'book', click: true, zoom: 1.4, ms: 3400 },
       { say: 'He is in your CRM straight away. Nothing to copy.', ms: 5000 },
       { say: 'You see who, what they want, where from and when.', look: 'new', zoom: 1.3, ms: 5400 },
     ],
@@ -321,6 +322,6 @@ const CAMPAIGN: Chapter[] = [
 ];
 
 export const TOURS = {
-  agents: { chapters: AGENTS, end: 'Create your first AI employee', text: 'Start free. No card needed.' },
-  campaign: { chapters: CAMPAIGN, end: 'Start your first campaign', text: 'Start free. No card needed.' },
+  agents: { first: 'property', chapters: AGENTS, end: 'Create your first AI employee', text: 'Start free. No card needed.' },
+  campaign: { first: 'training', chapters: CAMPAIGN, end: 'Start your first campaign', text: 'Start free. No card needed.' },
 };
