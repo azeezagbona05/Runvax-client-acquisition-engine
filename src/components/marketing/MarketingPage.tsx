@@ -58,11 +58,11 @@ export default function MarketingPage({ pricing }: { pricing: HomePricing }) {
             <p className="mk-pill">One Platform. Everything Your Business Needs to Grow.</p>
             <h1>
               {/* Phones say it in fewer words. */}
-              <span className="mk-narrow">Find customers.<br />Win them with <em>AI.</em></span>
+              <span className="mk-say">Find customers.<br />Win them with <em>AI.</em></span>
               <span className="mk-wide">{HEADLINE.map((word, i) => <Fragment key={i}><span className="mk-w" style={{ '--i': i } as CSSProperties}>{word}</span>{' '}</Fragment>)}
               <span className="mk-accent">Powered by AI Agents.</span></span>
             </h1>
-            <p className="mk-sub"><span className="mk-narrow">RUNVAX is an AI team for your business. It finds people to sell to, answers them day and night, and follows up until they reply.</span><span className="mk-wide">Find prospects. Launch campaigns. Automate customer conversations. Convert leads. Increase your online visibility. Manage everything from one intelligent platform.</span></p>
+            <p className="mk-sub"><span className="mk-say">RUNVAX is an AI team for your business. It finds people to sell to, answers them day and night, and follows up until they reply.</span><span className="mk-wide">Find prospects. Launch campaigns. Automate customer conversations. Convert leads. Increase your online visibility. Manage everything from one intelligent platform.</span></p>
             <div className="mk-row mk-center">
               <Link href={SIGNUP} className="mk-btn mk-btn-primary mk-btn-lg">Get Started Free <ArrowRight size={18} aria-hidden /></Link>
               <a href="#platform" className="mk-btn mk-btn-ghost mk-btn-lg">Explore Platform</a>

@@ -459,7 +459,7 @@ html[data-mk-light] .mk-enterprise .mk-btn-light { background: linear-gradient(1
 }
 
 /* ---------- Phones: the page behaves like an app ---------- */
-.mk-tabbar, .mk-sheet-wrap, .pt, .pl, .mk-narrow, .mk-price-more { display: none; }
+.mk-tabbar, .mk-sheet-wrap, .pt, .pl, .mk-say, .mk-price-more { display: none; }
 
 @media (max-width: 759px) {
   /* Top bar: the name, the theme button and one quiet action. Everything else lives in the tab bar. */
@@ -502,7 +502,7 @@ html[data-mk-light] .mk-enterprise .mk-btn-light { background: linear-gradient(1
   .mk[data-motion] .mk-hero-copy { transform: none; opacity: 1; }
   .mk .mk-hero h1 { font-size: clamp(2.1rem, 10.4vw, 2.7rem); line-height: 1.05; }
   .mk .mk-hero .mk-wide { display: none; }
-  .mk .mk-hero .mk-narrow { display: inline; }
+  .mk .mk-hero .mk-say { display: inline; }
   .mk .mk-hero h1 em { font-style: normal; color: var(--lav); }
 
   /* What RUNVAX does, as a day of work arriving line by line. */
