@@ -39,16 +39,16 @@ export default function BlogList({ posts }: { posts: Post[] }) {
     <>
       <label className="md:hidden flex items-center justify-between gap-3 mb-3 text-sm text-gray-500 dark:text-gray-400">
         Topic
-        <select value={topic} onChange={(e) => { setTopic(e.target.value); setCount(FIRST); }} className="min-h-[44px] max-w-[70%] rounded-xl border border-gray-200 dark:border-gray-800 px-3 text-base font-semibold">
-          <option value="">All articles</option>
-          {topics.map((c) => <option key={c} value={c}>{c}</option>)}
+        <select value={topic} onChange={(e) => { setTopic(e.target.value); setCount(FIRST); }} className="mk-topic min-h-[44px] max-w-[70%] rounded-xl border px-3 text-base font-semibold">
+          <option value="" className="!bg-white !text-gray-900">All articles</option>
+          {topics.map((c) => <option key={c} value={c} className="!bg-white !text-gray-900">{c}</option>)}
         </select>
       </label>
 
-      <div className="md:space-y-8 max-md:divide-y max-md:divide-gray-200 max-md:dark:divide-gray-800">
+      <div className="md:space-y-8">
         {posts.map((post) => (
           <Link key={post.slug} href={`/blog/${post.slug}`} prefetch={false} className={`group ${onPhone.has(post.slug) ? 'block' : 'hidden md:block'}`}>
-            <article className="max-md:flex max-md:items-center max-md:gap-3 max-md:py-3.5 md:border border-gray-200 dark:border-gray-800 md:rounded-2xl md:p-6 md:hover:border-blue-300 md:dark:hover:border-blue-700 md:hover:shadow-md transition-all duration-200">
+            <article className="max-md:flex max-md:items-center max-md:gap-3 max-md:py-3.5 max-md:border-b max-md:!border-[var(--line)] md:border border-gray-200 dark:border-gray-800 md:rounded-2xl md:p-6 md:hover:border-blue-300 md:dark:hover:border-blue-700 md:hover:shadow-md transition-all duration-200">
               <div className="hidden md:flex items-center gap-3 mb-3">
                 <span className={`text-xs font-medium px-2.5 py-1 rounded-full ${CATEGORY_COLORS[post.category] ?? CATEGORY_COLORS['Guide']}`}>
                   {post.category}
@@ -81,7 +81,7 @@ export default function BlogList({ posts }: { posts: Post[] }) {
       </div>
 
       {inTopic.length > count && (
-        <button type="button" onClick={() => setCount((n) => n + FIRST)} className="md:hidden w-full min-h-[48px] mt-2 rounded-2xl border border-gray-200 dark:border-gray-800 font-semibold text-blue-600 dark:text-blue-400">
+        <button type="button" onClick={() => setCount((n) => n + FIRST)} className="md:hidden w-full min-h-[48px] mt-4 rounded-2xl border !border-[var(--line)] font-semibold text-blue-600 dark:text-blue-400">
           Show more
         </button>
       )}

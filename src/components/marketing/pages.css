@@ -57,3 +57,6 @@ html[data-mk-light] .mk .mk-doc :is(a, button)[class*='bg-gray-800'] { backgroun
   .mk .mk-doc main .grid > .p-5 { padding: 14px 18px; }
   .mk .mk-doc main .grid > .p-5 h3 { margin: 0; }
 }
+
+/* Blog list on phones: the topic picker follows the page theme (globals.css forces selects white). */
+.mk-topic.mk-topic { border-color: var(--line) !important; background: var(--panel) !important; color: var(--text) !important; }
