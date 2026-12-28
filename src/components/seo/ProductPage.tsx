@@ -48,7 +48,7 @@ export default function ProductPageView({ path }: { path: string }) {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd(p)) }} />
       <main className="min-h-screen bg-gray-950 text-white">
         <div className="max-w-4xl mx-auto px-4 py-16">
-          <nav aria-label="Breadcrumb" className="text-xs text-gray-500 mb-8">
+          <nav aria-label="Breadcrumb" className="mk-phone-cut text-xs text-gray-500 mb-8">
             <Link href="/" className="hover:text-gray-300">Home</Link>
             {p.path !== '/ai-agents' && <> / <Link href="/ai-agents" className="hover:text-gray-300">AI agents</Link></>} / <span className="text-gray-400">{p.name}</span>
           </nav>
@@ -58,16 +58,16 @@ export default function ProductPageView({ path }: { path: string }) {
             <h1 className="text-4xl md:text-5xl font-bold mb-6 leading-tight">{p.h1}<br /><span className="text-indigo-400">{p.h1Accent}</span></h1>
             <p className="text-gray-400 text-lg max-w-2xl mx-auto mb-8">{p.lead}</p>
             <a href="/auth/signup" className="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-500 transition-colors text-white font-semibold px-8 py-4 rounded-xl text-lg">Start free &rarr;</a>
-            <p className="text-xs text-gray-500 mt-4">{TAGLINE}</p>
+            <p className="mk-phone-cut text-xs text-gray-500 mt-4">{TAGLINE}</p>
           </header>
 
-          <section className="mb-14 bg-gray-900 border border-gray-800 rounded-2xl p-8">
+          <section className="mk-phone-cut mb-14 bg-gray-900 border border-gray-800 rounded-2xl p-8">
             <h2 className="text-2xl font-bold mb-3">What is the {p.name === 'AI agents' ? 'RUNVAX platform' : `RUNVAX ${p.name}`}?</h2>
             <p className="text-gray-300 leading-relaxed">{p.definition}</p>
             <p className="text-xs text-gray-500 mt-4">Part of: {p.pillar}</p>
           </section>
 
-          <section className="mb-14">
+          <section className="mk-phone-cut mb-14">
             <h2 className="text-2xl font-bold mb-6 text-center">The problem it solves</h2>
             <ul className="space-y-3">
               {p.problems.map((x) => <li key={x} className="bg-gray-900 border border-gray-800 rounded-2xl px-5 py-4 text-gray-300 text-sm">{x}</li>)}
@@ -92,24 +92,24 @@ export default function ProductPageView({ path }: { path: string }) {
               {p.capabilities.map((c) => (
                 <div key={c.t} className="bg-gray-900 border border-gray-800 rounded-2xl p-5">
                   <h3 className="font-semibold text-indigo-400 mb-1">{c.t}</h3>
-                  <p className="text-gray-400 text-sm">{c.d}</p>
+                  <p className="mk-phone-cut text-gray-400 text-sm">{c.d}</p>
                 </div>
               ))}
             </div>
           </section>
 
-          <section className="mb-14 bg-gray-900 border border-gray-800 rounded-2xl p-8">
+          <section className="mk-phone-cut mb-14 bg-gray-900 border border-gray-800 rounded-2xl p-8">
             <h2 className="text-2xl font-bold mb-3">How it is different</h2>
             <p className="text-gray-300 leading-relaxed">{p.distinct}</p>
           </section>
 
-          <section className="mb-14 text-sm text-gray-400 leading-relaxed">
+          <section className="mk-phone-cut mb-14 text-sm text-gray-400 leading-relaxed">
             <span className="font-semibold text-gray-300">Related:</span>{' '}
             {related.map((r, i) => <span key={r.path}>{i > 0 && ' · '}<Link href={r.path} className={link}>{r.name}</Link></span>)}
             {extra.map((r) => <span key={r}> · <Link href={r} className={link}>{label(r)}</Link></span>)}
           </section>
 
-          <section className="mb-14">
+          <section className="mk-phone-cut mb-14">
             <h2 className="text-2xl font-bold mb-6 text-center">Questions</h2>
             <div className="space-y-4">
               {p.faqs.map((f) => (

@@ -454,20 +454,21 @@ html[data-mk-light] .mk-enterprise .mk-btn-light { background: linear-gradient(1
   .mk .mk-consult ol p { display: none; }
 
   /* Swipe instead of a long stack; the next card peeks in. */
-  .mk .mk-audiences, .mk .mk-prices { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; margin-inline: -20px; padding: 2px 20px; scroll-padding-inline: 20px; }
-  .mk .mk-audiences > div, .mk .mk-prices > .mk-price { flex: 0 0 84%; scroll-snap-align: start; }
-  .mk .mk-prices > .mk-price:first-child { order: 1; } /* paid plans first, Free at the end */
+  .mk .mk-audiences { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; margin-inline: -20px; padding: 2px 20px; scroll-padding-inline: 20px; }
+  .mk .mk-audiences > div { flex: 0 0 84%; scroll-snap-align: start; }
 }
 
 /* ---------- Phones: the page behaves like an app ---------- */
-.mk-tabbar, .mk-sheet-wrap, .mk-quick { display: none; }
+.mk-tabbar, .mk-sheet-wrap, .mk-tour-switch, .mk-price-more, .gt-chrome select, .gt-now { display: none; }
 
 @media (max-width: 759px) {
-  /* Top bar: the name and one quiet action. Everything else lives in the tab bar. */
+  /* Top bar: the name, the theme button and one quiet action. Everything else lives in the tab bar. */
   .mk .mk-header { padding-top: env(safe-area-inset-top); }
   .mk .mk-header-in { min-height: 56px; height: 56px; }
   .mk .mk-logo { font-size: 1rem; }
-  .mk .mk-header-cta > :not(.mk-login), .mk .mk-mobile { display: none; }
+  .mk .mk-header-cta > :not(.mk-login, .mk-icon-btn), .mk .mk-mobile { display: none; }
+  .mk .mk-header-cta .mk-icon-btn { width: 40px; height: 40px; border-radius: 99px; background: var(--panel); }
+  .mk-header::after { display: none; }
   .mk .mk-header-cta .mk-login { display: inline-flex; align-items: center; min-height: 36px; padding: 0 16px; border: 1px solid var(--line); border-radius: 99px; background: var(--panel); font-size: .85rem; font-weight: 600; }
 
   .mk .mk-tabbar { display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; z-index: 46; left: 0; right: 0; bottom: 0; padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
@@ -487,46 +488,65 @@ html[data-mk-light] .mk-enterprise .mk-btn-light { background: linear-gradient(1
   .mk-sheet-head b { margin-right: auto; font-size: 1.15rem; }
   .mk .mk-sheet-head button { display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 99px; background: var(--panel); cursor: pointer; }
   .mk-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-  .mk .mk-tiles a, .mk .mk-quick a { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 4px; border-radius: 18px; background: var(--panel); font-size: .8rem; font-weight: 600; text-align: center; }
-  .mk-tiles i, .mk-quick i { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 14px; background: linear-gradient(135deg, var(--violet), var(--purple)); color: #fff; }
+  .mk .mk-tiles a { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 4px; border-radius: 18px; background: var(--panel); font-size: .8rem; font-weight: 600; text-align: center; }
+  .mk-tiles i { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 14px; background: linear-gradient(135deg, var(--violet), var(--purple)); color: #fff; }
   .mk-rows { margin-top: 12px; border-radius: 18px; background: var(--panel); overflow: hidden; }
   .mk .mk-rows a { display: flex; align-items: center; justify-content: space-between; min-height: 46px; padding: 0 16px; font-size: .92rem; }
   .mk-rows a + a { border-top: 1px solid var(--line); }
   .mk-rows svg { color: var(--muted); }
-  .mk-sheet-cta { display: grid; grid-template-columns: 1fr 1.6fr; gap: 8px; margin-top: 12px; }
-  .mk .mk-sheet-cta .mk-btn { justify-content: center; }
 
-  /* Opening screen: title, one button, three shortcuts. Calm background, no desktop screenshot. */
+  /* Opening screen: title and one button. Calm background, no desktop screenshot. */
   .mk .mk-hero { padding-top: calc(76px + env(safe-area-inset-top)); padding-bottom: 8px; }
   .mk .mk-hero :is(.mk-scene, .mk-glow, .mk-stage, .mk-fine), .mk .mk-hero-copy .mk-btn-ghost { display: none; }
   .mk .mk-hero-copy { text-align: left; justify-items: stretch; gap: 14px; }
+  .mk[data-motion] .mk-hero-copy { transform: none; opacity: 1; }
   .mk .mk-hero h1 { font-size: 1.95rem; }
   .mk .mk-hero .mk-sub { font-size: .98rem; }
   .mk .mk-hero-copy .mk-row { display: grid; justify-content: stretch; }
   .mk .mk-hero-copy .mk-btn { justify-content: center; border-radius: 16px; }
-  .mk .mk-quick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 20px; }
-  .mk .mk-quick a { border: 1px solid var(--line); gap: 4px; }
-  .mk-quick i { margin-bottom: 4px; }
-  .mk-quick b { font-size: .86rem; }
-  .mk-quick span { color: var(--muted); font-size: .72rem; font-weight: 500; line-height: 1.3; }
 
-  /* Only what a visitor needs on a phone: the opening screen, the tour, prices and three questions.
+  /* Only three things on a phone: the opening screen, one tour, and the prices.
      Everything else is one tap away in the menu, and stays on wider screens. */
-  .mk :is(#platform, #how, #businesses, #consultants, .mk-final) { display: none; }
+  .mk :is(#platform, #how, #businesses, #consultants, #faq, .mk-final) { display: none; }
   .mk .mk-section { padding: 30px 0; }
   .mk .mk-section::before, .mk .mk-band::after { display: none; }
   .mk .mk-band { background: transparent; border: 0; }
   .mk .mk-head { text-align: left; justify-items: start; margin-bottom: 14px; }
-  .mk .mk-section:not(#tour, #agents) .mk-head .mk-kicker { display: none; }
+  .mk .mk-section .mk-head .mk-kicker { display: none; }
   .mk .mk-head h2 { font-size: 1.35rem; }
-  .mk .mk-price > p:not([class]) { display: none; }
-  .mk .mk-enterprise { margin-top: 14px; padding: 18px 16px; }
-  .mk .mk-enterprise p:not(.mk-kicker) { display: none; }
-  .mk #faq .mk-faq:nth-of-type(n+4) { display: none; }
-  .mk .mk-all-faq { display: inline-flex; }
+
+  .mk #tours { padding-top: 26px; scroll-margin-top: 56px; }
+  .mk #tours > .mk-section { padding: 0; }
+  .mk #tours .mk-head { display: none; }
+  .mk #tours[data-tour='agents'] > #tour, .mk #tours[data-tour='campaign'] > #agents { display: none; }
+  .mk .mk-tour-switch { display: grid; gap: 10px; margin-bottom: 12px; }
+  .mk-tour-switch p { margin: 0; font-size: 1.35rem; font-weight: 750; letter-spacing: -.025em; }
+  .mk-tour-switch div { display: grid; grid-template-columns: 1fr 1fr; padding: 4px; border-radius: 14px; background: var(--panel); }
+  .mk .mk-tour-switch button { min-height: 40px; border-radius: 11px; color: var(--muted); font-size: .92rem; font-weight: 600; cursor: pointer; }
+  .mk .mk-tour-switch [aria-pressed='true'] { background: linear-gradient(135deg, var(--violet), var(--purple)); color: #fff; }
+
+  /* Prices: a short list. "See what's included" opens the detail. */
+  .mk .mk-billing { margin: 0 0 14px; }
+  .mk .mk-prices { display: grid; grid-template-columns: 1fr; gap: 0; border: 1px solid var(--line); border-radius: 20px; background: var(--panel); overflow: hidden; }
+  .mk .mk-price { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 12px; padding: 14px 14px 14px 18px; border: 0; border-radius: 0; background: none; box-shadow: none; }
+  .mk .mk-price + .mk-price { border-top: 1px solid var(--line); }
+  .mk .mk-price h3 { font-size: .92rem; font-weight: 600; color: var(--muted); }
+  .mk .mk-price .mk-amount { grid-column: 1; margin: 0; font-size: 1.3rem; }
+  .mk .mk-price .mk-amount small { display: inline; }
+  .mk #pricing { padding-top: 48px; }
+  .mk .mk-price > .mk-btn { grid-column: 2; grid-row: 1 / 3; margin: 0; min-height: 44px; padding: 0 16px; font-size: .86rem; }
+  .mk .mk-price > :is(.mk-price-note-line, .mk-price-desc, ul), .mk .mk-price-note { display: none; }
+  .mk .mk-prices[data-full] ul { display: grid; grid-column: 1 / -1; margin: 10px 0 2px; }
+  .mk .mk-price-note[data-full] { display: block; text-align: left; }
+  .mk .mk-price-more { display: block; width: 100%; min-height: 48px; color: var(--lav); font-size: .92rem; font-weight: 600; text-align: center; cursor: pointer; }
+  .mk .mk-enterprise { display: block; margin: 0; padding: 0; border: 0; background: none !important; box-shadow: none; text-align: center; }
+  .mk .mk-enterprise > div { display: none; }
+  .mk .mk-enterprise::after { display: none; }
+  .mk .mk-enterprise .mk-btn { min-height: 44px; padding: 0 16px; background: none !important; box-shadow: none; color: var(--lav) !important; font-size: .92rem; }
   .mk .mk-footer-in { display: block; }
-  .mk .mk-footer-in > div, .mk .mk-footer nav p, .mk .mk-footer nav[aria-label='Product'] { display: none; }
-  .mk .mk-footer nav { display: flex; flex-wrap: wrap; gap: 0 18px; }
+  .mk .mk-footer-in > div, .mk .mk-footer nav p, .mk .mk-footer nav:not([aria-label='Company']), .mk .mk-footer nav a[href^='mailto'], .mk .mk-copy { display: none; }
+  .mk .mk-footer { padding-top: 6px; border-top: 0; }
+  .mk .mk-footer nav { display: flex; justify-content: center; gap: 0 22px; font-size: .82rem; }
   .mk .mk-footer nav a { min-height: 40px; }
 }
 .mk .mk-all-faq { display: none; }
@@ -673,22 +693,24 @@ html[data-mk-light] .gt-window { box-shadow: 0 50px 100px -50px rgba(46, 16, 101
 /* Phones: the same app at phone width, so its words stay readable. */
 @media (max-width: 759px) {
   .mk .gt { width: calc(100% - 24px); }
-  .gt-biz { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; margin: 0 -12px 12px; padding: 0 12px; }
-  .gt-biz span { display: none; }
-  .gt-parts { gap: 6px; margin-bottom: 8px; }
-  .mk .gt-parts button { justify-content: center; padding: 11px 6px 13px; border-radius: 13px; text-align: center; }
-  .gt-parts i, .gt-parts small { display: none; }
-  .gt-parts b { font-size: .82rem; line-height: 1.25; }
-  .mk .gt-part-text { display: block; min-height: 2.9em; padding: 0 4px; font-size: .92rem; line-height: 1.45; color: var(--muted); }
-  .gt-chrome { height: 34px; padding: 0 10px; }
-  .gt-chrome i { width: 8px; height: 8px; }
-  .gt-chrome span { margin-left: 4px; padding: 3px 9px; font-size: .75rem; }
-  .gt-chrome em { font-size: .75rem; }
-  .gt-stage { height: clamp(340px, calc(100svh - 400px), 520px); }
+  /* The whole tour fits one screen: thin progress lines, the app, one sentence. */
+  .gt-biz, .mk .gt-part-text, .gt-step { display: none; }
+  .gt-now { display: inline; }
+  .gt-parts { gap: 5px; margin-bottom: 0; }
+  .mk .gt-parts button { min-height: 26px; padding: 0; border: 0; border-radius: 0; background: none; overflow: visible; }
+  .mk .gt-parts button::before { content: ''; position: absolute; left: 0; right: 0; top: 11px; height: 4px; border-radius: 9px; background: var(--line); }
+  .gt-parts u { top: 11px; bottom: auto; border-radius: 9px; }
+  .gt-parts i { display: none; }
+  .gt-parts button > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .gt-chrome { height: 44px; padding: 0 6px 0 16px; }
+  .gt-chrome i, .gt-chrome span { display: none; }
+  .gt-chrome em { margin: 0; font-weight: 500; color: #5b5775; }
+  .mk .gt-chrome select { display: block; min-height: 44px; margin-left: auto; padding: 0 8px; border: 0; background: transparent !important; color: #6d28d9 !important; color-scheme: light; font: inherit; font-size: 16px; font-weight: 600; text-align: right; }
+  .gt-stage { height: clamp(300px, calc(100svh - 442px), 480px); }
   .gt-cam { width: 390px; }
-  .gt-say { display: grid; grid-template-columns: 1fr; gap: 10px; min-height: 142px; align-content: space-between; padding: 14px 16px; }
-  .gt-say b { font-size: 1.1rem; min-height: 2.6em; }
-  .gt-say div { justify-content: center; }
+  .gt-say { gap: 10px; min-height: 108px; padding: 12px 12px 12px 16px; }
+  .gt-say b { font-size: .98rem; min-height: 2.6em; }
+  .gt-say div > :first-child { display: none; }
   .gt-app { display: block; min-height: 560px; }
   .gt-app aside, .gt-cam .gt-wide, .gt-head p { display: none; }
   .gt-main { padding: 12px 14px 20px; }

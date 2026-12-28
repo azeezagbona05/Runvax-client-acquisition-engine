@@ -1,25 +1,19 @@
 import { Fragment, type CSSProperties } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { ArrowRight, Check, Magnet, MessagesSquare, Plus, TrendingUp } from 'lucide-react';
+import { ArrowRight, Check, Plus } from 'lucide-react';
 import { WORKFORCE } from '@/lib/workforce';
 import { SiteBanner } from '@/components/SiteNotice';
 import Header from './Header';
 import Footer from './Footer';
 import ScrollFx from './ScrollFx';
 import GuidedTour from './GuidedTour';
+import TourSwitch from './TourSwitch';
 import PricingPlans from './PricingPlans';
 import Vignette from './Vignettes';
 import { AUDIENCES, CONSULTANT_STEPS, FAQS, HERO_SHOT, JOURNEY, PILLARS, SIGNIN, SIGNUP } from './content';
 import type { HomePricing } from './pricing';
 import './marketing.css';
-
-/** Phones open on three shortcuts, where wider screens show the product screenshot. */
-const QUICK = [
-  { href: '/ai-lead-generation', label: 'Acquire', note: 'Find customers', icon: Magnet },
-  { href: '/ai-lead-follow-up', label: 'Convert', note: 'Answer and close', icon: MessagesSquare },
-  { href: '/visibility-agent', label: 'Visibility', note: 'Get found', icon: TrendingUp },
-];
 
 const HEADLINE = 'Everything Your Business Needs to Acquire, Convert and Grow Customers.'.split(' ');
 
@@ -73,12 +67,6 @@ export default function MarketingPage({ pricing }: { pricing: HomePricing }) {
             <p className="mk-fine">Free to start · No card needed{pricing.trialDays ? ` · ${pricing.trialDays}-day Pro trial for new accounts` : ''}</p>
           </div>
 
-          <nav className="mk-quick mk-wrap" aria-label="What RUNVAX does">
-            {QUICK.map(({ href, label, note, icon: Icon }) => (
-              <Link key={href} href={href} prefetch={false}><i><Icon size={22} aria-hidden /></i><b>{label}</b><span>{note}</span></Link>
-            ))}
-          </nav>
-
           <div className="mk-stage mk-wrap">
             <div className="mk-stage-tilt">
               <div className="mk-frame">
@@ -92,6 +80,8 @@ export default function MarketingPage({ pricing }: { pricing: HomePricing }) {
           </div>
         </section>
 
+        <div id="tours" data-tour="agents">
+        <TourSwitch />
         {/* 2. Tour one: AI employees */}
         <section id="agents" className="mk-section mk-band">
           <div className="mk-wrap">
@@ -116,6 +106,7 @@ export default function MarketingPage({ pricing }: { pricing: HomePricing }) {
           </div>
           <GuidedTour tour="campaign" />
         </section>
+        </div>
 
         {/* 4. Platform */}
         <section id="platform" className="mk-section mk-platform" data-scroll="enter">
