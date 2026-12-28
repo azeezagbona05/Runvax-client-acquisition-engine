@@ -2,6 +2,8 @@
 export interface Business {
   id: string; label: string; name: string; site: string; colour: string;
   headline: string; tagline: string;
+  /** Phone tour: who they look for, then three sample results. */
+  find: [string, string, string, string];
   /** Tour one: the receptionist. */
   about: string; role: string; ask: string; answer: string; choose: string; booked: string;
   /** Tour one: the Visibility Agent. Oldest first; the last one is the one being approved, `next` is still waiting. */
@@ -14,6 +16,7 @@ export interface Business {
 export const BUSINESSES: Business[] = [
   {
     id: 'property', label: 'Real estate', name: 'Sample Homes', site: 'samplehomes.com', colour: '#0f766e',
+    find: ['Tech companies', 'Sample Software', 'Sample Studio', 'Sample Systems'],
     headline: 'Find a home you will love', tagline: 'Homes to rent and buy across the city.',
     about: 'We are a real estate agency with homes to rent and buy. Answer questions and book viewings.', role: 'Welcome buyers and tenants, answer from our own information, and book viewings.',
     ask: 'Is the 2-bedroom flat still available? Can I see it on Friday?', answer: 'Yes, it is. I can offer a viewing on Friday at 10:00 or 14:30.', choose: '10:00 please. I’m Ada.', booked: 'Viewing booked',
@@ -23,6 +26,7 @@ export const BUSINESSES: Business[] = [
   },
   {
     id: 'services', label: 'Home services', name: 'Sample Cleaning Co', site: 'samplecleaning.com', colour: '#0369a1',
+    find: ['Hotels', 'Sample Hotel', 'Sample Suites', 'Sample Lodge'],
     headline: 'Come home to a clean house', tagline: 'Trusted cleaners for homes and offices.',
     about: 'We clean homes and offices, Monday to Saturday. Answer questions and book cleaning visits.', role: 'Welcome customers, answer from our own information, and book cleaning visits.',
     ask: 'Do you do deep cleaning? Can someone come on Friday?', answer: 'Yes, for homes of any size. I have Friday at 10:00 or 14:30.', choose: '10:00 please. I’m Ada.', booked: 'Cleaning visit booked',
@@ -32,6 +36,7 @@ export const BUSINESSES: Business[] = [
   },
   {
     id: 'training', label: 'Training & schools', name: 'Sample Skills Academy', site: 'sampleacademy.com', colour: '#b45309',
+    find: ['Accounting firms', 'Sample & Partners', 'Sample Audit', 'Sample Tax Advisers'],
     headline: 'Learn a skill that pays', tagline: 'Practical courses, online and in class.',
     about: 'We teach digital skills online and in class. Answer questions and book course advice calls.', role: 'Welcome students, answer from our own information, and book advice calls.',
     ask: 'Is the data course good for beginners? Can I speak to someone?', answer: 'Yes, no experience needed. An adviser is free on Friday at 10:00 or 14:30.', choose: '10:00 please. I’m Ada.', booked: 'Advice call booked',
@@ -41,6 +46,7 @@ export const BUSINESSES: Business[] = [
   },
   {
     id: 'professional', label: 'Professional services', name: 'Sample Advisory', site: 'sampleadvisory.com', colour: '#1d4ed8',
+    find: ['Restaurants', 'Sample Kitchen', 'Sample Grill', 'Sample Bakery'],
     headline: 'Accounts you can rely on', tagline: 'Bookkeeping, tax and advice for growing companies.',
     about: 'We do bookkeeping and tax for small companies. Answer questions and book consultations.', role: 'Welcome business owners, answer from our own information, and book consultations.',
     ask: 'Do you handle payroll for small teams? Can we talk on Friday?', answer: 'Yes, we do. I can book a consultation on Friday at 10:00 or 14:30.', choose: '10:00 please. I’m Ada.', booked: 'Consultation booked',
@@ -50,6 +56,7 @@ export const BUSINESSES: Business[] = [
   },
   {
     id: 'clinic', label: 'Health & clinics', name: 'Sample Clinic', site: 'sampleclinic.com', colour: '#0e7490',
+    find: ['Construction companies', 'Sample Builders', 'Sample Projects', 'Sample Contractors'],
     headline: 'Care for the whole family', tagline: 'Friendly doctors, six days a week.',
     about: 'We are a family clinic, open Monday to Saturday. Answer patients’ questions and book visits.', role: 'Welcome patients, answer from the clinic’s own information, and book visits.',
     ask: 'Do you do health checks? Can I come on Friday?', answer: 'Yes, a check takes about 40 minutes. Friday at 10:00 or 14:30?', choose: '10:00 please. I’m Ada.', booked: 'Visit booked',
