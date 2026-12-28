@@ -6,6 +6,8 @@ import AcqProvider from '@/components/acq/AcqProvider';
 import AcqShell from '@/components/acq/AcqShell';
 import { OrgProvider } from '@/context/OrgContext';
 import { crmCoreEnabled } from '@/lib/crm/core/flag';
+import { PRE_PAINT_SCRIPT } from '@/lib/unveil/core';
+import '@/components/acq/unveil/unveil.css';
 
 export const metadata: Metadata = {
   title: 'Client Acquisition',
@@ -14,10 +16,13 @@ export const metadata: Metadata = {
 
 export default function ClientAcquisitionLayout({ children }: { children: ReactNode }) {
   return (
-    <OrgProvider>
-      <AcqProvider>
-        <AcqShell crm={crmCoreEnabled()} whatsapp={whatsappStudioEnabled()}>{children}</AcqShell>
-      </AcqProvider>
-    </OrgProvider>
+    <>
+      <script dangerouslySetInnerHTML={{ __html: PRE_PAINT_SCRIPT }} />
+      <OrgProvider>
+        <AcqProvider>
+          <AcqShell crm={crmCoreEnabled()} whatsapp={whatsappStudioEnabled()}>{children}</AcqShell>
+        </AcqProvider>
+      </OrgProvider>
+    </>
   );
 }

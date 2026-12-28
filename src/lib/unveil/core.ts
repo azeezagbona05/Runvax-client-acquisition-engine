@@ -3,6 +3,13 @@
 export const UNVEIL_EVENT = 'rvx:unveil';
 /** Set once anyone has finished or skipped it in this browser: without it a plain cover hides the page while the session loads. */
 export const UNVEIL_ANY_KEY = 'rvx_unveil_any';
+/**
+ * Runs while the page is still being read, before anything is painted: the server sends Home already drawn, so without
+ * this it shows for a moment before the welcome's own code starts. The mark on <html> is what unveil.css covers.
+ */
+export const PRE_PAINT_SCRIPT = `try{var p=location.pathname;if((p==='/'||p==='/client-acquisition')&&!localStorage.getItem('${UNVEIL_ANY_KEY}'))document.documentElement.setAttribute('data-unveil-pending','')}catch(e){}`;
+export const uncover = () => document.documentElement.removeAttribute('data-unveil-pending');
+
 /** Remembered per person, in this browser, until the next visit to a sign-in page. */
 export const unveilKey = (userId: string) => `rvx_unveil_v1:${userId}`;
 

@@ -8,7 +8,7 @@ import OrgSwitcher, { OrgAvatar } from '@/components/org/OrgSwitcher';
 import { ROLE_LABEL, useOrg } from '@/context/OrgContext';
 import { useAppPathname } from '@/lib/useAppPathname';
 import { DEFAULT_HOME, LANDING_HOME } from '@/lib/home';
-import { hasSeenUnveil, isWeakDevice, LINE_MS, markUnveilSeen, NEW_LINES, RETURNING_LINES, UNVEIL_ANY_KEY, UNVEIL_EVENT } from '@/lib/unveil/core';
+import { hasSeenUnveil, isWeakDevice, LINE_MS, markUnveilSeen, NEW_LINES, RETURNING_LINES, uncover, UNVEIL_ANY_KEY, UNVEIL_EVENT } from '@/lib/unveil/core';
 import { createVeil, type Veil } from '@/lib/unveil/veil';
 import PasskeyOffer from '@/components/auth/PasskeyOffer';
 import './unveil.css';
@@ -179,6 +179,9 @@ export default function Unveil() {
     if (!landedHome.current || status !== 'loading') { setCover(false); return; }
     try { setCover(!localStorage.getItem(UNVEIL_ANY_KEY)); } catch { setCover(false); }
   }, [status]);
+
+  // Once we know who this is, React's own cover or welcome takes over from the one drawn before the page loaded.
+  useBrowserLayoutEffect(() => { if (status !== 'loading') uncover(); }, [status]);
 
   // Decided once per page load: arriving on a deep link and going Home later never interrupts.
   useBrowserLayoutEffect(() => {
