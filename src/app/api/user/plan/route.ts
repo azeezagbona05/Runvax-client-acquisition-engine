@@ -4,6 +4,7 @@ import { authOptions } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { getPlanConfig } from '@/lib/plans';
 import { getUsageToday } from '@/lib/usage';
+import { isNewAccount } from '@/lib/unveil/core';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,14 +15,16 @@ export async function GET() {
   const userId = session.user.id;
   const userPlan = (session.user as { plan?: string }).plan ?? 'free';
 
-  const [planConfig, savedCount, aiUsedToday] = await Promise.all([
+  const [planConfig, savedCount, aiUsedToday, account] = await Promise.all([
     getPlanConfig(userPlan),
     prisma.prospect.count({ where: { userId } }),
     getUsageToday(userId),
+    prisma.user.findUnique({ where: { id: userId }, select: { createdAt: true } }),
   ]);
 
   return NextResponse.json({
     plan: userPlan,
+    newAccount: !!account && isNewAccount(account.createdAt),
     features: planConfig.features,
     planConfig: {
       name: planConfig.name,
