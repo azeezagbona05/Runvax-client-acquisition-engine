@@ -62,3 +62,9 @@
   .rvu, .rvu-actions, .rvu-light { transition: none; }
   .rvu.is-leaving { transform: none; }
 }
+
+/* The rotating line fades in; two lines of room on narrow screens so nothing below jumps. */
+.rvu-line span { display: inline-block; animation: rvu-line-in .6s ease both; }
+@keyframes rvu-line-in { from { opacity: 0; transform: translateY(6px); } }
+@media (max-width: 520px) { .acq-root .rvu .rvu-line { min-height: 3em; } }
+@media (prefers-reduced-motion: reduce) { .rvu-line span { animation: none; } }

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { ClearGrid, forgetUnveil, hasSeenUnveil, isWeakDevice, markUnveilSeen, particleCount } from '@/lib/unveil/core';
+import { ClearGrid, forgetUnveil, hasSeenUnveil, isWeakDevice, markUnveilSeen, particleCount, isNewAccount } from '@/lib/unveil/core';
 
 describe('unveil: how much has been wiped', () => {
   it('a stroke clears the cells near it and they stay cleared', () => {
@@ -46,5 +46,13 @@ describe('unveil: every login is welcomed', () => {
     expect(hasSeenUnveil('u1')).toBe(false);
     expect(Object.keys(store)).toEqual(['aip_theme']);
     vi.unstubAllGlobals();
+  });
+});
+
+describe('unveil: who is new', () => {
+  it('only an account less than a day old is welcomed as new', () => {
+    const now = Date.parse('2026-12-28T12:00:00Z');
+    expect(isNewAccount(new Date('2026-12-28T09:00:00Z'), now)).toBe(true);
+    expect(isNewAccount(new Date('2026-12-27T11:00:00Z'), now)).toBe(false);
   });
 });

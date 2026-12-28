@@ -21,6 +21,26 @@ export function forgetUnveil(): void {
   } catch { /* storage blocked: the welcome never shows there anyway */ }
 }
 
+/** "Welcome to RUNVAX" is for an account's first day; after that it is "Welcome back", however empty the workspace is. */
+export const isNewAccount = (createdAt: Date, now = Date.now()) => now - createdAt.getTime() < 24 * 60 * 60 * 1000;
+
+/** The line under the greeting, one every LINE_MS. Suggestions only: none of them claims something has happened. */
+export const LINE_MS = 5000;
+export const NEW_LINES = [
+  'Let’s find your first customers.',
+  'Create your first AI Employee.',
+  'Your AI workforce starts here.',
+  'Launch your first campaign.',
+];
+export const RETURNING_LINES = [
+  'Your AI workforce is ready.',
+  'Create your AI Employee.',
+  'Check how your AI Employee is doing.',
+  'See your latest customer conversations.',
+  'Find your next customers.',
+  'Start a new campaign.',
+];
+
 /** Replay from anywhere inside the app. */
 export const replayUnveil = () => window.dispatchEvent(new Event(UNVEIL_EVENT));
 

@@ -4,12 +4,11 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { ArrowRight, Sparkles } from 'lucide-react';
-import { useAcq } from '@/components/acq/AcqProvider';
 import OrgSwitcher, { OrgAvatar } from '@/components/org/OrgSwitcher';
 import { ROLE_LABEL, useOrg } from '@/context/OrgContext';
 import { useAppPathname } from '@/lib/useAppPathname';
 import { DEFAULT_HOME, LANDING_HOME } from '@/lib/home';
-import { hasSeenUnveil, isWeakDevice, markUnveilSeen, UNVEIL_ANY_KEY, UNVEIL_EVENT } from '@/lib/unveil/core';
+import { hasSeenUnveil, isWeakDevice, LINE_MS, markUnveilSeen, NEW_LINES, RETURNING_LINES, UNVEIL_ANY_KEY, UNVEIL_EVENT } from '@/lib/unveil/core';
 import { createVeil, type Veil } from '@/lib/unveil/veil';
 import PasskeyOffer from '@/components/auth/PasskeyOffer';
 import './unveil.css';
@@ -21,7 +20,6 @@ const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLa
 function Stage({ userId, firstName, onClosed }: { userId: string; firstName: string; onClosed: () => void }) {
   const router = useRouter();
   const pathname = useAppPathname();
-  const { data } = useAcq();
   const { active: org, orgs, available } = useOrg();
   const root = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -33,9 +31,11 @@ function Stage({ userId, firstName, onClosed }: { userId: string; firstName: str
   const [touch, setTouch] = useState(false);
   const [leaving, setLeaving] = useState(false);
 
-  // Only real numbers decide this; while they are unknown the neutral greeting shows.
-  const fresh = !!data && data.cards.totalLeads === 0 && data.campaigns.length === 0;
-  const known = !!data && !fresh;
+  // The account's age decides the greeting; until it is known the neutral one shows.
+  const [newAccount, setNewAccount] = useState<boolean | null>(null);
+  const [step, setStep] = useState(0);
+  const fresh = newAccount === true;
+  const known = newAccount === false;
   const revealed = cleared || still === true;
 
   const close = useCallback((to?: string) => {
@@ -47,6 +47,22 @@ function Stage({ userId, firstName, onClosed }: { userId: string; firstName: str
   }, [leaving, userId, pathname, router, onClosed, still]);
   const closeRef = useRef(close);
   closeRef.current = close;
+
+  useEffect(() => {
+    let live = true;
+    fetch('/api/user/plan')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (live && d) setNewAccount(!!d.newAccount); })
+      .catch(() => {});
+    return () => { live = false; };
+  }, []);
+
+  // A new line every few seconds; people who ask for less motion keep the first one.
+  useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const timer = window.setInterval(() => setStep((n) => n + 1), LINE_MS);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -103,7 +119,8 @@ function Stage({ userId, firstName, onClosed }: { userId: string; firstName: str
   useEffect(() => { if (cleared) enter.current?.focus({ preventScroll: true }); }, [cleared]);
 
   const title = fresh ? 'Welcome to RUNVAX' : known ? 'Welcome back' : 'Welcome';
-  const line = fresh ? 'Let’s find your first customers. Your AI workforce starts here.' : 'Your AI workforce is ready.';
+  const lines = fresh ? NEW_LINES : RETURNING_LINES;
+  const line = lines[step % lines.length];
 
   return (
     <div ref={root} className={`rvu${revealed ? ' is-clear' : ''}${leaving ? ' is-leaving' : ''}`} role="dialog" aria-modal="true" aria-labelledby="rvu-title" aria-describedby="rvu-line" tabIndex={-1}>
@@ -115,7 +132,7 @@ function Stage({ userId, firstName, onClosed }: { userId: string; firstName: str
         </span>
         <p className="rvu-eyebrow">RUNVAX</p>
         <h1 id="rvu-title" className="rvu-title">{title}{firstName && <>, <span>{firstName}</span></>}</h1>
-        <p id="rvu-line" className="rvu-line">{line}</p>
+        <p id="rvu-line" className="rvu-line"><span key={line}>{line}</span></p>
         {available && org && (
           <div className="rvu-org">
             {orgs.length > 1
