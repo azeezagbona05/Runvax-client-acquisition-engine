@@ -7,7 +7,7 @@ import { SiteBanner } from '@/components/SiteNotice';
 import Header from './Header';
 import Footer from './Footer';
 import ScrollFx from './ScrollFx';
-import TourStory from './TourStory';
+import GuidedTour from './GuidedTour';
 import PricingPlans from './PricingPlans';
 import Vignette from './Vignettes';
 import { AUDIENCES, CONSULTANT_STEPS, FAQS, HERO_SHOT, JOURNEY, PILLARS, SIGNIN, SIGNUP } from './content';
@@ -92,14 +92,14 @@ export default function MarketingPage({ pricing }: { pricing: HomePricing }) {
           </div>
         </section>
 
-        {/* 2. Tour one: AI agents, each set up from one sentence */}
+        {/* 2. Tour one: AI employees */}
         <section id="agents" className="mk-section mk-band">
           <div className="mk-wrap">
-            <SectionHead kicker="Product tour · AI agents" title="Describe the job. Your agent is set up in seconds.">
-              Type one sentence. RUNVAX prepares the agent, you review it and switch it on.
+            <SectionHead kicker="Product tour · AI agents" title="Create an AI employee in a few clicks.">
+              Watch one being set up, see it work, and see the report it leaves you.
             </SectionHead>
           </div>
-          <TourStory tour="agents" />
+          <GuidedTour tour="agents" />
           <div className="mk-wrap mk-more" data-reveal>
             <p><b>Also ready to set up:</b> Sales, Lead Qualification, Customer Support, Appointment, Shopping Assistant, Order Help and Internal Knowledge agents, or a custom agent with the skills you choose.</p>
             <p className="mk-label">Every account also gets a six-agent campaign team</p>
@@ -107,14 +107,14 @@ export default function MarketingPage({ pricing }: { pricing: HomePricing }) {
           </div>
         </section>
 
-        {/* 3. Tour two: the CRM */}
+        {/* 3. Tour two: from campaign to customer */}
         <section id="tour" className="mk-section">
           <div className="mk-wrap">
-            <SectionHead kicker="Product tour · CRM" title="Watch a stranger become a customer.">
-              One example, from first search to signed deal, with every step kept in one CRM.
+            <SectionHead kicker="Product tour · Campaigns and CRM" title="From one sentence to a paying customer.">
+              Describe a campaign, get the page, collect the lead and follow up until the sale.
             </SectionHead>
           </div>
-          <TourStory tour="crm" />
+          <GuidedTour tour="campaign" />
         </section>
 
         {/* 4. Platform */}

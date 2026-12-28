@@ -12,8 +12,8 @@ export const NAV = [
       { href: '#acquire', label: 'Acquire customers', note: 'Prospects, campaigns and lead capture' },
       { href: '#convert', label: 'Convert customers', note: 'Receptionist, CRM and follow-ups' },
       { href: '#visibility', label: 'Increase visibility', note: 'Content, SEO and GEO' },
-      { href: '#agents', label: 'AI agents tour', note: 'See each one being set up' },
-      { href: '#tour', label: 'CRM tour', note: 'From first search to signed deal' },
+      { href: '#agents', label: 'AI employees tour', note: 'Watch one being set up' },
+      { href: '#tour', label: 'Campaign tour', note: 'From one sentence to a customer' },
       { href: '/find', label: 'Try prospect search', note: 'Search businesses by industry and place' },
     ],
   },
@@ -85,21 +85,8 @@ export const PILLARS: Array<{ id: PillarId; kicker: string; title: string; promi
 ];
 
 export interface Shot { src: string; w: number; h: number; alt: string }
-const shot = (name: string, alt: string): Shot => ({ src: `/marketing/${name}.webp`, w: 1190, h: 900, alt });
 
-export const HERO_SHOT: Shot = { src: '/marketing/hero.webp', w: 1440, h: 900, alt: 'RUNVAX Workforce Overview: AI employees, leads captured, conversations and articles waiting for approval' };
-
-export const TOUR: Array<{ id: string; step: string; title: string; instead: string; text: string; points: string[]; shot: Shot; path: string }> = [
-  { id: 'discover', instead: 'copying names off a map into a spreadsheet, one by one.', step: 'Prospect Discovery', title: 'Find businesses worth approaching', text: 'Pick an industry and a place. Review ratings, websites and phone numbers, then look up contacts for the ones you choose.', points: ['Live business results', 'Contact lookup where information exists', 'Export or add straight to a campaign'], shot: shot('discover', 'Find Prospects results table listing dental clinics with ratings and websites'), path: 'Find Prospects' },
-  { id: 'campaign', instead: 'staring at a blank page, then wiring up each follow-up by hand.', step: 'Campaign by chat', title: 'Say what you sell. Get the campaign.', text: 'Type the goal in plain words. RUNVAX drafts the sequence, the waits and what to do when someone replies.', points: ['Five-email sequence drafted', 'Reply handling included', 'You review before anything is sent'], shot: shot('campaign-chat', 'Campaign builder showing a workflow generated from a one-sentence goal'), path: 'Campaign Studio' },
-  { id: 'workflow', instead: 'guessing who replied and who still needs a nudge.', step: 'Campaigns', title: 'Run it and watch what happens', text: 'Each campaign shows what was sent, opened and answered. Follow-ups stop when a person replies or opts out.', points: ['Sent from your own mailbox', 'Daily sending limit', 'Unsubscribe in every email'], shot: shot('campaigns', 'Campaigns list with sent, opened and replied figures'), path: 'Campaigns' },
-  { id: 'team', instead: 'juggling a different tool, and a different login, for every job.', step: 'AI Workforce', title: 'Meet your AI employees', text: 'Each one has its own job, schedule and record of work. Open any of them to see what it did and what needs you.', points: ['AI Receptionist and Visibility Agent', 'Six campaign specialists built in', 'Activity and results for each'], shot: shot('team', 'My AI Employees screen showing the receptionist, the Visibility Agent and the campaign specialists'), path: 'My AI Employees' },
-  { id: 'receptionist', instead: 'an enquiry at 9pm waiting until someone opens the office.', step: 'AI Receptionist', title: 'Enquiries answered while you work', text: 'The receptionist answers from your information, collects details and hands the conversation to you whenever you want it.', points: ['Website chat and Telegram', 'Take over at any time', 'Every chat saved to the CRM'], shot: shot('receptionist', 'A website chat between a customer and the AI Receptionist, with the customer record beside it'), path: 'Conversations' },
-  { id: 'connect', instead: 'paying a developer to wire a chat tool into your site.', step: 'Agent Connect', title: 'Put your agent where customers are', text: 'Copy one line onto your website, share a chat page, or connect a Telegram bot.', points: ['One line of code on your website', 'Setup steps for WordPress and Shopify', 'Telegram bot or a shareable page'], shot: shot('connect', 'The Deploy tab of an AI Receptionist with the website chat code, a shareable page and setup steps'), path: 'AI Receptionist · Deploy' },
-  { id: 'leads', instead: 'leads scattered across inboxes, chats and notebooks.', step: 'Lead follow-up', title: 'No lead left waiting', text: 'Leads from the receptionist, forms and campaigns arrive in one list, with status, owner and next action.', points: ['AI-drafted follow-ups', 'Email automations with approval', 'Tasks and reminders'], shot: shot('leads', 'CRM leads list showing source, status and owner for each lead'), path: 'CRM · Leads' },
-  { id: 'crm', instead: 'asking the team where each deal stands.', step: 'CRM', title: 'See what is turning into revenue', text: 'Move opportunities from new to won, and see where they stall.', points: ['Pipeline board', 'Appointments and calendar', 'Reports for the whole team'], shot: shot('crm', 'Sales pipeline board with opportunities in each stage'), path: 'CRM · Sales Pipeline' },
-  { id: 'publish', instead: 'a blog that was last updated months ago.', step: 'Visibility', title: 'Publish without a content team', text: 'The Visibility Agent writes about your business on a schedule. Approve each article, or let it publish.', points: ['Approval queue', 'WordPress, embed, RSS, webhook', 'No ranking promises, just useful pages'], shot: shot('publishing', 'Content and Publishing screen with articles published and waiting for approval'), path: 'Content & Publishing' },
-];
+export const HERO_SHOT: Shot = { src: '/marketing/workforce-overview.webp', w: 1440, h: 900, alt: 'RUNVAX Workforce Overview: AI employees, leads captured, conversations and articles waiting for approval' };
 
 export const JOURNEY = [
   { verb: 'Discover', title: 'Discover potential customers', text: 'Prospect Discovery builds the list from an industry and a place.', feeds: 'Saved prospects' },
