@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
+import { historyKey, ownerScope, orgScopedReads } from '@/lib/org/scope';
 import type { TriggerType } from '@/lib/triggers';
 
 export const dynamic = 'force-dynamic';
@@ -36,7 +37,7 @@ export async function GET(req: NextRequest) {
     let cities: string[] = [];
     if (!city && !all) {
       const history = await prisma.searchHistory.findMany({
-        where: { userId: session.user.id },
+        where: { userId: session.user.id, ...(orgScopedReads() ? { orgId: historyKey(await ownerScope(req, session.user.id)) } : {}) },
         select: { location: true },
         orderBy: { searchedAt: 'desc' },
         take: 20,

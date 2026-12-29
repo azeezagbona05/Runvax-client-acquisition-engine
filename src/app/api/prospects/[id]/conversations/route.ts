@@ -44,6 +44,7 @@ export async function POST(req: NextRequest, { params }: Params) {
   if (entry.type === 'sent') {
     await logAgentActivity({
       userId: session.user.id,
+      orgId: prospect.orgId,
       agentKey: 'outreach',
       action: 'message_sent',
       title: `Sent ${entry.channel} message to ${prospect.businessName}`,

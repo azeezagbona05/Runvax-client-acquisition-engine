@@ -120,6 +120,9 @@ export interface ComposeOutreachParams {
   business: Business;
   /** Signed-in user, when there is one — drives saturation lookup and the Ava research log. */
   userId?: string;
+  /** The business the lead belongs to, so its activity and past notes stay there. */
+  orgId?: string | null;
+  prospectWhere?: Record<string, unknown>;
   framework?: OutreachFramework;
   competitors?: string[];
   timeOfDay?: 'morning' | 'afternoon' | 'evening';
@@ -163,7 +166,7 @@ export interface ComposeOutreachResult {
  * triggered one is.
  */
 export async function composeOutreach(params: ComposeOutreachParams): Promise<ComposeOutreachResult> {
-  const { business, userId, framework, competitors, timeOfDay, offer, websiteOpener } = params;
+  const { business, userId, orgId, prospectWhere, framework, competitors, timeOfDay, offer, websiteOpener } = params;
 
   const profile = await getEffectiveProfile();
 
@@ -188,7 +191,7 @@ export async function composeOutreach(params: ComposeOutreachParams): Promise<Co
   try {
     if (userId && business?.id) {
       const prospect = await prisma.prospect.findFirst({
-        where: { userId, businessId: business.id },
+        where: { userId, businessId: business.id, ...(prospectWhere ? { AND: [prospectWhere] } : {}) },
         select: { id: true },
       });
       if (prospect) {
@@ -216,7 +219,7 @@ export async function composeOutreach(params: ComposeOutreachParams): Promise<Co
       select: { id: true },
     });
     if (!recentDupe) {
-      await logAgentActivity({ userId, agentKey: 'research', action: 'opportunity_flagged', title });
+      await logAgentActivity({ userId, orgId, agentKey: 'research', action: 'opportunity_flagged', title });
     }
   }
 

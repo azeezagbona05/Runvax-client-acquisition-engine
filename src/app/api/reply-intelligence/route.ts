@@ -1,3 +1,4 @@
+import { ownerScope } from '@/lib/org/scope';
 import { NextRequest, NextResponse } from 'next/server';
 import OpenAI from 'openai';
 import { getToken } from 'next-auth/jwt';
@@ -88,7 +89,7 @@ Stage mapping guide:
       const userId = (token?.id ?? token?.sub) as string | undefined;
       if (userId && businessId && result.summary) {
         const prospect = await prisma.prospect.findFirst({
-          where: { userId, businessId },
+          where: { userId, businessId, AND: [(await ownerScope(req, userId)).where] },
           select: { id: true },
         });
         if (prospect) {

@@ -42,6 +42,16 @@ const seesEveryContact = (role: string | null) => role === 'owner' || role === '
 /** The scope limited to the selected workspace, for the AI Agents area (knowledge sources follow the same rule as agents). */
 export const workspaceScope = (s: OwnerScope): OwnerScope => ({ ...s, where: s.agentWhere, role: s.agentRole });
 
+/** SearchHistory.orgId: a business organization's own id, or '' for the personal workspace (the column is part of a unique key, so never NULL). */
+export const historyKey = (s: Pick<OwnerScope, 'orgId' | 'includesAccountRows'>) => (s.includesAccountRows ? '' : (s.orgId ?? ''));
+
+/** Prospect filter for work that runs without a selected business (the personal daily brief): everything until reads are scoped, then only personal rows. */
+export async function personalWhere(userId: string): Promise<Record<string, unknown>> {
+  if (!orgScopedReads()) return { userId };
+  const id = await personalOrgIdOf(userId);
+  return id ? { OR: [{ orgId: id }, { orgId: null, userId }] } : { userId, orgId: null };
+}
+
 /** Viewers can read but never change anything. */
 export const readOnly = (s: Pick<OwnerScope, 'role'>) => s.role === 'viewer';
 

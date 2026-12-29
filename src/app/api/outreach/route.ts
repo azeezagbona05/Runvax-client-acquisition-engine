@@ -5,6 +5,7 @@ import { requireVerifiedUser } from '@/lib/requireUser';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { composeOutreach, type OutreachFramework } from '@/lib/outreach/compose';
+import { ownerScope } from '@/lib/org/scope';
 import type { OfferType } from '@/lib/opportunity/types';
 
 export const dynamic = 'force-dynamic';
@@ -41,7 +42,9 @@ export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions);
 
   try {
+    const scope = session?.user?.id ? await ownerScope(req, session.user.id) : null;
     const result = await composeOutreach({
+      orgId: scope?.orgId, prospectWhere: scope?.where,
       business, framework, competitors, timeOfDay, offer, websiteOpener,
       userId: session?.user?.id,
     });
