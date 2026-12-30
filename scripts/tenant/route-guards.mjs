@@ -38,6 +38,7 @@ export const PUBLIC_ALLOWLIST = [
   [/^src\/app\/api\/.*\/callback\//, 'OAuth callback (state-checked)'],
   [/^src\/app\/api\/chat\//, 'public visitor chat endpoint (agent key)'],
   [/^src\/app\/api\/c\//, 'public landing-page enquiry form and event beacon (page address in the URL; same-origin, rate limited, checked against the published page)'],
+  [/^src\/app\/api\/book\//, 'public booking page and the customer\'s own signed appointment link (same-origin, rate limited; organization from the page address or the signed link, only published services and free times)'],
 ];
 
 export function walk(dir) {

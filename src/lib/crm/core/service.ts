@@ -50,7 +50,25 @@ const NOT_CONTACT = ['merge', 'system', 'automation'];
 
 // ── Identity ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export interface Identity { name?: unknown; email?: unknown; phone?: unknown; source?: string; actorId?: string | null }
+export interface Identity {
+  name?: unknown; email?: unknown; phone?: unknown; source?: string; actorId?: string | null;
+  /** A phone number the channel itself proved is theirs (WhatsApp), as opposed to one they typed. */
+  verifiedPhone?: string | null;
+  /** The chat or form this came from. Someone may add to the record their own chat created. */
+  ref?: string | null;
+}
+
+/**
+ * Knowing somebody's email does not make you them. Unless a team member is doing it, a further email or phone is added to an existing record only when the
+ * channel proved who is writing, or the record was created by this very chat. Otherwise the new detail is shown to the team, who can add it.
+ */
+async function mayAttach(orgId: string, id: Identity, hit: { id: string; createdAt: Date; createdById: string | null; source: string | null }, byPhone: boolean): Promise<boolean> {
+  if (id.actorId) return true;
+  if (id.verifiedPhone && byPhone && normPhone(id.verifiedPhone, await defaultCountry(orgId)) === normPhone(id.phone, await defaultCountry(orgId))) return true;
+  if (!id.ref || hit.createdById || !hit.source) return false;
+  const first = await prisma.crmLead.findFirst({ where: { orgId, contactId: hit.id }, orderBy: { createdAt: 'asc' }, select: { sourceRef: true, source: true, createdAt: true } });
+  return first?.sourceRef === id.ref && first.source === hit.source && first.createdAt.getTime() - hit.createdAt.getTime() < 60_000;
+}
 
 /**
  * Find the organization's contact for this person, or create one. Matching is on normalised email, then normalised phone. A match NEVER overwrites
@@ -76,8 +94,10 @@ export async function resolveContact(orgId: string, id: Identity): Promise<{ con
       // Someone who was archived and gets in touch again must be visible again, or their enquiry would land where nobody looks.
       if (hit.deletedAt && !hit.mergedIntoId) { patch.deletedAt = null; await logInteraction(prisma, { orgId, contactId: hit.id, kind: 'system', summary: 'Restored from the archive: they got in touch again' }); }
       if (!hit.name && name) patch.name = name;
-      if (!hit.emailNorm && email && !byEmail) { patch.email = String(id.email).trim().slice(0, 190); patch.emailNorm = email; }
-      if (!hit.phoneNorm && phone && !byPhone) { patch.phone = String(id.phone).trim().slice(0, 40); patch.phoneNorm = phone; }
+      const extra = !hit.emailNorm && email && !byEmail ? 'email' : !hit.phoneNorm && phone && !byPhone ? 'phone' : null;
+      if (extra && await mayAttach(orgId, id, hit, !byEmail && !!byPhone)) {
+        if (extra === 'email') { patch.email = String(id.email).trim().slice(0, 190); patch.emailNorm = email; } else { patch.phone = String(id.phone).trim().slice(0, 40); patch.phoneNorm = phone; }
+      } else if (extra) await noteUnconfirmed(orgId, hit.id, extra, extra === 'email' ? email! : phone!);
       if (Object.keys(patch).length) await prisma.crmContact.update({ where: { id: hit.id }, data: patch }).catch((e) => { if (!isUnique(e)) throw e; });
       if (byEmail && byPhone && byEmail.id !== byPhone.id) await queueDuplicate(orgId, byEmail.id, byPhone.id, 'email_phone_conflict');
       return { contact: { id: hit.id }, created: false };
@@ -103,7 +123,13 @@ async function createContact(orgId: string, v: { name: string | null; email?: st
   return { contact: { id: c.id }, created: true };
 }
 
-async function queueDuplicate(orgId: string, x: string, y: string, reason: string) {
+/** Shown to the team once: a detail someone gave that nothing proves belongs to this customer. */
+export async function noteUnconfirmed(orgId: string, contactId: string, kind: 'email' | 'phone', value: string) {
+  const summary = `Someone using this customer's details also gave the ${kind === 'email' ? 'email address' : 'phone number'} ${kind === 'phone' ? '+' : ''}${value}. It was not added: check with the customer first.`;
+  if (!(await prisma.crmInteraction.findFirst({ where: { orgId, contactId, kind: 'system', summary }, select: { id: true } }))) await logInteraction(prisma, { orgId, contactId, kind: 'system', summary });
+}
+
+export async function queueDuplicate(orgId: string, x: string, y: string, reason: string) {
   const [aId, bId] = x < y ? [x, y] : [y, x];
   await prisma.crmDuplicate.upsert({ where: { orgId_aId_bId: { orgId, aId, bId } }, create: { orgId, aId, bId, reason }, update: {} });
 }
@@ -152,11 +178,11 @@ export async function recordEnquiry(orgId: string, a: EnquiryInput & { actorId?:
       const company = cleanText(a.company, 200);
       if (company && !(await prisma.crmContactCompany.count({ where: { contactId: existing.contactId } }))) await linkCompany(orgId, existing.contactId, { name: company });
       if (a.message) await logInteraction(prisma, { orgId, contactId: existing.contactId, leadId: existing.id, kind: 'chat', summary: String(a.message).slice(0, 300), actorId: a.actorId });
-      await resolveContact(orgId, { name: a.name, email: a.email, phone: a.phone, source, actorId: a.actorId }).catch(() => null);
+      await resolveContact(orgId, { name: a.name, email: a.email, phone: a.phone, source, actorId: a.actorId, verifiedPhone: a.verifiedPhone, ref: cleanText(a.sourceRef, 120) }).catch(() => null);
       return { leadId: existing.id, contactId: existing.contactId, createdContact: false, createdLead: false };
     }
   }
-  const { contact, created } = await resolveContact(orgId, { name: a.name, email: a.email, phone: a.phone, source, actorId: a.actorId });
+  const { contact, created } = await resolveContact(orgId, { name: a.name, email: a.email, phone: a.phone, source, actorId: a.actorId, verifiedPhone: a.verifiedPhone, ref: cleanText(a.sourceRef, 120) });
   const tags = cleanTags(a.tags);
   if (tags.length) {
     const cur = await prisma.crmContact.findUnique({ where: { id: contact.id }, select: { tags: true } });
@@ -311,7 +337,7 @@ export async function mergeContacts(a: Actor, keepId: string, dropId: string) {
     if (!keep.source && drop.source) fill.source = drop.source;
     fill.tags = cleanTags([...(Array.isArray(keep.tags) ? (keep.tags as string[]) : []), ...(Array.isArray(drop.tags) ? (drop.tags as string[]) : [])]);
     fill.custom = { ...((drop.custom as object) ?? {}), ...((keep.custom as object) ?? {}) };
-    if (drop.emailOptOutAt && !keep.emailOptOutAt) fill.emailOptOutAt = drop.emailOptOutAt; // an unsubscribe survives a merge
+    for (const k of ['emailOptOutAt', 'whatsappOptOutAt', 'telegramOptOutAt'] as const) if (drop[k] && !keep[k]) fill[k] = drop[k]; // a "no" survives a merge
     if (drop.status === 'customer' || keep.status === 'customer') fill.status = 'customer';
     if (drop.lastInteractionAt && (!keep.lastInteractionAt || drop.lastInteractionAt > keep.lastInteractionAt)) fill.lastInteractionAt = drop.lastInteractionAt;
     const kept = await tx.crmContact.update({ where: { id: keepId }, data: fill });

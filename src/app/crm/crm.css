@@ -131,6 +131,8 @@
 .crm-reach { display: flex; gap: 4px; }
 .crm-reach:not(:last-child) { margin-bottom: 6px; }
 .crm-table td[data-actions] { white-space: nowrap; }
+.crm-choice { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line-soft); font-size: 13.5px; }
+.crm-choice .acq-faint { font-size: 12.5px; }
 .crm-saved .app-subtab { cursor: pointer; }
 .crm-saved .app-subtab[aria-pressed='true'] { background: var(--brand-soft); border-color: var(--brand-line); }
 .crm-note { margin: 0 0 10px; padding: 8px 12px; border-radius: 10px; background: #fffbeb; color: #92400e; font-size: 13px; }

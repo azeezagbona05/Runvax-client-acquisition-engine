@@ -138,20 +138,26 @@ export async function requestAppointment(ctx: BookCtx, input: { contactId: strin
 }
 
 /** Whoever runs that calendar is told. When the customer did it themselves and nobody runs the calendar, whoever looks after the customer, else the managers. */
-async function tellTeam(ctx: BookCtx, appt: { id: string; contactId: string; leadId: string | null }, staffUserId: string | null, title: string) {
+async function tellTeam(ctx: BookCtx, appt: { id: string; contactId: string; leadId: string | null }, staffUserId: string | null, title: string, what = '') {
   const { notify, whoFor } = await import('../core/notify');
   let to: (string | null)[] = [staffUserId];
   if (!ctx.byStaff) {
     const [lead, contact] = await Promise.all([appt.leadId ? prisma.crmLead.findUnique({ where: { id: appt.leadId }, select: { assigneeId: true } }) : null, prisma.crmContact.findUnique({ where: { id: appt.contactId }, select: { assigneeId: true } })]);
     to = await whoFor(ctx.orgId, staffUserId, lead?.assigneeId, contact?.assigneeId);
   }
-  await notify(ctx.orgId, to, { kind: 'appointment', title, href: `/crm/appointments/${appt.id}`, key: `appointment:${appt.id}`, actorId: ctx.userId });
+  await notify(ctx.orgId, to, { kind: 'appointment', title, href: `/crm/appointments/${appt.id}`, key: `appointment:${appt.id}${what}`, actorId: ctx.userId });
 }
 
 async function load(orgId: string, id: string, db: Db = prisma) {
   const a = await db.crmAppointment.findFirst({ where: { id, orgId } });
   if (!a) throw new CrmError(404, 'Appointment not found');
   return a;
+}
+/** A customer changed or cancelled it themselves: the team hears about it, once for each change. */
+async function tellChange(ctx: BookCtx, a: { id: string; contactId: string; leadId: string | null; staffId: string | null; serviceName: string | null }, verb: string, what: string) {
+  if (ctx.byStaff) return;
+  const [staff, contact] = await Promise.all([a.staffId ? prisma.crmStaff.findUnique({ where: { id: a.staffId }, select: { userId: true } }) : null, prisma.crmContact.findUnique({ where: { id: a.contactId }, select: { name: true } })]);
+  await tellTeam(ctx, a, staff?.userId ?? null, `${a.serviceName ?? 'Appointment'} ${verb} by ${contact?.name ?? 'the customer'}`, what);
 }
 const needWrite = (role: Role | null, byStaff: boolean) => { if (byStaff && (!role || role === 'viewer')) throw new CrmError(403, 'Your role is read-only.'); };
 const note = (a: { orgId: string; contactId: string; leadId: string | null; id: string }, summary: string, actorId: string | null) => logInteraction(prisma, { orgId: a.orgId, contactId: a.contactId, leadId: a.leadId, kind: 'appointment', summary, actorId, refType: 'appointment', refId: a.id });
@@ -177,11 +183,14 @@ export async function cancel(ctx: BookCtx, id: string, reason?: unknown) {
     const s = await getSettings(ctx.orgId);
     if (a.startsAt.getTime() - Date.now() < s.cancelNoticeHours * 3_600_000) throw new CrmError(403, `Appointments can only be cancelled online up to ${s.cancelNoticeHours} hours before. Please contact the team.`);
   }
-  const u = await prisma.crmAppointment.update({ where: { id }, data: { status: 'cancelled', slotKey: null, cancelReason: cleanText(reason, 300) } });
+  // Only if nobody dealt with it in the meantime.
+  if (!(await prisma.crmAppointment.updateMany({ where: { id, orgId: ctx.orgId, status: a.status }, data: { status: 'cancelled', slotKey: null, cancelReason: cleanText(reason, 300) } })).count) throw new CrmError(409, 'That appointment has just been changed. Please look again.');
+  const u = await load(ctx.orgId, id);
   await note(a, `Appointment cancelled${cleanText(reason, 120) ? `: ${cleanText(reason, 120)}` : ''}`, ctx.userId);
   void import('./notify').then((m) => m.notifyCancelled(id)).catch(() => null);
   pushToGoogle(id);
   automate(ctx.orgId, 'appointment_cancelled', u);
+  await tellChange(ctx, u, 'cancelled', ':cancelled');
   return u;
 }
 
@@ -207,8 +216,10 @@ export async function reschedule(ctx: BookCtx, id: string, input: { start: strin
     const end = new Date(start.getTime() + service.durationMin * 60_000);
     const clash = await tx.crmAppointment.findFirst({ where: { orgId: ctx.orgId, contactId: a.contactId, id: { not: a.id }, status: { in: [...OCCUPYING] }, startsAt: { lt: end }, endsAt: { gt: start } }, select: { id: true } });
     if (clash) throw new CrmError(409, 'This customer already has an appointment that overlaps that time.');
+    // Where staff confirm bookings, a time the customer chose themselves is theirs to confirm again.
+    const again = !ctx.byStaff && a.status === 'confirmed' && (await getSettings(ctx.orgId, tx)).confirmationPolicy !== 'auto';
     try {
-      const u = await tx.crmAppointment.update({ where: { id: a.id }, data: { staffId: staff.id, locationId: staff.locationId, startsAt: start, endsAt: end, blockStart: new Date(start.getTime() - service.bufferBeforeMin * 60_000), blockEnd: new Date(end.getTime() + service.bufferAfterMin * 60_000), slotKey: slotKey(staff.id, start), rescheduledCount: { increment: 1 }, reminderSentAt: null } });
+      const u = await tx.crmAppointment.update({ where: { id: a.id }, data: { ...(again ? { status: 'pending_confirmation' } : {}), staffId: staff.id, locationId: staff.locationId, startsAt: start, endsAt: end, blockStart: new Date(start.getTime() - service.bufferBeforeMin * 60_000), blockEnd: new Date(end.getTime() + service.bufferAfterMin * 60_000), slotKey: slotKey(staff.id, start), rescheduledCount: { increment: 1 }, reminderSentAt: null } });
       return { u, from: a.startsAt };
     } catch (e) { if (isUnique(e)) throw new CrmError(409, 'That time was just taken.'); throw e; }
   }, { timeout: 15_000 });
@@ -216,6 +227,7 @@ export async function reschedule(ctx: BookCtx, id: string, input: { start: strin
   await note(out.u, `Appointment rescheduled${out.from ? ` from ${new Intl.DateTimeFormat('en-GB', { timeZone: zone, dateStyle: 'medium', timeStyle: 'short' }).format(out.from)}` : ''}`, ctx.userId);
   void import('./notify').then((m) => m.notifyRescheduled(id)).catch(() => null);
   pushToGoogle(id);
+  await tellChange(ctx, out.u, out.u.status === 'confirmed' ? 'moved' : 'moved, to confirm,', `:moved:${out.u.rescheduledCount}`);
   return out.u;
 }
 

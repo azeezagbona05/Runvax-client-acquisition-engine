@@ -65,10 +65,11 @@ export function useMembers(initial?: { data: { members: Member[] }; stamp: strin
 
 export interface SchedConfig {
   settings: { timezone: string; minNoticeMinutes: number; maxAdvanceDays: number; slotStepMinutes: number; confirmationPolicy: string; cancelNoticeHours: number; reminderHoursBefore: number; gcalSync: boolean; gcalInvite: boolean };
-  services: { id: string; name: string; description: string | null; durationMin: number; bufferBeforeMin: number; bufferAfterMin: number; active: boolean; staff: { staffId: string }[] }[];
+  services: { id: string; name: string; description: string | null; durationMin: number; bufferBeforeMin: number; bufferAfterMin: number; active: boolean; online: boolean; staff: { staffId: string }[] }[];
   staff: { id: string; name: string; email: string | null; userId: string | null; gcalCalendarId: string | null; active: boolean; rules: { id: string; kind: string; weekday: number; startMin: number; endMin: number }[]; services: { serviceId: string }[] }[];
   locations: { id: string; name: string }[];
   blocked: { id: string; staffId: string | null; startsAt: string; endsAt: string; reason: string | null }[];
+  page: { on: boolean; slug: string; suggested: string; intro: string; url: string | null; ready: boolean };
   gcal: { connected: boolean; error: string | null; email: string | null; failedPushes: number };
 }
 export const useSchedConfig = () => useApi<SchedConfig>('/api/crm-core/scheduling/config');

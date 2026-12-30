@@ -24,7 +24,7 @@ export interface HomeData {
 export interface HomeInitial { stamp: string; orgId: string; first: string; data: HomeData; terms: Terms; source: Record<string, string> }
 
 const RANGES: [string, string][] = [['today', 'Today'], ['7d', 'Last 7 days'], ['30d', 'Last 30 days'], ['90d', 'Last 90 days'], ['month', 'This month'], ['last_month', 'Last month']];
-const ACTIVITY: Record<string, string> = { note: 'Note', call: 'Call', email: 'Email', chat: 'Conversation', appointment: 'Appointment', follow_up: 'Follow-up', automation: 'Email sent', reply: 'Reply', optout: 'Email preference', task: 'Task', status_change: 'Status', merge: 'Records merged', system: 'Activity', enquiry: 'Enquiry' };
+const ACTIVITY: Record<string, string> = { note: 'Note', call: 'Call', email: 'Email', chat: 'Conversation', appointment: 'Appointment', follow_up: 'Follow-up', automation: 'Email sent', reply: 'Reply', optout: 'Message preference', task: 'Task', status_change: 'Status', merge: 'Records merged', system: 'Activity', enquiry: 'Enquiry' };
 const greeting = (h: number) => (h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening');
 
 function Kpi({ label, m, href, hint, local }: { label: string; m: Metric; href: string; hint: string; local: boolean }) {

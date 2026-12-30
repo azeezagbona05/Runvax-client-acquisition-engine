@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { getAppUrl } from '@/lib/url';
 import { logInteraction } from '../core/service';
 import { contactByIdentity } from '../core/identities';
+import { stopChannelRuns } from './messages';
 
 function secret(): string {
   const s = process.env.NEXTAUTH_SECRET || process.env.CRON_SECRET;
@@ -24,15 +25,24 @@ export async function optOutContacts(sender: { userId: string; orgId: string | n
   if (c) await setEmailOptOut(orgId, c.id, true, null, 'link');
 }
 
-/** Opt a contact out of (or back into) automated email. Opting out ends every open run for them and skips every message not yet sent, immediately. */
+/**
+ * Opt a contact out of (or back into) automated email. Opting out ends every open automation that emails them and skips every email not yet sent, immediately.
+ * A customer who unsubscribes themselves is left alone on every channel; when staff record it, only email is changed.
+ */
 export async function setEmailOptOut(orgId: string, contactId: string, optedOut: boolean, actorId: string | null, via: 'link' | 'staff' | 'reply'): Promise<boolean> {
   const c = await prisma.crmContact.findFirst({ where: { id: contactId, orgId }, select: { id: true, emailOptOutAt: true, emailNorm: true } });
   if (!c) return false;
   if (optedOut) {
     if (!c.emailOptOutAt) await prisma.crmContact.update({ where: { id: c.id }, data: { emailOptOutAt: new Date() } });
-    const now = new Date();
-    await prisma.crmAutomationRun.updateMany({ where: { orgId, contactId, status: { in: ['active', 'paused'] } }, data: { status: 'stopped', stopReason: 'opted_out', endedAt: now, nextAt: null } });
-    await prisma.crmAutomationSend.updateMany({ where: { orgId, contactId, status: { in: ['pending_approval', 'scheduled'] } }, data: { status: 'skipped', skipReason: 'opted_out' } });
+    await stopChannelRuns(orgId, contactId, 'email');
+    if (via !== 'staff') {
+      const now = new Date();
+      for (const channel of ['whatsapp', 'telegram'] as const) {
+        const col = `${channel}OptOutAt` as const;
+        await prisma.crmContact.updateMany({ where: { id: contactId, orgId, [col]: null }, data: { [col]: now } });
+        await stopChannelRuns(orgId, contactId, channel);
+      }
+    }
     if (!c.emailOptOutAt) await logInteraction(prisma, { orgId, contactId, kind: 'optout', summary: via === 'link' ? 'Unsubscribed from automated email using the link in an email.' : via === 'reply' ? 'Asked in a reply not to be emailed again. Automated email has stopped.' : 'Marked as unsubscribed from automated email by your team.', actorId });
   } else {
     // "Switch back on" must also lift the campaign unsubscribe in this organization, or nothing could be sent. Those leads are not resumed.

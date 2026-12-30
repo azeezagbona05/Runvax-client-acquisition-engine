@@ -41,7 +41,7 @@ export async function saveService(a: Actor, id: string | null, p: Record<string,
     ...(p.durationMin !== undefined || !id ? { durationMin: int(p.durationMin, 5, 720, 'Duration') } : {}),
     ...(p.bufferBeforeMin !== undefined ? { bufferBeforeMin: int(p.bufferBeforeMin, 0, 240, 'Buffer before') } : {}),
     ...(p.bufferAfterMin !== undefined ? { bufferAfterMin: int(p.bufferAfterMin, 0, 240, 'Buffer after') } : {}),
-    ...(typeof p.active === 'boolean' ? { active: p.active } : {}),
+    ...(typeof p.active === 'boolean' ? { active: p.active } : {}), ...(typeof p.online === 'boolean' ? { online: p.online } : {}),
   };
   if (id) {
     if (!(await prisma.crmService.findFirst({ where: { id, orgId: a.orgId }, select: { id: true } }))) throw new CrmError(404, 'Service not found');

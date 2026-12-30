@@ -16,7 +16,7 @@ import { setGraphTransport, type GraphRequest } from '@/lib/whatsapp/graph';
 import { sealToken } from '@/lib/whatsapp/connections';
 import { ingest, processUpdate } from '@/lib/telegram/inbox';
 import { sealToken as sealTg } from '@/lib/telegram/bots';
-import { saveAutomation, setAutomationStatus, enrolManually, decideSend, listApprovals, messageOptions } from '@/lib/crm/automation/service';
+import { contactChoices, setContactOptOut, saveAutomation, setAutomationStatus, enrolManually, decideSend, listApprovals, messageOptions } from '@/lib/crm/automation/service';
 import { deliverSend, tick, UNSURE_CHAT } from '@/lib/crm/automation/engine';
 import { setEmailOptOut } from '@/lib/crm/automation/optout';
 import { asksToStart, asksToStop } from '@/lib/crm/automation/messages';
@@ -109,10 +109,10 @@ describe('WhatsApp', () => {
     await say(c.from, 'start'); expect((await prisma.whatsAppContact.findFirstOrThrow({ where: { waId: c.from } })).optedOutAt).toBeNull();
     for (const x of ['stop', ' Stop. ', '/stop', 'UNSUBSCRIBE', 'opt out']) expect(asksToStop(x)).toBe(true); for (const x of ['stop by today', 'non-stop', 'when do you start']) expect([asksToStop(x), asksToStart(x)]).toEqual([false, false]);
   });
-  it('is left alone while a colleague has the chat, and someone who unsubscribed from email is not messaged either', async () => {
+  it('is left alone while a colleague has the chat, and someone who unsubscribed themselves is not messaged either', async () => {
     const c = await customer(); await takeOver(A(), c.conv); expect((await runNow([words], c.id)).sends[0]).toMatchObject({ status: 'skipped', skipReason: 'team_handling' });
-    const d = await customer(), a = await mk([{ ...words, delayMinutes: 60 }]), run = await enrolManually(A(), a.id, d.id); await setEmailOptOut(org, d.id, true, U, 'staff');
-    expect((await prisma.crmAutomationRun.findUniqueOrThrow({ where: { id: run.id } })).status).toBe('stopped'); await expect(enrolManually(A(), a.id, d.id)).rejects.toThrow(/not to be contacted/); expect(wa).toEqual([]);
+    const d = await customer(), a = await mk([{ ...words, delayMinutes: 60 }]), run = await enrolManually(A(), a.id, d.id); await setEmailOptOut(org, d.id, true, null, 'link');
+    expect((await prisma.crmAutomationRun.findUniqueOrThrow({ where: { id: run.id } })).status).toBe('stopped'); await expect(enrolManually(A(), a.id, d.id)).rejects.toThrow(/asked for no automatic/); expect(wa).toEqual([]);
   });
   it('never sends twice when it cannot tell whether the first one arrived; tries again when it was refused', async () => {
     const c = await customer(), a = await mk([words]); const run = await enrolManually(A(), a.id, c.id); fail = 'network'; await tick();
@@ -145,3 +145,27 @@ describe('Telegram, and automations that mix ways', () => {
   });
   it('is not counted as email', async () => { const c = await customer(); await runNow([words], c.id); expect(wa).toHaveLength(1); const d = JSON.stringify(await dashboard(A(), { preset: 'today' })), i = d.indexOf('"tEmails"'); expect(i).toBeGreaterThan(0); expect(d.slice(i, i + 120)).toMatch(/"value":0\b/); });
 });
+
+describe('a choice for each channel', () => {
+  const off = async (id: string) => { const c = await contactChoices(org, id); return [c.email.off, c.whatsapp.off, c.telegram.off]; };
+  it('stopping one leaves the others on, ends only what uses it, and only a manager can undo it', async () => {
+    const c = await customer(), a = await mk([{ ...words, delayMinutes: 60 }]), run = await enrolManually(A(), a.id, c.id);
+    await setContactOptOut(A('agent'), c.id, true, 'telegram').catch(() => null); await setContactOptOut(A(), c.id, true, 'telegram'); await setContactOptOut(A(), c.id, true, 'email');
+    expect(await off(c.id)).toEqual([true, false, true]); expect((await prisma.crmAutomationRun.findUniqueOrThrow({ where: { id: run.id } })).status).toBe('active');
+    await setContactOptOut(A(), c.id, true, 'whatsapp'); expect((await prisma.crmAutomationRun.findUniqueOrThrow({ where: { id: run.id } }))).toMatchObject({ status: 'stopped', stopReason: 'opted_out' });
+    await expect(enrolManually(A(), a.id, c.id)).rejects.toThrow(); expect(wa).toEqual([]);
+    await expect(setContactOptOut(A('agent'), c.id, false, 'whatsapp')).rejects.toThrow(/managers/); await setContactOptOut(A('manager'), c.id, false, 'whatsapp'); expect(await off(c.id)).toEqual([true, false, true]);
+    expect((await runNow([words], c.id)).sends[0].status).toBe('sent'); expect(wa).toHaveLength(1);
+  });
+  it('is asked again at the moment of sending', async () => {
+    const c = await customer(), a = await mk([words], { requireApproval: true }), run = await enrolManually(A(), a.id, c.id); await tick(); const s = (await sends(run.id))[0]; expect(s.status).toBe('pending_approval');
+    await prisma.crmContact.update({ where: { id: c.id }, data: { whatsappOptOutAt: new Date() } }); await decideSend(A(), s.id, { action: 'approve' } as never).catch(() => null); await tick(); await tick();
+    expect(wa).toEqual([]); expect((await sends(run.id))[0].status).not.toBe('sent');
+  });
+  it('a customer\'s own STOP shows as theirs, and their START lifts what the team recorded', async () => {
+    const c = await customer(); await say(c.from, 'stop'); expect((await contactChoices(org, c.id)).whatsapp).toMatchObject({ off: true, byCustomer: true }); expect((await contactChoices(org, c.id)).email.off).toBe(false);
+    await setContactOptOut(A(), c.id, true, 'whatsapp'); await say(c.from, 'start'); expect((await contactChoices(org, c.id)).whatsapp.off).toBe(false);
+  });
+  it('unsubscribing themselves stops all three', async () => { const c = await customer(); await setEmailOptOut(org, c.id, true, null, 'reply'); expect(await off(c.id)).toEqual([true, true, true]); });
+});
+

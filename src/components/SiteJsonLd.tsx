@@ -60,6 +60,6 @@ const jsonLd = {
 
 /** RUNVAX's own structured data, on RUNVAX's own pages. A business's campaign page (/c/) describes only that business. */
 export default function SiteJsonLd() {
-  if (usePathname()?.startsWith('/c/')) return null;
+  if (/^\/(c|book)\//.test(usePathname() ?? '')) return null;
   return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />;
 }

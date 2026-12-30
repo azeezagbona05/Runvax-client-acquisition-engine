@@ -2519,7 +2519,9 @@ model CrmContact {
   custom            Json?
   lastInteractionAt DateTime?
   convertedAt       DateTime?
-  emailOptOutAt     DateTime?           // unsubscribed from automated CRM email; nothing automated is sent while set
+  emailOptOutAt     DateTime?           // no automated CRM email while set
+  whatsappOptOutAt  DateTime?           // no automatic WhatsApp messages while set (the customer's own STOP is kept on WhatsAppContact)
+  telegramOptOutAt  DateTime?           // the same for Telegram
   mergedIntoId      String?             @db.VarChar(40)
   createdById       String?             @db.VarChar(40)
   createdAt         DateTime            @default(now())
@@ -2711,6 +2713,9 @@ model CrmSchedulingSettings {
   reminderHoursBefore  Int          @default(24)
   gcalSync             Boolean      @default(false) // mirror appointments to Google Calendar and treat its events as busy time
   gcalInvite           Boolean      @default(false) // also invite the customer from Google (still subject to the recipient guard)
+  bookingOn            Boolean      @default(false) // the public booking page (/book/<bookingSlug>)
+  bookingSlug          String?      @unique @db.VarChar(60)
+  bookingIntro         String?      @db.VarChar(400)
   createdAt            DateTime     @default(now())
   updatedAt            DateTime     @updatedAt
 }
@@ -2738,6 +2743,7 @@ model CrmService {
   bufferBeforeMin Int         @default(0)
   bufferAfterMin Int          @default(0)
   active         Boolean      @default(true)
+  online         Boolean      @default(true) // offered on the public booking page
   createdAt      DateTime     @default(now())
   staff          CrmStaffService[]
 

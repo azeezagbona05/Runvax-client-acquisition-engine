@@ -7,6 +7,7 @@ import { api, useApi, useMembers, day, when, STATUS_LABEL } from '@/components/c
 import { Err, Pill, Title, sourceLabel, statusLabel, statusTone } from '@/components/crm/parts';
 import { AddTask, TaskRows, type Task } from '@/components/crm/TaskList';
 import { ApptRows, ConvRows, Timeline, words, type Appt, type Conv } from '@/components/crm/History';
+import ContactChoices, { type Choices } from '@/components/crm/ContactChoices';
 import CustomFields from '@/components/crm/CustomFields';
 import Reach from '@/components/crm/Reach';
 import Deals, { type Deal } from '@/components/crm/Deals';
@@ -15,7 +16,8 @@ import Qualification, { type LeadFit } from '@/components/crm/Qualification';
 import { Card, Skeleton } from '@/components/acq/ui';
 
 interface Detail {
-  contact: { emailOptOutAt?: string | null; id: string; name: string | null; email: string | null; phone: string | null; status: string; assigneeId: string | null; address: string | null; tags: string[] | null; source: string | null; createdAt: string; custom: Record<string, string | number | boolean> | null;
+  choices: Choices;
+  contact: { id: string; name: string | null; email: string | null; phone: string | null; status: string; assigneeId: string | null; address: string | null; tags: string[] | null; source: string | null; createdAt: string; custom: Record<string, string | number | boolean> | null;
     identities: { id: string; kind: string; value: string }[];
     leads: (LeadFit & { source: string; service: string | null; status: string; priority: string; createdAt: string; nextAction: string | null; nextActionAt: string | null })[];
     companies: { role: string | null; company: { id: string; name: string; website: string | null } }[] };
@@ -63,10 +65,10 @@ export default function ContactPage() {
               <label>Assigned to<select className="acq-input" value={c.assigneeId ?? ''} onChange={(e) => void edit({ assigneeId: e.target.value || null })}><option value="">Unassigned</option>{members.map((m) => <option key={m.userId} value={m.userId}>{name(m.userId)}</option>)}</select></label>
               <label>Tags (comma separated)<input className="acq-input" defaultValue={(c.tags ?? []).join(', ')} onBlur={(e) => void edit({ tags: e.target.value })} /></label>
               <CustomFields entity="contact" values={c.custom} save={(custom) => void edit({ custom })} />
-              {c.email && <p style={{ fontSize: 13 }}>Automated email: {c.emailOptOutAt ? <><Pill tone="acq-pill-gray">Unsubscribed {when(c.emailOptOutAt)}</Pill> <button className="acq-btn" onClick={() => { if (confirm('Only switch this back on if the customer asked to hear from you again.')) void act(`/api/crm-core/contacts/${id}/optout`, 'POST', { optedOut: false }); }}>Switch back on</button></> : <><Pill tone="acq-pill-green">On</Pill> <button className="acq-btn" onClick={() => void act(`/api/crm-core/contacts/${id}/optout`, 'POST', { optedOut: true })}>Mark as unsubscribed</button></>}</p>}
               <p className="acq-faint" style={{ fontSize: 12.5 }}>First seen {when(c.createdAt)}{c.source ? ` via ${sourceLabel(c.source)}` : ''}</p>
             </div>
           </Card>
+          <ContactChoices choices={data.choices} save={(channel, optedOut) => void act(`/api/crm-core/contacts/${id}/optout`, 'POST', { channel, optedOut })} />
           <Identities contactId={c.id} rows={c.identities} act={act} />
           <Deals rows={data.opportunities} add={`/crm/pipeline?contact=${c.id}`} />
           <Companies contactId={c.id} links={c.companies} done={reload} />
