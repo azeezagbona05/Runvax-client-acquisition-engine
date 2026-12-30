@@ -18,8 +18,8 @@ Migrations are applied by hand, so this table is the record. Earlier ones: appli
 | Migration | Applied | Note |
 |---|---|---|
 | 65_business_billing | 2026-12-27 | |
-| 66_org_account_records | 2026-12-30 | released with PR #45; confirm on the database |
-| 67_launch_hardening | **not yet** | needed before the launch-readiness code |
+| 66_org_account_records | 2026-12-30 | went live with PR #45; confirmed on the database |
+| 67_launch_hardening | 2026-12-30 | |
 
 ## Monitoring
 - Point an uptime monitor at `/api/health` (503 = database unreachable).
