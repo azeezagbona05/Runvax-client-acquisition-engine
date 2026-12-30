@@ -1,14 +1,16 @@
 import { auditOrgUser } from '@/lib/audit/route';
 import { NextRequest, NextResponse } from 'next/server';
 import { crmRoute, body, num } from '@/lib/crm/core/route';
-import { listAppointments, book, requestAppointment, appointmentCounts, campaignMeetings, type BookCtx } from '@/lib/crm/scheduling/service';
+import { listAppointments, changeable, book, requestAppointment, appointmentCounts, campaignMeetings, type BookCtx } from '@/lib/crm/scheduling/service';
 import { CrmError } from '@/lib/crm/core/service';
 
 export const dynamic = 'force-dynamic';
 export const GET = (req: NextRequest) => crmRoute(req, 'viewer', async (a) => {
   const sp = new URL(req.url).searchParams; const g = (k: string) => sp.get(k) ?? undefined;
   const scope = g('scope') === 'upcoming' || g('scope') === 'past' ? (g('scope') as 'upcoming' | 'past') : undefined;
-  return NextResponse.json({ appointments: await listAppointments(a.orgId, { from: g('from'), to: g('to'), status: g('status'), staffId: g('staffId'), serviceId: g('serviceId'), locationId: g('locationId'), q: g('q'), scope, limit: num(sp.get('limit'), 200) }), counts: await appointmentCounts(a.orgId), campaign: await campaignMeetings(a, g('from'), g('to')) });
+  const rows = await listAppointments(a.orgId, { from: g('from'), to: g('to'), status: g('status'), staffId: g('staffId'), serviceId: g('serviceId'), locationId: g('locationId'), q: g('q'), scope, limit: num(sp.get('limit'), 200) });
+  const mine = await changeable(a, rows);
+  return NextResponse.json({ appointments: rows.map((r) => ({ ...r, canChange: mine.has(r.id) })), counts: await appointmentCounts(a.orgId), campaign: await campaignMeetings(a, g('from'), g('to')) });
 });
 
 /** { contactId, serviceId, staffId, start, notes?, pending? } books; { request: true, contactId, serviceId?, note? } records a request with no time. */

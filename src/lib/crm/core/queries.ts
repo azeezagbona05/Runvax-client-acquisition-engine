@@ -2,13 +2,13 @@ import { relatedOpportunities } from './pipeline';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { atLeast } from '@/lib/org/roles';
-import { phoneMatches, type Actor, CrmError, canWrite, canSeeAll, customDefs, recordEnquiry, resolveContact, linkCompany, logInteraction } from './service';
+import { phoneMatches, visibleContacts, maySeeContact, defaultCountry, type Actor, CrmError, canWrite, canSeeAll, customDefs, recordEnquiry, resolveContact, linkCompany, logInteraction } from './service';
 import {
   cleanText, cleanTags, normEmail, normPhone, normName, domainOf, validateCustom, fieldKey, toCsv, parseCsv, isContactStatus, isSource,
   FIELD_TYPES, FIELD_ENTITIES, OPEN_LEAD_STATUSES,
 } from './normalize';
 
-const visible = (a: Actor): Prisma.CrmContactWhereInput => (canSeeAll(a) ? {} : { OR: [{ assigneeId: null }, { assigneeId: a.userId }] });
+const visible = visibleContacts;
 const isUnique = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002';
 
 // ── Contacts ─────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -66,7 +66,7 @@ export async function updateContact(a: Actor, id: string, p: { name?: unknown; e
   if (p.name !== undefined) data.name = cleanText(p.name, 200);
   if (p.address !== undefined) data.address = cleanText(p.address, 400);
   if (p.email !== undefined) { const e = normEmail(p.email); if (p.email && !e) throw new CrmError(400, 'That email address does not look right.'); data.email = e ? String(p.email).trim() : null; data.emailNorm = e; }
-  if (p.phone !== undefined) { const n = normPhone(p.phone); if (p.phone && !n) throw new CrmError(400, 'That phone number does not look right.'); data.phone = n ? String(p.phone).trim() : null; data.phoneNorm = n; }
+  if (p.phone !== undefined) { const n = normPhone(p.phone, await defaultCountry(a.orgId)); if (p.phone && !n) throw new CrmError(400, 'That phone number does not look right.'); data.phone = n ? String(p.phone).trim() : null; data.phoneNorm = n; }
   if (p.status !== undefined) { if (!isContactStatus(p.status)) throw new CrmError(400, 'Unknown status'); data.status = p.status as string; if (p.status === 'customer' && c.status !== 'customer' && !c.convertedAt) data.convertedAt = new Date(); }
   if (p.assigneeId !== undefined) {
     if (p.assigneeId && !canSeeAll(a) && p.assigneeId !== a.userId) throw new CrmError(403, 'You can only assign to yourself.');
@@ -90,8 +90,18 @@ export async function updateContact(a: Actor, id: string, p: { name?: unknown; e
 
 export async function createContact(a: Actor, p: { name?: unknown; email?: unknown; phone?: unknown; company?: unknown; tags?: unknown; source?: string }) {
   if (!canWrite(a)) throw new CrmError(403, 'Your role is read-only.');
+  if (!canSeeAll(a)) {
+    const email = normEmail(p.email), phone = normPhone(p.phone, await defaultCountry(a.orgId));
+    const known = email || phone ? await prisma.crmContact.findMany({ where: { orgId: a.orgId, OR: [...(email ? [{ emailNorm: email }] : []), ...(phone ? [{ phoneNorm: phone }] : [])] }, select: { id: true } }) : [];
+    for (const k of known) if (!(await maySeeContact(a, k.id))) throw new CrmError(409, 'A colleague already looks after this person. Ask a manager to share or reassign them.');
+  }
   const { contact, created } = await resolveContact(a.orgId, { name: p.name, email: p.email, phone: p.phone, source: p.source ?? 'manual', actorId: a.userId });
-  if (p.tags) await prisma.crmContact.update({ where: { id: contact.id }, data: { tags: cleanTags(p.tags) } });
+  const tags = cleanTags(p.tags);
+  if (tags.length) {
+    // Added to what is there: the person may already be known, with tags of their own.
+    const cur = await prisma.crmContact.findUnique({ where: { id: contact.id }, select: { tags: true } });
+    await prisma.crmContact.update({ where: { id: contact.id }, data: { tags: cleanTags([...(Array.isArray(cur?.tags) ? (cur!.tags as string[]) : []), ...tags]) } });
+  }
   const company = cleanText(p.company, 200);
   if (company) await linkCompany(a.orgId, contact.id, { name: company });
   return { id: contact.id, created };
@@ -235,7 +245,7 @@ const HEADER_ALIASES: Record<string, string> = {
 export interface ImportResult { total: number; created: number; matched: number; invalid: { row: number; reason: string }[]; newLeads: number; committed: boolean }
 
 /** Preview (commit=false) tells the user what would happen with no writes; commit=true applies it. Matching uses the same identity rules as live enquiries, so re-importing a file creates nothing new. */
-export async function importContacts(a: Actor, csv: string, commit: boolean, opts: { asLeads?: boolean; source?: string } = {}): Promise<ImportResult> {
+export async function importContacts(a: Actor, csv: string, commit: boolean, opts: { asLeads?: boolean; source?: string; /** Start the "new lead" follow-ups for them. Off unless asked for: a list of old contacts must not be emailed by surprise. */ startFollowUps?: boolean } = {}): Promise<ImportResult> {
   if (!canWrite(a)) throw new CrmError(403, 'Your role is read-only.');
   if (csv.length > 2_000_000) throw new CrmError(413, 'File too large (2 MB max).');
   const rows = parseCsv(csv);
@@ -246,10 +256,11 @@ export async function importContacts(a: Actor, csv: string, commit: boolean, opt
   const res: ImportResult = { total: rows.length - 1, created: 0, matched: 0, invalid: [], newLeads: 0, committed: commit };
   const source = opts.source && isSource(opts.source) ? opts.source : 'manual';
   const seen = new Set<string>();
+  const country = await defaultCountry(a.orgId);
   for (let i = 1; i < rows.length; i++) {
     const rec: Record<string, string> = {};
     cols.forEach((c, j) => { if (c && rows[i][j] !== undefined) rec[c] = rows[i][j]; });
-    const email = normEmail(rec.email), phone = normPhone(rec.phone);
+    const email = normEmail(rec.email), phone = normPhone(rec.phone, country);
     if (!email && !phone) { res.invalid.push({ row: i + 1, reason: rec.email || rec.phone ? 'Email or phone is not valid' : 'No email or phone' }); continue; }
     const key = email ?? phone!;
     if (seen.has(key)) { res.matched++; continue; }
@@ -258,7 +269,7 @@ export async function importContacts(a: Actor, csv: string, commit: boolean, opt
     if (exists) res.matched++; else res.created++;
     if (!commit) continue;
     if (opts.asLeads) {
-      const r = await recordEnquiry(a.orgId, { name: rec.name, email: rec.email, phone: rec.phone, source, service: rec.service, tags: rec.tags, company: rec.company, actorId: a.userId });
+      const r = await recordEnquiry(a.orgId, { name: rec.name, email: rec.email, phone: rec.phone, source, service: rec.service, tags: rec.tags, company: rec.company, actorId: a.userId, quiet: !opts.startFollowUps });
       if (r.createdLead) res.newLeads++;
     } else {
       const c = await createContact(a, { name: rec.name, email: rec.email, phone: rec.phone, company: rec.company, tags: rec.tags, source });

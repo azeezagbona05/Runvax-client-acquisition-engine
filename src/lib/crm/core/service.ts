@@ -11,8 +11,14 @@ import {
 export interface Actor { orgId: string; userId: string; role: Role }
 export const canSeeAll = (a: Actor) => atLeast(a.role, 'manager');
 export const canWrite = (a: Actor) => a.role !== 'viewer';
-/** Agents and viewers see contacts/leads assigned to them or to nobody; managers and above see everything. */
-const visible = (a: Actor): { OR?: Prisma.CrmContactWhereInput[] } => (canSeeAll(a) ? {} : { OR: [{ assigneeId: null }, { assigneeId: a.userId }] });
+/**
+ * Agents and viewers see contacts assigned to them or to nobody, and any contact with a lead assigned to them (a manager can give someone an enquiry
+ * without moving the whole customer). Managers and above see everything. The one rule for the whole CRM: use it rather than repeating it.
+ */
+export const visibleContacts = (a: Actor): { OR?: Prisma.CrmContactWhereInput[] } => (canSeeAll(a) ? {} : { OR: [{ assigneeId: null }, { assigneeId: a.userId }, { leads: { some: { assigneeId: a.userId, deletedAt: null } } }] });
+const visible = visibleContacts;
+/** The same rule for one contact already in hand. */
+export const maySeeContact = async (a: Actor, contactId: string) => canSeeAll(a) || !!(await prisma.crmContact.findFirst({ where: { id: contactId, orgId: a.orgId, ...visibleContacts(a) }, select: { id: true } }));
 
 const SOURCE_NAME: Record<string, string> = { ai_receptionist: 'the AI Receptionist', website_form: 'a website form', website_chat: 'website chat', prospecting: 'prospecting', campaign: 'a campaign', whatsapp: 'WhatsApp', manual: 'manual entry', referral: 'a referral', integration: 'an integration' };
 export class CrmError extends Error { constructor(public status: number, message: string) { super(message); } }
@@ -22,7 +28,8 @@ export async function customDefs(orgId: string, entity: 'contact' | 'lead' | 'co
   return db.crmCustomField.findMany({ where: { orgId, entity }, orderBy: { position: 'asc' }, select: { key: true, label: true, type: true, options: true, required: true } });
 }
 
-async function defaultCountry(orgId: string): Promise<string> {
+/** The country code this organization's local phone numbers belong to. Always pass it to normPhone, or one person gets two identities. */
+export async function defaultCountry(orgId: string): Promise<string> {
   const p = await prisma.crmProfile.findUnique({ where: { orgId }, select: { capabilities: true } });
   const c = (p?.capabilities as { defaultCountryCode?: unknown } | null)?.defaultCountryCode;
   return typeof c === 'string' && /^\d{1,3}$/.test(c) ? c : '234';
@@ -33,7 +40,11 @@ export async function logInteraction(db: Prisma.TransactionClient | typeof prism
   await db.crmInteraction.create({ data: { orgId: a.orgId, contactId: a.contactId, leadId: a.leadId ?? null, kind: a.kind, summary: a.summary.slice(0, 600), body: a.body ?? null, actorId: a.actorId ?? null, refType: a.refType, refId: a.refId, occurredAt: at } });
   // Only ever moves forward, so adding older history does not make a contact look stale.
   if (a.kind !== 'merge') await db.crmContact.updateMany({ where: { id: a.contactId, OR: [{ lastInteractionAt: null }, { lastInteractionAt: { lt: at } }] }, data: { lastInteractionAt: at } });
+  // Dealing with the customer counts for their open enquiries too, so "gone quiet" follow-ups never chase someone being looked after.
+  if (!NOT_CONTACT.includes(a.kind)) await db.crmLead.updateMany({ where: { orgId: a.orgId, contactId: a.contactId, status: { in: [...OPEN_LEAD_STATUSES] }, OR: [{ lastInteractionAt: null }, { lastInteractionAt: { lt: at } }] }, data: { lastInteractionAt: at } });
 }
+/** Timeline entries that are not somebody dealing with the customer. */
+const NOT_CONTACT = ['merge', 'system', 'automation'];
 
 // ── Identity ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -102,7 +113,11 @@ export interface EnquiryInput extends Identity {
   tags?: unknown; company?: unknown; custom?: unknown; message?: unknown;
   /** Record it without starting any "new lead" automation. */
   quiet?: boolean;
+  /** The sourceRef is a chat that never ends (WhatsApp, Telegram, a returning website visitor): writing again well after the last enquiry was closed is a new enquiry. */
+  continuing?: boolean;
 }
+/** How long after an enquiry is closed a new message in the same chat still belongs to it ("thanks!"). */
+export const REOPEN_AFTER_MS = 24 * 3_600_000;
 
 /**
  * Record that a person enquired. One CONTACT per person; and if that person already has an open enquiry we add to its timeline instead of opening
@@ -111,14 +126,29 @@ export interface EnquiryInput extends Identity {
  */
 export async function recordEnquiry(orgId: string, a: EnquiryInput & { actorId?: string | null }) {
   const source = a.source && isSource(a.source) ? a.source : 'manual';
-  const sourceRef = cleanText(a.sourceRef, 120);
+  let sourceRef = cleanText(a.sourceRef, 120);
   const defs = { contact: await customDefs(orgId, 'contact'), lead: await customDefs(orgId, 'lead') };
   const leadCustom = validateCustom(defs.lead, a.custom);
   if (leadCustom.errors.length) throw new CrmError(400, leadCustom.errors.join('; '));
 
   if (sourceRef) {
-    const existing = await prisma.crmLead.findUnique({ where: { orgId_source_sourceRef: { orgId, source, sourceRef } } });
-    if (existing) {
+    // Later enquiries from one chat are kept as ref#2, ref#3...
+    const past = a.continuing ? await prisma.crmLead.findMany({ where: { orgId, source, OR: [{ sourceRef }, { sourceRef: { startsWith: `${sourceRef}#` } }] }, orderBy: { createdAt: 'desc' } }) : [];
+    const existing = a.continuing ? past[0] ?? null : await prisma.crmLead.findUnique({ where: { orgId_source_sourceRef: { orgId, source, sourceRef } } });
+    const open = !!existing && (OPEN_LEAD_STATUSES as readonly string[]).includes(existing.status);
+    if (existing && a.continuing && !a.quiet && !open && Date.now() - Math.max(+existing.updatedAt, +(existing.convertedAt ?? 0)) > REOPEN_AFTER_MS) sourceRef = `${sourceRef}#${past.length + 1}`;
+    else if (existing) {
+      if (open) {
+        // What they need often comes out after the first message. Blanks are filled; nothing a person wrote is replaced.
+        const fill: Prisma.CrmLeadUpdateInput = {};
+        if (!existing.service && cleanText(a.service, 160)) fill.service = cleanText(a.service, 160);
+        if (!existing.summary && cleanText(a.summary, 600)) fill.summary = cleanText(a.summary, 600);
+        if (!a.quiet) fill.lastInteractionAt = new Date();
+        if (Object.keys(fill).length) await prisma.crmLead.update({ where: { id: existing.id }, data: fill });
+      }
+      if (!a.quiet) await prisma.crmContact.updateMany({ where: { id: existing.contactId, orgId }, data: { lastInteractionAt: new Date() } });
+      const company = cleanText(a.company, 200);
+      if (company && !(await prisma.crmContactCompany.count({ where: { contactId: existing.contactId } }))) await linkCompany(orgId, existing.contactId, { name: company });
       if (a.message) await logInteraction(prisma, { orgId, contactId: existing.contactId, leadId: existing.id, kind: 'chat', summary: String(a.message).slice(0, 300), actorId: a.actorId });
       await resolveContact(orgId, { name: a.name, email: a.email, phone: a.phone, source, actorId: a.actorId }).catch(() => null);
       return { leadId: existing.id, contactId: existing.contactId, createdContact: false, createdLead: false };
@@ -140,6 +170,7 @@ export async function recordEnquiry(orgId: string, a: EnquiryInput & { actorId?:
     leadId = open.id;
     const patch: Prisma.CrmLeadUpdateInput = {};
     if (!open.service && cleanText(a.service, 160)) patch.service = cleanText(a.service, 160);
+    if (!open.summary && cleanText(a.summary, 600)) patch.summary = cleanText(a.summary, 600);
     if (Object.keys(patch).length) await prisma.crmLead.update({ where: { id: open.id }, data: patch });
   } else {
     try {
@@ -157,7 +188,12 @@ export async function recordEnquiry(orgId: string, a: EnquiryInput & { actorId?:
       leadId = l.id;
     }
   }
-  await logInteraction(prisma, {
+  // One line per chat per day, not one per message.
+  const chatRef = !createdLead && a.continuing && a.sourceRef ? String(a.sourceRef).slice(0, 40) : null;
+  const said = chatRef ? await prisma.crmInteraction.findFirst({ where: { contactId: contact.id, orgId, refType: 'enquiry', refId: chatRef, occurredAt: { gt: new Date(Date.now() - REOPEN_AFTER_MS) } }, select: { id: true } }) : null;
+  if (said) await prisma.crmContact.updateMany({ where: { id: contact.id, orgId }, data: { lastInteractionAt: new Date() } });
+  else await logInteraction(prisma, {
+    ...(chatRef ? { refType: 'enquiry', refId: chatRef } : {}),
     orgId, contactId: contact.id, leadId, kind: createdLead ? 'system' : 'chat', actorId: a.actorId,
     summary: createdLead ? `New enquiry from ${SOURCE_NAME[source] ?? source}${cleanText(a.service, 160) ? `: ${cleanText(a.service, 160)}` : ''}` : (cleanText(a.message, 300) ?? `Enquired again via ${SOURCE_NAME[source] ?? source}${cleanText(a.service, 160) ? `: ${cleanText(a.service, 160)}` : ''}`),
   });
@@ -171,9 +207,11 @@ export async function recordEnquiry(orgId: string, a: EnquiryInput & { actorId?:
 async function assignByRule(orgId: string, contactId: string, leadId: string) {
   const next = await (await import('./setup')).nextAssignee(orgId);
   if (!next) return;
-  // Someone who already has an owner stays with them.
-  const owner = (await prisma.crmContact.findUnique({ where: { id: contactId }, select: { assigneeId: true } }))?.assigneeId ?? next;
-  await prisma.crmContact.updateMany({ where: { id: contactId, orgId, assigneeId: null }, data: { assigneeId: owner } });
+  // Someone who already has an owner stays with them, unless that person has left the organization.
+  const had = (await prisma.crmContact.findUnique({ where: { id: contactId }, select: { assigneeId: true } }))?.assigneeId ?? null;
+  const here = had ? !!(await prisma.membership.findFirst({ where: { orgId, userId: had, status: 'active' }, select: { id: true } })) : false;
+  const owner = had && here ? had : next;
+  await prisma.crmContact.updateMany({ where: { id: contactId, orgId, assigneeId: here ? null : had }, data: { assigneeId: owner } });
   await prisma.crmLead.update({ where: { id: leadId }, data: { assigneeId: owner } });
   await logInteraction(prisma, { orgId, contactId, leadId, kind: 'system', summary: 'Assigned automatically by your assignment rule' });
 }
@@ -199,6 +237,10 @@ export async function updateLead(a: Actor, id: string, patch: { status?: unknown
   if (data.status && data.status !== lead.status) {
     await logInteraction(prisma, { orgId: a.orgId, contactId: lead.contactId, leadId: id, kind: 'status_change', summary: `Lead status: ${lead.status} → ${data.status}`, actorId: a.userId });
     if (data.status === 'converted') await prisma.crmContact.update({ where: { id: lead.contactId }, data: { status: 'customer', convertedAt: new Date() } });
+  }
+  if (patch.assigneeId !== undefined && updated.assigneeId !== lead.assigneeId) {
+    const who = updated.assigneeId ? await prisma.user.findUnique({ where: { id: updated.assigneeId }, select: { name: true, email: true } }) : null;
+    await logInteraction(prisma, { orgId: a.orgId, contactId: lead.contactId, leadId: id, kind: 'status_change', summary: updated.assigneeId ? `Enquiry assigned to ${who?.name || who?.email || 'a team member'}` : 'Enquiry unassigned', actorId: a.userId });
   }
   return updated;
 }

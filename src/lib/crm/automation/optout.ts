@@ -24,7 +24,7 @@ export async function optOutContacts(sender: { userId: string; orgId: string | n
 }
 
 /** Opt a contact out of (or back into) automated email. Opting out ends every open run for them and skips every message not yet sent, immediately. */
-export async function setEmailOptOut(orgId: string, contactId: string, optedOut: boolean, actorId: string | null, via: 'link' | 'staff'): Promise<boolean> {
+export async function setEmailOptOut(orgId: string, contactId: string, optedOut: boolean, actorId: string | null, via: 'link' | 'staff' | 'reply'): Promise<boolean> {
   const c = await prisma.crmContact.findFirst({ where: { id: contactId, orgId }, select: { id: true, emailOptOutAt: true, emailNorm: true } });
   if (!c) return false;
   if (optedOut) {
@@ -32,7 +32,7 @@ export async function setEmailOptOut(orgId: string, contactId: string, optedOut:
     const now = new Date();
     await prisma.crmAutomationRun.updateMany({ where: { orgId, contactId, status: { in: ['active', 'paused'] } }, data: { status: 'stopped', stopReason: 'opted_out', endedAt: now, nextAt: null } });
     await prisma.crmAutomationSend.updateMany({ where: { orgId, contactId, status: { in: ['pending_approval', 'scheduled'] } }, data: { status: 'skipped', skipReason: 'opted_out' } });
-    if (!c.emailOptOutAt) await logInteraction(prisma, { orgId, contactId, kind: 'optout', summary: via === 'link' ? 'Unsubscribed from automated email using the link in an email.' : 'Marked as unsubscribed from automated email by your team.', actorId });
+    if (!c.emailOptOutAt) await logInteraction(prisma, { orgId, contactId, kind: 'optout', summary: via === 'link' ? 'Unsubscribed from automated email using the link in an email.' : via === 'reply' ? 'Asked in a reply not to be emailed again. Automated email has stopped.' : 'Marked as unsubscribed from automated email by your team.', actorId });
   } else {
     // "Switch back on" must also lift the campaign unsubscribe in this organization, or nothing could be sent. Those leads are not resumed.
     const lifted = c.emailNorm

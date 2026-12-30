@@ -1,7 +1,7 @@
 import { auditOrgUser } from '@/lib/audit/route';
 import { NextRequest, NextResponse } from 'next/server';
 import { crmRoute, body } from '@/lib/crm/core/route';
-import { confirm, cancel, reschedule, markOutcome, book, setNotes, getAppointment, type BookCtx } from '@/lib/crm/scheduling/service';
+import { confirm, cancel, reschedule, markOutcome, book, setNotes, getAppointment, assertMayChange, type BookCtx } from '@/lib/crm/scheduling/service';
 import { CrmError } from '@/lib/crm/core/service';
 
 export const dynamic = 'force-dynamic';
@@ -10,6 +10,7 @@ export const GET = (req: NextRequest, { params }: { params: { id: string } }) =>
 /** { action: confirm | cancel (reason?) | reschedule (start, staffId?) | schedule (serviceId, staffId, start: gives a request its time) | notes (notes) | complete | no_show } */
 export const PATCH = (req: NextRequest, { params }: { params: { id: string } }) => crmRoute(req, 'agent', async (a) => {
   const b = await body(req); const ctx: BookCtx = { orgId: a.orgId, userId: a.userId, role: a.role, source: 'manual', byStaff: true };
+  await assertMayChange(a, params.id);
   let r;
   switch (b.action) {
     case 'confirm': r = await confirm(ctx, params.id); break;

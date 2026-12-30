@@ -81,7 +81,7 @@ export async function bookingContext(agent: CustomAgent, hasBookingSkill: boolea
         const svc = services.find((s) => s.id.endsWith(t.svc)); const stf = await prisma.crmStaff.findFirst({ where: { orgId, id: { endsWith: t.staff }, active: true } });
         if (!svc || !stf) return 'I could not confirm that time. Which of the available times would you like?';
         if (!v.email && !v.phone) return 'I can book that for you. What is the best email address or phone number to confirm it with?';
-        const enq = await recordEnquiry(orgId, { name: v.name, email: v.email, phone: v.phone, company: v.company, service: svc.name, source: 'ai_receptionist', sourceRef: chatId });
+        const enq = await recordEnquiry(orgId, { name: v.name, email: v.email, phone: v.phone, company: v.company, service: svc.name, source: 'ai_receptionist', sourceRef: chatId, continuing: true });
         try {
           const a = await book(CUSTOMER(orgId), { contactId: enq.contactId, leadId: enq.leadId, serviceId: svc.id, staffId: stf.id, start: t.start, chatId });
           await recordAgentAudit(prisma, agent, { action: 'agent.appointment.booked', description: a.status === 'confirmed' ? 'Appointment booked' : 'Appointment requested, awaiting confirmation', targetType: 'appointment', targetId: a.id, meta: { service: svc.name, status: a.status }, run: { id: chatId, initiated: 'automated', approval: a.status === 'confirmed' ? 'not_required' : 'pending' }, dedupeKey: `appt:${a.id}:booked` });

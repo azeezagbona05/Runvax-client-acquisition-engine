@@ -1,6 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
-import { type Actor, canSeeAll, canWrite, CrmError, logInteraction } from './service';
+import { visibleContacts, type Actor, canSeeAll, canWrite, CrmError, logInteraction } from './service';
 import { cleanText, isPriority } from './normalize';
 import { todayBounds } from './today';
 import { listRuns } from '../automation/service';
@@ -9,7 +9,7 @@ export { todayBounds };
 
 export const TASK_SOURCES = ['manual', 'profile', 'conversation'] as const;
 export type TaskView = 'due' | 'upcoming' | 'overdue' | 'done';
-const contactVis = (a: Actor): Prisma.CrmContactWhereInput => (canSeeAll(a) ? {} : { OR: [{ assigneeId: null }, { assigneeId: a.userId }] });
+const contactVis = visibleContacts;
 const scope = (a: Actor): Prisma.CrmContactTaskWhereInput => ({ orgId: a.orgId, contact: { deletedAt: null, ...contactVis(a) } });
 
 export function viewWhere(view: TaskView, start: Date, end: Date): Prisma.CrmContactTaskWhereInput {

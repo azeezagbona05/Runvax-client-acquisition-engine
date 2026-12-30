@@ -66,7 +66,7 @@ export interface SchedConfig {
   gcal: { connected: boolean; error: string | null; email: string | null; failedPushes: number };
 }
 export const useSchedConfig = () => useApi<SchedConfig>('/api/crm-core/scheduling/config');
-export interface Appt { id: string; status: string; startsAt: string | null; endsAt: string | null; serviceName: string | null; staffId: string | null; staffName: string | null; source: string; notes: string | null; gcalSyncState?: string | null; contactId: string; contact: { id: string; name: string | null; email: string | null; phone: string | null } | null }
+export interface Appt { /** False for a colleague's appointment an agent may only look at. */ canChange?: boolean; id: string; status: string; startsAt: string | null; endsAt: string | null; serviceName: string | null; staffId: string | null; staffName: string | null; source: string; notes: string | null; gcalSyncState?: string | null; contactId: string; contact: { id: string; name: string | null; email: string | null; phone: string | null } | null }
 export const APPT_LABEL: Record<string, string> = { requested: 'Requested', pending_confirmation: 'Awaiting confirmation', confirmed: 'Confirmed', cancelled: 'Cancelled', completed: 'Completed', no_show: 'No-show' };
 export const apptTone = (s: string) => (s === 'confirmed' ? 'acq-pill-green' : s === 'completed' ? 'acq-pill-blue' : s === 'cancelled' || s === 'no_show' ? 'acq-pill-gray' : 'acq-pill-amber');
 export const fmtIn = (iso: string | null | undefined, tz: string, o: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) => (iso ? new Intl.DateTimeFormat('en-GB', { timeZone: tz, ...o }).format(new Date(iso)) : '—');

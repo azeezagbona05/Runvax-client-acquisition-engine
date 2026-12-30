@@ -2,7 +2,7 @@ import { isOptedOut } from '@/lib/optOut';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { atLeast } from '@/lib/org/roles';
-import { type Actor, CrmError, canSeeAll, logInteraction } from '../core/service';
+import { visibleContacts, type Actor, CrmError, canSeeAll, logInteraction } from '../core/service';
 import { cleanText } from '../core/normalize';
 import { KINDS, TRIGGERS, STOP_RULES, PRESET_STOP, LIMITS, isTrigger, type Kind } from './constants';
 import { unknownVars } from './compose';
@@ -16,7 +16,7 @@ const int = (v: unknown, lo: number, hi: number, what: string, d?: number) => { 
 /** Contacts this person may see (agents see their own and unassigned ones, like everywhere else in the CRM). */
 async function visibleContactIds(a: Actor): Promise<string[] | null> {
   if (canSeeAll(a)) return null;
-  return (await prisma.crmContact.findMany({ where: { orgId: a.orgId, deletedAt: null, OR: [{ assigneeId: null }, { assigneeId: a.userId }] }, select: { id: true }, take: 20000 })).map((c) => c.id);
+  return (await prisma.crmContact.findMany({ where: { orgId: a.orgId, deletedAt: null, ...visibleContacts(a) }, select: { id: true }, take: 20000 })).map((c) => c.id);
 }
 
 export interface StepInput { delayMinutes?: unknown; mode?: unknown; subject?: unknown; body?: unknown; instructions?: unknown }
@@ -126,7 +126,7 @@ export async function listApprovals(a: Actor, kind?: string) {
   const vis = await visibleContactIds(a);
   const rows = await prisma.crmAutomationSend.findMany({ where: { orgId: a.orgId, status: 'pending_approval', ...(kind ? { run: { automation: { kind } } } : {}), ...(vis ? { contactId: { in: vis } } : {}) }, orderBy: { createdAt: 'asc' }, take: 100, include: { run: { select: { automation: { select: { name: true, kind: true } } } } } });
   const names = await nameMap(a.orgId, rows.map((r) => r.contactId));
-  return rows.map((r) => ({ id: r.id, runId: r.runId, contactId: r.contactId, contact: names.get(r.contactId) ?? null, automation: r.run.automation.name, kind: r.run.automation.kind, toEmail: r.toEmail, subject: r.subject, body: r.body, aiDrafted: r.aiDrafted, stepPosition: r.stepPosition, createdAt: r.createdAt }));
+  return rows.map((r) => ({ id: r.id, runId: r.runId, contactId: r.contactId, contact: names.get(r.contactId) ?? null, automation: r.run.automation.name, kind: r.run.automation.kind, toEmail: r.toEmail, subject: r.subject, body: r.body, aiDrafted: r.aiDrafted, stepPosition: r.stepPosition, warning: r.error, createdAt: r.createdAt }));
 }
 
 async function loadRun(a: Actor, id: string) {
