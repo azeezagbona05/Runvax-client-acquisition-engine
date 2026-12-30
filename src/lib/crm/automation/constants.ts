@@ -1,4 +1,4 @@
-/** CRM automation: one engine, two presets. "followup" = nurture a lead until they reply or book; "email" = a message sent because something happened (a booking, a visit, a no-show). Email only. */
+/** CRM automation: one engine, two presets. "followup" = nurture a lead until they reply or book; "email" = something done because something happened (a booking, a visit, a sale). A step either emails the customer or acts inside the CRM. */
 export const KINDS = ['followup', 'email'] as const;
 export type Kind = (typeof KINDS)[number];
 
@@ -10,6 +10,10 @@ export const TRIGGERS: Record<string, { label: string; appointment: boolean; kin
   appointment_cancelled: { label: 'An appointment is cancelled', appointment: true, kinds: ['email', 'followup'] },
   appointment_completed: { label: 'An appointment is marked completed', appointment: true, kinds: ['email', 'followup'] },
   appointment_no_show: { label: 'A customer did not show up', appointment: true, kinds: ['email', 'followup'] },
+  lead_qualified: { label: 'An enquiry is marked qualified', appointment: false, kinds: ['followup', 'email'] },
+  deal_stage_changed: { label: 'An opportunity is added in, or moved to, another stage', appointment: false, kinds: ['followup', 'email'] },
+  deal_won: { label: 'An opportunity is won', appointment: false, kinds: ['followup', 'email'] },
+  deal_lost: { label: 'An opportunity is lost', appointment: false, kinds: ['followup', 'email'] },
   manual: { label: 'Started by hand on a contact', appointment: false, kinds: ['followup', 'email'] },
 };
 export const isTrigger = (v: unknown): v is string => typeof v === 'string' && v in TRIGGERS;
@@ -17,6 +21,11 @@ export const isTrigger = (v: unknown): v is string => typeof v === 'string' && v
 /** Things that end a run on top of the ones that always do (the customer unsubscribed, no email address, the contact was deleted or merged). */
 export const STOP_RULES = ['replied', 'booked', 'converted', 'lost'] as const;
 export const PRESET_STOP: Record<Kind, readonly string[]> = { followup: STOP_RULES, email: ['replied'] };
+
+/** Steps that act inside the CRM. Everything else (template, ai) is an email. */
+export const ACTION_MODES = ['task', 'assign', 'notify'] as const;
+/** to: a member's id, 'owner' (whoever has the customer) or, for assign, 'rule' (the organization's assignment rule). */
+export interface ActionConfig { to?: string; dueDays?: number | null; priority?: string }
 
 export const VARS = ['firstName', 'name', 'business', 'service', 'staffName', 'appointmentTime'] as const;
 

@@ -30,7 +30,7 @@ export function sections(crm: boolean, opts: { career?: boolean; whatsapp?: bool
       { label: 'Sales Pipeline', href: '/crm/pipeline', also: ['/crm/config/pipelines'] },
       { label: 'Email Activity', href: '/crm/email' },
       { label: 'Reports & Analytics', href: '/crm/reports' },
-      { label: 'CRM Settings', href: '/crm/settings', also: ['/crm/config/fields', '/crm/config/business', '/crm/config/records'] },
+      { label: 'CRM Settings', href: '/crm/settings', also: ['/crm/config/fields', '/crm/config/business', '/crm/config/records', '/crm/notifications'] },
     ] : [{ label: 'Contacts & team', href: `${AC}/crm` }, { label: 'Appointments', href: `${AC}/appointments` }] },
     { id: 'inbox', group: 'Convert customers', label: 'Inbox', href: `${AC}/inbox`, tabs: crm ? [{ label: 'Email replies', href: `${AC}/inbox` }, { label: 'Website & chat conversations', href: '/crm/conversations' }] : [] },
     { id: 'workforce', group: 'AI Workforce', label: 'Workforce Overview', href: `${AC}/agents/overview`, tabs: [] },

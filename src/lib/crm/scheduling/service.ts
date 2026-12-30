@@ -122,17 +122,30 @@ export async function book(ctx: BookCtx, input: BookInput) {
   void import('./notify').then((m) => m.notifyBooked(result.appt.id)).catch(() => null);
   pushToGoogle(result.appt.id);
   automate(ctx.orgId, 'appointment_booked', result.appt);
+  await tellTeam(ctx, result.appt, result.staff.userId, `${result.service.name} ${result.appt.status === 'confirmed' ? 'booked' : 'to confirm'}: ${result.contact.name ?? 'a customer'}`);
   return result.appt;
 }
 
 /** A booking wish that holds no time: the customer asked for an appointment but no slot has been chosen (for example no staff are set up yet). */
 export async function requestAppointment(ctx: BookCtx, input: { contactId: string; serviceId?: string | null; note?: unknown; leadId?: string | null; chatId?: string | null }) {
-  const contact = await prisma.crmContact.findFirst({ where: { id: input.contactId, orgId: ctx.orgId, deletedAt: null }, select: { id: true } });
+  const contact = await prisma.crmContact.findFirst({ where: { id: input.contactId, orgId: ctx.orgId, deletedAt: null }, select: { id: true, name: true } });
   if (!contact) throw new CrmError(404, 'Contact not found');
   const service = input.serviceId ? await prisma.crmService.findFirst({ where: { id: input.serviceId, orgId: ctx.orgId } }) : null;
   const a = await prisma.crmAppointment.create({ data: { orgId: ctx.orgId, contactId: contact.id, leadId: input.leadId ?? null, serviceId: service?.id ?? null, serviceName: service?.name ?? null, status: 'requested', source: ctx.source, chatId: input.chatId ?? null, notes: cleanText(input.note, 1000), createdById: ctx.userId } });
   await logInteraction(prisma, { orgId: ctx.orgId, contactId: contact.id, leadId: input.leadId, kind: 'appointment', summary: `Appointment requested${service ? `: ${service.name}` : ''}. No time chosen yet.`, actorId: ctx.userId, refType: 'appointment', refId: a.id });
+  if (!ctx.byStaff) await tellTeam(ctx, a, null, `Appointment requested: ${contact.name ?? 'a customer'}${service ? `, ${service.name}` : ''}`);
   return a;
+}
+
+/** Whoever runs that calendar is told. When the customer did it themselves and nobody runs the calendar, whoever looks after the customer, else the managers. */
+async function tellTeam(ctx: BookCtx, appt: { id: string; contactId: string; leadId: string | null }, staffUserId: string | null, title: string) {
+  const { notify, whoFor } = await import('../core/notify');
+  let to: (string | null)[] = [staffUserId];
+  if (!ctx.byStaff) {
+    const [lead, contact] = await Promise.all([appt.leadId ? prisma.crmLead.findUnique({ where: { id: appt.leadId }, select: { assigneeId: true } }) : null, prisma.crmContact.findUnique({ where: { id: appt.contactId }, select: { assigneeId: true } })]);
+    to = await whoFor(ctx.orgId, staffUserId, lead?.assigneeId, contact?.assigneeId);
+  }
+  await notify(ctx.orgId, to, { kind: 'appointment', title, href: `/crm/appointments/${appt.id}`, key: `appointment:${appt.id}`, actorId: ctx.userId });
 }
 
 async function load(orgId: string, id: string, db: Db = prisma) {

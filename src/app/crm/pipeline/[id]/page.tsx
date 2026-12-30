@@ -4,15 +4,17 @@ import OutreachLink from '@/components/OutreachLink';
 import Link from 'next/link';
 import { useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { api, useApi, useMembers } from '@/components/crm/api';
+import { api, useApi, useMembers, when } from '@/components/crm/api';
 import { Err, Pill, Title, sourceLabel } from '@/components/crm/parts';
 import { Timeline, type Event } from '@/components/crm/History';
 import { AddTask, TaskRows, type Task } from '@/components/crm/TaskList';
 import { money } from '@/components/crm/money';
+import LostReason from '@/components/crm/LostReason';
 import { Card, Skeleton } from '@/components/acq/ui';
 
 interface Detail {
-  opportunity: { id: string; title: string; value: number | null; stageId: string; status: string; assigneeId: string | null; expectedCloseAt: string | null; source: string; companyId: string | null; lostReason: string | null; contactId: string; contact: { name: string | null; email: string | null; phone: string | null }; pipeline: { name: string; currency: string; stages: { id: string; name: string }[] } };
+  opportunity: { id: string; title: string; value: number | null; stageId: string; status: string; assigneeId: string | null; expectedCloseAt: string | null; source: string; companyId: string | null; lostReason: string | null; contactId: string; contact: { name: string | null; email: string | null; phone: string | null }; pipeline: { name: string; currency: string; stages: { id: string; name: string; kind: string }[] } };
+  stageTimes: { stage: string; at: string; days: number }[];
   history: Event[]; tasks: Task[]; companies: { id: string; name: string }[];
 }
 
@@ -21,7 +23,7 @@ export default function OpportunityPage() {
   const router = useRouter();
   const { data, error, reload } = useApi<Detail>(`/api/crm-core/opportunities/${id}`);
   const { members, name } = useMembers();
-  const [err, setErr] = useState('');
+  const [err, setErr] = useState(''), [losing, setLosing] = useState('');
   const [view, setView] = useState<'details' | 'history'>('details');
   if (!data) return error ? <Err msg={error} /> : <Skeleton h={160} />;
   const o = data.opportunity, who = o.contact.name || o.contact.email || o.contact.phone || 'Unnamed';
@@ -31,6 +33,7 @@ export default function OpportunityPage() {
     <>
       <Title title={o.title} sub={`${money(o.value, o.pipeline.currency)} · ${o.pipeline.name}`} right={<Link className="acq-btn" href="/crm/pipeline">← Pipeline</Link>} />
       <Err msg={err} />
+      {losing && <LostReason title={o.title} onCancel={() => setLosing('')} onSave={(lostReason) => { void save({ stageId: losing, lostReason }); setLosing(''); }} />}
       {(o.contact.phone || o.contact.email) && <div className="crm-quick">
         {/* Through OutreachLink: the server is asked before anything opens. */}
         {o.contact.phone && <OutreachLink sameTab className="acq-btn" url={`tel:${o.contact.phone.replace(/[^\d+]/g, '')}`} target={{ phone: o.contact.phone }}><Phone size={18} aria-hidden="true" />Call</OutreachLink>}
@@ -49,11 +52,11 @@ export default function OpportunityPage() {
           </Card>
           <Card title="History"><Timeline events={data.history} name={name} /></Card>
         </div>
-        <div className="crm-profile-side" style={{ order: 2 }}>
+        <div className="crm-profile-side" style={{ order: 2, display: 'grid', gap: 16, gridTemplateColumns: 'minmax(0, 1fr)' }}>
           <Card title="Opportunity" right={<Pill tone={o.status === 'won' ? 'acq-pill-green' : o.status === 'lost' ? 'acq-pill-gray' : 'acq-pill-blue'}>{o.status === 'won' ? 'Won' : o.status === 'lost' ? 'Lost' : 'Open'}</Pill>}>
             <p style={{ fontSize: 14, marginBottom: 10 }}>Customer: <Link href={`/crm/contacts/${o.contactId}`} style={{ textDecoration: 'underline', fontWeight: 600 }}>{who}</Link><br /><span className="acq-faint" style={{ fontSize: 13 }}>From {sourceLabel(o.source)}</span></p>
             <div className="crm-form">
-              <label>Stage<select className="acq-input" value={o.stageId} onChange={(e) => void save({ stageId: e.target.value })}>{o.pipeline.stages.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+              <label>Stage<select className="acq-input" value={o.stageId} onChange={(e) => { if (o.pipeline.stages.find((s) => s.id === e.target.value)?.kind === 'lost') setLosing(e.target.value); else void save({ stageId: e.target.value }); }}>{o.pipeline.stages.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
               {o.status === 'lost' && <label>Why it was lost<input key={o.lostReason ?? ''} className="acq-input" defaultValue={o.lostReason ?? ''} onBlur={(e) => e.target.value !== (o.lostReason ?? '') && void save({ lostReason: e.target.value })} /></label>}
               <label>Name<input key={o.title} className="acq-input" defaultValue={o.title} onBlur={(e) => e.target.value !== o.title && void save({ title: e.target.value })} /></label>
               <label>Value ({o.pipeline.currency})<input key={o.value ?? ''} className="acq-input" inputMode="decimal" defaultValue={o.value ?? ''} onBlur={(e) => e.target.value !== String(o.value ?? '') && void save({ value: e.target.value })} /></label>
@@ -63,6 +66,7 @@ export default function OpportunityPage() {
               <div><button type="button" className="acq-btn acq-btn-sm acq-btn-danger" onClick={() => void remove()}>Remove</button></div>
             </div>
           </Card>
+          {data.stageTimes.length > 0 && <Card title="Time in each stage"><ul className="crm-list">{data.stageTimes.map((t, i) => <li key={i} className="crm-row"><div className="grow"><div style={{ fontWeight: 600 }}>{t.stage}</div><div className="acq-sub" style={{ fontSize: 13 }}>From {when(t.at)}</div></div><span>{t.days < 1 ? 'Less than a day' : `${t.days} day${t.days === 1 ? '' : 's'}`}</span></li>)}</ul></Card>}
         </div>
       </div>
     </>

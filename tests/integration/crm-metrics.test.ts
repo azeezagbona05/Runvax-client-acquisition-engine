@@ -30,7 +30,7 @@ beforeAll(async () => {
   const c4 = await contact(ORG, '=HYPERLINK("http://evil.test")', { assigneeId: 'mt_peer', name: '=HYPERLINK("http://evil.test")' });
   await contact(ORG, 'Gone', { deletedAt: new Date() }); await contact(OTHER, 'O1');
   const lead = (o: string, c: string, extra: Record<string, unknown> = {}) => prisma.crmLead.create({ data: { orgId: o, contactId: c, source: 'manual', ...extra } });
-  await lead(ORG, c1.id, { source: 'ai_receptionist', status: 'converted', convertedAt: new Date(), createdAt: new Date() });
+  await lead(ORG, c1.id, { source: 'ai_receptionist', sourceRef: 'chat-1', status: 'converted', convertedAt: new Date(), createdAt: new Date() });
   await lead(ORG, c2.id, { createdAt: ago(5) }); await lead(ORG, c2.id, { source: 'website_form', status: 'lost', createdAt: ago(5), sourceRef: 'x' });
   await lead(ORG, c1.id, { createdAt: ago(45), status: 'converted', source: 'website_form', sourceRef: 'old' }); // previous period
   await lead(ORG, c4.id, { assigneeId: 'mt_peer', sourceRef: 'peer' });

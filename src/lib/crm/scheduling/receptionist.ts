@@ -2,7 +2,8 @@ import { recordAgentAudit } from '@/lib/audit/service';
 import type { CustomAgent } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { crmCoreEnabled } from '../core/flag';
-import { CrmError, recordEnquiry } from '../core/service';
+import { CrmError, defaultCountry, recordEnquiry } from '../core/service';
+import { contactByIdentity } from '../core/identities';
 import { normEmail, normPhone } from '../core/normalize';
 import { orgOfAgent } from '../core/conversations';
 import { book, findSlots, contactAppointments, type BookCtx } from './service';
@@ -60,8 +61,9 @@ export async function bookingContext(agent: CustomAgent, hasBookingSkill: boolea
       lines.push(`- ${s.name} (${s.durationMin} min): ${picks.length ? picks.map((p) => `${short(p.start, tz)} with ${p.staffName} [${tokenOf(s.id, p.staffId, p.start)}]`).join('; ') : 'NO free times in the next 14 days'}`);
     }
     let existing = '';
-    const email = normEmail(visitor.email), phone = normPhone(visitor.phone);
-    const contact = email || phone ? await prisma.crmContact.findFirst({ where: { orgId, deletedAt: null, OR: [...(email ? [{ emailNorm: email }] : []), ...(phone ? [{ phoneNorm: phone }] : [])] }, select: { id: true } }) : null;
+    const email = normEmail(visitor.email), phone = normPhone(visitor.phone, await defaultCountry(orgId));
+    const known = [email ? await contactByIdentity(orgId, 'email', email) : null, phone ? await contactByIdentity(orgId, 'phone', phone) : null];
+    const contact = known.find((c) => c && !c.deletedAt) ?? null;
     if (contact) {
       const mine = await contactAppointments(orgId, contact.id);
       if (mine.upcoming.length) existing = `\nThis customer ALREADY has: ${mine.upcoming.map((a) => `${a.serviceName ?? 'an appointment'} on ${a.startsAt ? short(a.startsAt, tz) : '?'} (${a.status === 'confirmed' ? 'confirmed' : 'awaiting confirmation'})`).join('; ')}. Mention it instead of booking a duplicate.`;

@@ -4,7 +4,7 @@ import { Card } from '@/components/acq/ui';
 import { Pill } from '@/components/crm/parts';
 import { money } from '@/components/crm/money';
 
-export interface Deal { id: string; title: string; value: number | null; currency: string; stage: string; status: string; contactId: string }
+export interface Deal { id: string; title: string; value: number | null; currency: string; stage: string; status: string; contactId: string; leadId?: string | null }
 
 /** Opportunities on a customer's or company's record. */
 export default function Deals({ rows, add }: { rows: Deal[]; add?: string }) {

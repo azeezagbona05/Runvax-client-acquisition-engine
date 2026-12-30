@@ -47,6 +47,22 @@ interface SearchResults {
 
 
 /** Bottom tab bar for phones: the places people use most, with the full menu behind "More". Hidden on desktop by CSS. */
+/** How many notices this person has not read. Asked again on every page, once a minute while the page is in view, and when they are read. */
+function useNotices(on: boolean, pathname: string) {
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    if (!on) return;
+    let live = true;
+    const ask = () => { if (document.visibilityState === 'visible') void fetch('/api/crm-core/notifications?limit=1', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : { unread: 0 })).then((j: { unread?: number }) => { if (live) setN(j.unread ?? 0); }).catch(() => {}); };
+    ask();
+    const t = setInterval(ask, 60_000);
+    const events = ['crm-notices', ORG_CHANGED_EVENT, 'focus'];
+    events.forEach((e) => window.addEventListener(e, ask));
+    return () => { live = false; clearInterval(t); events.forEach((e) => window.removeEventListener(e, ask)); };
+  }, [on, pathname]);
+  return n;
+}
+
 function MobileTabBar({ all, current, inbox, onMore }: { all: Section[]; current?: string; inbox: number; onMore: () => void }) {
   const tabs = ['studio', 'find', 'crm', 'inbox'].map((id) => all.find((x) => x.id === id)!);
   const short: Record<string, string> = { studio: 'Campaigns', find: 'Find', crm: 'CRM', inbox: 'Inbox' };
@@ -242,6 +258,8 @@ export default function AcqShell({ children, crm = false, whatsapp = false }: { 
   // The CRM has its own access rules (organization role), so the campaign gates (plan, email, campaign tables) do not apply to its pages.
   const isCrm = pathname === '/crm' || pathname.startsWith('/crm/');
   const inbox = data?.inboxCount ?? 0;
+  const notices = useNotices(crm && !guest, pathname);
+  const bell = crm ? notices : inbox;
   const running = (data?.runningCampaigns ?? 0) > 0;
   const sending = data?.sending ?? { today: 0, limit: 200 };
   const pctUsed = sending.limit ? Math.min(100, Math.round((sending.today / sending.limit) * 100)) : 0;
@@ -355,9 +373,9 @@ export default function AcqShell({ children, crm = false, whatsapp = false }: { 
           <GlobalSearch key={orgVersion} />
           <div className="acq-spacer" style={{ flex: 1 }} />
           <span className={`acq-status acq-only-desktop${running ? '' : ' idle'}`}><span className="acq-dot" />{running ? 'Campaigns Running' : 'Nothing Running'}</span>
-          <Link href="/client-acquisition/inbox" className="acq-icon-btn" aria-label={inbox > 0 ? `${inbox} replies waiting` : 'Inbox'} style={{ position: 'relative', width: 40, height: 40 }}>
+          <Link href={crm ? '/crm/notifications' : '/client-acquisition/inbox'} className="acq-icon-btn" aria-label={crm ? (bell > 0 ? `${bell} new notification${bell === 1 ? '' : 's'}` : 'Notifications') : inbox > 0 ? `${inbox} replies waiting` : 'Inbox'} style={{ position: 'relative', width: 40, height: 40 }}>
             <Bell size={20} />
-            {inbox > 0 && <span style={{ position: 'absolute', top: 7, right: 8, width: 9, height: 9, borderRadius: 999, background: '#ef4444', border: '2px solid #f6f8fc' }} />}
+            {bell > 0 && <span style={{ position: 'absolute', top: 7, right: 8, width: 9, height: 9, borderRadius: 999, background: '#ef4444', border: '2px solid #f6f8fc' }} />}
           </Link>
           <UserMenu />
         </header>

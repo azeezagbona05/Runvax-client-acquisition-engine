@@ -1,3 +1,4 @@
+import { auditOrgUser } from '@/lib/audit/route';
 import { NextRequest, NextResponse } from 'next/server';
 import { crmRoute, body } from '@/lib/crm/core/route';
 import { CrmError } from '@/lib/crm/core/service';
@@ -15,5 +16,6 @@ export const PATCH = (req: NextRequest, { params }: { params: { id: string } }) 
     case 'delete_stage': await deleteStage(a, id, stageId ?? ''); break;
     default: throw new CrmError(400, 'Unknown action');
   }
+  await auditOrgUser(req, a.orgId, a.userId, { action: 'crm.pipeline.changed', targetType: 'crm_pipeline', targetId: id, meta: { change: String(b.action), stageId: stageId ?? undefined } });
   return NextResponse.json({ ok: true });
 });

@@ -5,7 +5,7 @@ import { getConversation, assignConversation, takeOver, releaseToAi, resolveConv
 import { CrmError } from '@/lib/crm/core/service';
 
 export const dynamic = 'force-dynamic';
-export const GET = (req: NextRequest, { params }: { params: { id: string } }) => crmRoute(req, 'viewer', async (a) => NextResponse.json(await getConversation(a, params.id)));
+export const GET = (req: NextRequest, { params }: { params: { id: string } }) => crmRoute(req, 'viewer', async (a) => NextResponse.json(await getConversation(a, params.id, { all: new URL(req.url).searchParams.get('all') === '1' })));
 
 /** { action: assign (assigneeId) | takeover | release | resolve | reopen | summarise | note (text) } */
 export const PATCH = (req: NextRequest, { params }: { params: { id: string } }) => crmRoute(req, 'agent', async (a) => {

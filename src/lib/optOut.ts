@@ -23,7 +23,7 @@ export async function optedOutEmails(scope: OptOutScope, emails: string[]): Prom
   const orgId = scope.orgId
     ?? (scope.userId ? (await prisma.organization.findUnique({ where: { legacyOwnerUserId: scope.userId }, select: { id: true } }))?.id ?? null : null);
 
-  const [leads, contacts] = await Promise.all([
+  const [leads, contacts, further] = await Promise.all([
     prisma.outreachLead.findMany({
       where: {
         email: { in: wanted },
@@ -35,8 +35,10 @@ export async function optedOutEmails(scope: OptOutScope, emails: string[]): Prom
       select: { email: true },
     }),
     orgId ? prisma.crmContact.findMany({ where: { orgId, emailNorm: { in: wanted }, emailOptOutAt: { not: null } }, select: { emailNorm: true } }) : [],
+    // A person who unsubscribed has done so for every address we know them by.
+    orgId ? prisma.crmContactIdentity.findMany({ where: { orgId, kind: 'email', norm: { in: wanted }, contact: { emailOptOutAt: { not: null } } }, select: { norm: true } }) : [],
   ]);
-  return new Set([...leads.map((l) => l.email.toLowerCase()), ...contacts.map((c) => c.emailNorm!.toLowerCase())]);
+  return new Set([...leads.map((l) => l.email.toLowerCase()), ...contacts.map((c) => c.emailNorm!.toLowerCase()), ...further.map((c) => c.norm)]);
 }
 
 export async function isOptedOut(scope: OptOutScope, email: string): Promise<boolean> {

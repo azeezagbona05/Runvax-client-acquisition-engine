@@ -3,11 +3,12 @@ import { prisma } from '@/lib/prisma';
 import { visibleContacts, type Actor, canSeeAll, canWrite, CrmError, logInteraction } from './service';
 import { cleanText, isPriority } from './normalize';
 import { todayBounds } from './today';
+import { notifyAssigned } from './notify';
 import { listRuns } from '../automation/service';
 import { OPEN_LEAD_STATUSES } from './normalize';
 export { todayBounds };
 
-export const TASK_SOURCES = ['manual', 'profile', 'conversation'] as const;
+export const TASK_SOURCES = ['manual', 'profile', 'conversation', 'suggestion'] as const;
 export type TaskView = 'due' | 'upcoming' | 'overdue' | 'done';
 const contactVis = visibleContacts;
 const scope = (a: Actor): Prisma.CrmContactTaskWhereInput => ({ orgId: a.orgId, contact: { deletedAt: null, ...contactVis(a) } });
@@ -80,6 +81,7 @@ export async function createTask(a: Actor, p: { contactId?: unknown; title?: unk
   const source = TASK_SOURCES.find((x) => x === p.source) ?? 'manual';
   const task = await prisma.crmContactTask.create({ data: { orgId: a.orgId, contactId: contact.id, leadId, opportunityId, source, title, description: longText(p.description), priority: p.priority ? priority(p.priority) : 'normal', dueAt: due(p.dueAt), assigneeId: await assignee(a, p.assigneeId), createdById: a.userId } });
   await logInteraction(prisma, { orgId: a.orgId, contactId: contact.id, leadId, kind: 'task', summary: `Task added: ${title}`, actorId: a.userId, refType: 'task', refId: task.id });
+  await notifyAssigned(a.orgId, task.assigneeId, a.userId, { id: `task:${task.id}`, label: title, href: `/crm/contacts/${contact.id}`, at: task.createdAt });
   return task;
 }
 
@@ -97,6 +99,7 @@ export async function updateTask(a: Actor, id: string, p: { done?: unknown; titl
   if (p.done !== undefined) { data.doneAt = p.done ? (task.doneAt ?? new Date()) : null; data.doneById = p.done ? a.userId : null; }
   const updated = await prisma.crmContactTask.update({ where: { id }, data });
   if (p.done && !task.doneAt) await logInteraction(prisma, { orgId: a.orgId, contactId: task.contactId, kind: 'task', summary: `Task completed: ${task.title}`, actorId: a.userId, refType: 'task', refId: id });
+  if (updated.assigneeId !== task.assigneeId && !updated.doneAt) await notifyAssigned(a.orgId, updated.assigneeId, a.userId, { id: `task:${id}`, label: updated.title, href: `/crm/contacts/${task.contactId}`, at: updated.updatedAt });
   return updated;
 }
 

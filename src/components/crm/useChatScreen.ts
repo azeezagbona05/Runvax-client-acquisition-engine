@@ -3,7 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 /**
  * Behaviour of a conversation screen (styles in crm.css):
- * - the message list starts at the newest message, and moves there again when one arrives;
+ * - the message list starts at the newest message, and moves there again when one arrives (count every message, shown or not, so that
+ *   bringing in earlier ones does not move the reader);
  * - on a phone the screen is sized to the part of the page the keyboard leaves visible, so the reply box stays above it.
  *   iOS does not shrink the page for its keyboard, so this has to be measured (--vvh and --vvt).
  */

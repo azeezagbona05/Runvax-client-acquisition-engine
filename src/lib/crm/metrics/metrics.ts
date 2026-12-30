@@ -7,6 +7,7 @@ import { emailRows } from '../core/emails';
 import { wallOf } from '../scheduling/time';
 import { resolveRange, bucketByDay, dayKeys, localKey, rate, type Range } from './range';
 import { termsFor, isBusinessType, BUSINESS_TYPES, type Terms } from './terms';
+import { aiLead, aiWins, bookedIn, stageTimes } from './defs';
 import { atLeast } from '@/lib/org/roles';
 
 /**
@@ -35,15 +36,15 @@ async function periodCounts(a: Actor, from: Date, to: Date) {
     prisma.crmLead.count({ where: lw({ createdAt: between(from, to) }) }),
     prisma.crmLead.count({ where: lw({ createdAt: between(from, to), status: 'converted' }) }),
     prisma.crmContact.count({ where: { orgId: o, deletedAt: null, mergedIntoId: null, createdAt: between(from, to), ...cv } }),
-    prisma.crmAppointment.count({ where: { orgId: o, createdAt: between(from, to), status: { not: 'requested' }, startsAt: { not: null } } }),
-    prisma.crmAppointment.count({ where: { orgId: o, createdAt: between(from, to), status: { not: 'requested' }, startsAt: { not: null }, source: 'ai_receptionist' } }),
+    prisma.crmAppointment.count({ where: bookedIn(o, between(from, to)) }),
+    prisma.crmAppointment.count({ where: { ...bookedIn(o, between(from, to)), source: 'ai_receptionist' } }),
     prisma.crmAppointment.count({ where: { orgId: o, startsAt: between(from, to), status: 'completed' } }),
     prisma.crmAppointment.count({ where: { orgId: o, startsAt: between(from, to), status: 'no_show' } }),
     prisma.crmAppointment.count({ where: { orgId: o, startsAt: between(from, to), status: 'cancelled' } }),
     prisma.crmConversation.count({ where: { orgId: o, createdAt: between(from, to), ...ev } }),
     prisma.crmConversation.count({ where: { orgId: o, handoffAt: between(from, to), ...ev } }),
     prisma.crmConversation.count({ where: { orgId: o, createdAt: between(from, to), contactId: { not: null }, ...ev } }),
-    prisma.crmLead.count({ where: lw({ createdAt: between(from, to), source: 'ai_receptionist' }) }),
+    prisma.crmLead.count({ where: { ...aiLead(a), createdAt: between(from, to) } }),
     prisma.crmAutomationSend.count({ where: { orgId: o, status: 'sent', sentAt: between(from, to) } }),
     prisma.crmAutomationRun.count({ where: { orgId: o, enrolledAt: between(from, to) } }),
     prisma.crmAutomationRun.count({ where: { orgId: o, stopReason: 'replied', endedAt: between(from, to) } }),
@@ -146,10 +147,11 @@ export async function dashboard(a: Actor, q: { preset?: unknown; from?: unknown;
   const noShowRate = (c: typeof cur) => rate(c.noShow, c.noShow + c.held);
   const window = (from: string, to: string) => ({ from, to });
   const prevWindow = window(localKey(r.prevFrom, tz), localKey(new Date(r.prevTo.getTime() - 1), tz));
-  const [pipe, prevPipe, act, prevAct, mail, prevMail, everDeals, everMail] = await Promise.all([
+  const [pipe, prevPipe, act, prevAct, mail, prevMail, everDeals, everMail, wins, prevWins, stages] = await Promise.all([
     pipelineFigures(a, r.from, r.to), pipelineFigures(a, r.prevFrom, r.prevTo), activityFigures(a, r.from, r.to), activityFigures(a, r.prevFrom, r.prevTo),
     emailRows(a, window(r.fromKey, r.toKey)), emailRows(a, prevWindow),
     prisma.crmOpportunity.count({ where: { orgId: o, deletedAt: null } }), prisma.outreachLead.count({ where: { orgId: o } }),
+    aiWins(a, between(r.from, r.to)), aiWins(a, between(r.prevFrom, r.prevTo)), stageTimes(a, between(r.from, r.to)),
   ]);
   const es = mail.stats, ep = prevMail.stats;
   const mailLink = (status: string) => `/crm/email?from=${r.fromKey}&to=${r.toKey}&status=${status}`;
@@ -188,6 +190,9 @@ export async function dashboard(a: Actor, q: { preset?: unknown; from?: unknown;
       pct('handoffRate', 'Asked for a person', cur.handoffs, cur.convs, rate(prev.handoffs, prev.convs)),
       pct('capture', 'Conversations that gave contact details', cur.withContact, cur.convs, rate(prev.withContact, prev.convs)),
       m('aiLeads', 'Leads captured by the AI Receptionist', cur.aiLeads, { previous: prev.aiLeads, drill: 'aiLeads' }),
+      m('aiBooked', `${T.appointments} it booked`, cur.aiBooked, { previous: prev.aiBooked, drill: 'aiBooked', note: 'created in this period' }),
+      m('aiWon', 'Sales won from its leads', wins.count, { previous: prevWins.count, drill: 'aiWon', note: 'opportunities linked to a lead it captured' }),
+      ...wins.values.map((v) => m(`aiValue_${v.currency}`, `Value of those sales (${v.currency})`, v.value, { drill: 'aiWon', previous: prevWins.values.find((x) => x.currency === v.currency)?.value ?? 0 })),
       takeover.avg === null ? { ...unavailable('takeover', 'Time for a person to take over', 'No handoff was picked up by a person in this period.') } : m('takeover', 'Time for a person to take over', takeover.avg, { unit: 'minutes', note: `average over ${takeover.n} handoff${takeover.n === 1 ? '' : 's'}` }),
     ] },
     { id: 'followups', label: 'Follow-ups', enabled: autos > 0, hidden: false, setup: 'Create a follow-up or an email automation to see these figures.', metrics: [
@@ -236,7 +241,7 @@ export async function dashboard(a: Actor, q: { preset?: unknown; from?: unknown;
     appointmentsByStatus: Array.from(byStatus, ([key, count]) => ({ key, count })).sort((x, y) => y.count - x.count),
     appointmentsByWeekday: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((key, i) => ({ key, count: weekday[i] })),
     leadQualification: qualGroups.map((g) => ({ key: g.qualification, count: g._count._all })).sort((x, y) => y.count - x.count),
-    openByStage: pipe.byStage, wonBySource: pipe.wonBySource, activityByKind: act.byKind,
+    openByStage: pipe.byStage, wonBySource: pipe.wonBySource, activityByKind: act.byKind, lostReasons: stages.lostReasons,
   };
 
   // ── people (managers and above) ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -246,7 +251,7 @@ export async function dashboard(a: Actor, q: { preset?: unknown; from?: unknown;
   return {
     range: { preset: r.preset, from: r.fromKey, to: r.toKey, days: r.days }, timezone: tz, businessType: profile.businessType, terms: T, scope: manager ? 'all' : 'mine',
     truncated: [leadTimes.length, apptRows.length, convTimes.length, sendTimes.length].some((n) => n >= CAP),
-    today: todayMetrics, groups, series, breakdowns, staff, team, totals: { leads: totals },
+    today: todayMetrics, groups, series, breakdowns, stageDays: stages.stageDays, staff, team, totals: { leads: totals },
     businessTypes: Object.entries(BUSINESS_TYPES).map(([id, v]) => ({ id, label: v.label })),
   };
 }

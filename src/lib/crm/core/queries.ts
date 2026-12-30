@@ -2,7 +2,9 @@ import { relatedOpportunities } from './pipeline';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { atLeast } from '@/lib/org/roles';
-import { phoneMatches, visibleContacts, maySeeContact, defaultCountry, type Actor, CrmError, canWrite, canSeeAll, customDefs, recordEnquiry, resolveContact, linkCompany, logInteraction } from './service';
+import { contactByIdentity } from './identities';
+import { notify, notifyAssigned } from './notify';
+import { phoneMatches, identityMatches, visibleContacts, maySeeContact, defaultCountry, type Actor, CrmError, canWrite, canSeeAll, customDefs, recordEnquiry, resolveContact, linkCompany, logInteraction } from './service';
 import {
   cleanText, cleanTags, normEmail, normPhone, normName, domainOf, validateCustom, fieldKey, toCsv, parseCsv, isContactStatus, isSource,
   FIELD_TYPES, FIELD_ENTITIES, OPEN_LEAD_STATUSES,
@@ -39,7 +41,7 @@ export async function listContacts(a: Actor, f: ContactFilter) {
   if (f.tag) and.push({ tags: { array_contains: cleanTags(f.tag)[0] ?? '' } });
   if (f.companyId) and.push({ companies: { some: { companyId: f.companyId } } });
   const q = f.q?.trim();
-  if (q) and.push({ OR: [{ name: { contains: q } }, { email: { contains: q } }, ...phoneMatches(q)] });
+  if (q) and.push({ OR: [{ name: { contains: q } }, { email: { contains: q } }, ...phoneMatches(q), ...identityMatches(q)] });
   const where = { AND: [...and, viewFilter(view)] };
   const orderBy: Prisma.CrmContactOrderByWithRelationInput = f.sort === 'name' ? { name: 'asc' } : f.sort === 'recent' ? { lastInteractionAt: { sort: 'desc', nulls: 'last' } } : { createdAt: 'desc' };
   const shown = CONTACT_VIEWS.filter((v) => manager || v !== 'archived');
@@ -58,7 +60,7 @@ function mergeCustom(before: unknown, sent: unknown, valid: object): Prisma.Inpu
   return merged as Prisma.InputJsonObject;
 }
 
-export async function updateContact(a: Actor, id: string, p: { name?: unknown; email?: unknown; phone?: unknown; address?: unknown; status?: unknown; assigneeId?: unknown; tags?: unknown; custom?: unknown }) {
+export async function updateContact(a: Actor, id: string, p: { name?: unknown; email?: unknown; phone?: unknown; address?: unknown; status?: unknown; assigneeId?: unknown; tags?: unknown; custom?: unknown }, o: { /** Part of a bulk change: the caller tells the person once. */ quiet?: boolean } = {}) {
   if (!canWrite(a)) throw new CrmError(403, 'Your role is read-only.');
   const c = await prisma.crmContact.findFirst({ where: { id, orgId: a.orgId, deletedAt: null, ...visible(a) } });
   if (!c) throw new CrmError(404, 'Contact not found');
@@ -75,6 +77,13 @@ export async function updateContact(a: Actor, id: string, p: { name?: unknown; e
   }
   if (p.tags !== undefined) data.tags = cleanTags(p.tags);
   if (p.custom !== undefined) { const r = validateCustom(await customDefs(a.orgId, 'contact'), p.custom); if (r.errors.length) throw new CrmError(400, r.errors.join('; ')); data.custom = mergeCustom(c.custom, p.custom, r.value); }
+  // An address kept as a further one: on this contact it becomes the main one, on another it is a duplicate.
+  for (const [kind, norm] of [['email', data.emailNorm], ['phone', data.phoneNorm]] as const) {
+    if (typeof norm !== 'string') continue;
+    const has = await contactByIdentity(a.orgId, kind, norm);
+    if (has && has.id !== id) throw new CrmError(409, 'Another contact already has that email or phone. Merge them from Duplicates instead.');
+    await prisma.crmContactIdentity.deleteMany({ where: { orgId: a.orgId, contactId: id, kind, norm } });
+  }
   try {
     const updated = await prisma.crmContact.update({ where: { id }, data });
     // Status and ownership changes belong in the customer's history.
@@ -82,6 +91,7 @@ export async function updateContact(a: Actor, id: string, p: { name?: unknown; e
     if (updated.assigneeId !== c.assigneeId) {
       const who = updated.assigneeId ? await prisma.user.findUnique({ where: { id: updated.assigneeId }, select: { name: true, email: true } }) : null;
       await logInteraction(prisma, { orgId: a.orgId, contactId: id, kind: 'status_change', summary: updated.assigneeId ? `Assigned to ${who?.name || who?.email || 'a team member'}` : 'Unassigned', actorId: a.userId });
+      if (!o.quiet) await notifyAssigned(a.orgId, updated.assigneeId, a.userId, { id: `contact:${id}`, label: updated.name || updated.email || updated.phone || 'a customer', href: `/crm/contacts/${id}`, at: updated.updatedAt });
     }
     return updated;
   }
@@ -92,7 +102,7 @@ export async function createContact(a: Actor, p: { name?: unknown; email?: unkno
   if (!canWrite(a)) throw new CrmError(403, 'Your role is read-only.');
   if (!canSeeAll(a)) {
     const email = normEmail(p.email), phone = normPhone(p.phone, await defaultCountry(a.orgId));
-    const known = email || phone ? await prisma.crmContact.findMany({ where: { orgId: a.orgId, OR: [...(email ? [{ emailNorm: email }] : []), ...(phone ? [{ phoneNorm: phone }] : [])] }, select: { id: true } }) : [];
+    const known = (await Promise.all([email ? contactByIdentity(a.orgId, 'email', email) : null, phone ? contactByIdentity(a.orgId, 'phone', phone) : null])).filter((k): k is NonNullable<typeof k> => !!k);
     for (const k of known) if (!(await maySeeContact(a, k.id))) throw new CrmError(409, 'A colleague already looks after this person. Ask a manager to share or reassign them.');
   }
   const { contact, created } = await resolveContact(a.orgId, { name: p.name, email: p.email, phone: p.phone, source: p.source ?? 'manual', actorId: a.userId });
@@ -127,9 +137,10 @@ export async function bulkUpdateContacts(a: Actor, ids: string[], p: { assigneeI
     try {
       const patch: { assigneeId?: unknown; status?: unknown; tags?: unknown } = { assigneeId: p.assigneeId, status: p.status };
       if (tag) { const c = await prisma.crmContact.findFirst({ where: { id, orgId: a.orgId, deletedAt: null }, select: { tags: true } }); patch.tags = [...(Array.isArray(c?.tags) ? (c!.tags as string[]) : []), tag]; }
-      await updateContact(a, id, patch); done++;
+      await updateContact(a, id, patch, { quiet: true }); done++;
     } catch (e) { if (!(e instanceof CrmError) || e.status >= 500) throw e; }
   }
+  if (p.assigneeId && done) await notify(a.orgId, [String(p.assigneeId)], { kind: 'assigned', title: `Assigned to you: ${done} contact${done === 1 ? '' : 's'}`, href: '/crm/contacts', key: `assigned:bulk:${Date.now()}`, actorId: a.userId });
   return { updated: done, skipped: ids.length - done };
 }
 
@@ -265,7 +276,8 @@ export async function importContacts(a: Actor, csv: string, commit: boolean, opt
     const key = email ?? phone!;
     if (seen.has(key)) { res.matched++; continue; }
     seen.add(key);
-    const exists = (email && await prisma.crmContact.findFirst({ where: { orgId: a.orgId, emailNorm: email, deletedAt: null }, select: { id: true } })) || (phone && await prisma.crmContact.findFirst({ where: { orgId: a.orgId, phoneNorm: phone, deletedAt: null }, select: { id: true } }));
+    const found = [email ? await contactByIdentity(a.orgId, 'email', email) : null, phone ? await contactByIdentity(a.orgId, 'phone', phone) : null];
+    const exists = found.some((c) => c && !c.deletedAt);
     if (exists) res.matched++; else res.created++;
     if (!commit) continue;
     if (opts.asLeads) {

@@ -203,7 +203,9 @@ describe('tripwire: every server route that messages prospects uses the guard', 
   // src/lib/studio/notify.ts: tells an organization's OWN owners that someone filled in their landing-page form; it is never addressed to the person who filled it in.
   // src/app/api/sales-enquiry/route.ts: a website visitor's own enquiry, sent only to RUNVAX's sales address (never to the address typed in).
   // src/lib/ops.ts: operational alerts (failed payments, stopped jobs) go only to the admin addresses on ADMIN_EMAILS.
+  // src/lib/crm/core/notify.ts: tells an organization's OWN members about work that is theirs; the address always comes from an active membership, never from a customer record.
   const NOT_PROSPECT_FACING = new Set([
+    'src/lib/crm/core/notify.ts',
     'src/lib/ops.ts',
     'src/app/api/sales-enquiry/route.ts',
     'src/lib/studio/notify.ts',

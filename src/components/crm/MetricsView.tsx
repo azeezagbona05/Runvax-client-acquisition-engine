@@ -13,7 +13,7 @@ interface Team { userId: string | null; name: string; leads: number; converted: 
 interface Data {
   range: { preset: string; from: string; to: string; days: number }; timezone: string; businessType: string; terms: { customers: string; appointments: string }; scope: 'all' | 'mine'; truncated: boolean;
   today: Metric[]; groups: Group[]; series: Record<'leads' | 'appointments' | 'conversations' | 'emails' | 'customers', Day[]>;
-  breakdowns: Record<'leadSources' | 'leadStatus' | 'appointmentsByService' | 'appointmentsByStatus' | 'appointmentsByWeekday' | 'leadQualification' | 'openByStage' | 'wonBySource' | 'activityByKind', Bucket[]>;
+  breakdowns: Record<'leadSources' | 'leadStatus' | 'appointmentsByService' | 'appointmentsByStatus' | 'appointmentsByWeekday' | 'leadQualification' | 'openByStage' | 'wonBySource' | 'activityByKind' | 'lostReasons', Bucket[]>; stageDays: { stage: string; days: number; moves: number }[];
   staff: Staff[] | null; team: Team[] | null; businessTypes: { id: string; label: string }[];
 }
 const PRESETS: [string, string][] = [['today', 'Today'], ['yesterday', 'Yesterday'], ['7d', 'Last 7 days'], ['30d', 'Last 30 days'], ['90d', 'Last 90 days'], ['month', 'This month'], ['last_month', 'Last month'], ['custom', 'Custom']];
@@ -124,6 +124,10 @@ export default function MetricsView() {
               <Breakdown title="Leads by source" rows={d.breakdowns.leadSources} label={sourceLabel} link={by('leadSource')} /><Breakdown title="Leads by status" rows={d.breakdowns.leadStatus} label={statusLabel} link={by('leadStatus')} />
               <Breakdown title="Leads by qualification" rows={d.breakdowns.leadQualification} label={words} link={by('qualification')} />
               <Breakdown title="Open opportunities by stage" rows={d.breakdowns.openByStage} /><Breakdown title="Sales won by source" rows={d.breakdowns.wonBySource} label={sourceLabel} />
+              <Breakdown title="Why opportunities were lost" rows={d.breakdowns.lostReasons} link={by('lostReason')} />
+              <div><h4 style={{ margin: '0 0 6px', fontSize: 13 }}>Average time in each stage</h4>
+                {d.stageDays.length === 0 ? <p className="acq-sub" style={{ margin: 0 }}>No opportunity with a recorded start left a stage in this period. Stage moves are recorded from the day this was switched on.</p> : (
+                  <table className="crm-table"><tbody>{d.stageDays.map((s, i) => <tr key={i}><td>{s.stage}</td><td style={{ textAlign: 'right' }}><b>{s.days} day{s.days === 1 ? '' : 's'}</b> <span className="acq-faint">over {s.moves} move{s.moves === 1 ? '' : 's'}</span></td></tr>)}</tbody></table>)}</div>
               <Breakdown title="Activity by type" rows={d.breakdowns.activityByKind} label={words} link={by('activityKind')} />
               <Breakdown title={`${d.terms.appointments} by service`} rows={d.breakdowns.appointmentsByService} /><Breakdown title={`${d.terms.appointments} by weekday`} rows={d.breakdowns.appointmentsByWeekday} />
               <Breakdown title={`${d.terms.appointments} by status`} rows={d.breakdowns.appointmentsByStatus} label={words} />

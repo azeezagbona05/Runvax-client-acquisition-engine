@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { prisma } from '@/lib/prisma';
 import { getAppUrl } from '@/lib/url';
 import { logInteraction } from '../core/service';
+import { contactByIdentity } from '../core/identities';
 
 function secret(): string {
   const s = process.env.NEXTAUTH_SECRET || process.env.CRON_SECRET;
@@ -19,7 +20,7 @@ export const unsubUrl = (orgId: string, contactId: string) => `${getAppUrl()}/ap
 export async function optOutContacts(sender: { userId: string; orgId: string | null }, email: string): Promise<void> {
   const orgId = sender.orgId ?? (await prisma.organization.findUnique({ where: { legacyOwnerUserId: sender.userId }, select: { id: true } }))?.id;
   if (!orgId) return;
-  const c = await prisma.crmContact.findFirst({ where: { orgId, emailNorm: email.trim().toLowerCase() }, select: { id: true } });
+  const c = await contactByIdentity(orgId, 'email', email.trim().toLowerCase());
   if (c) await setEmailOptOut(orgId, c.id, true, null, 'link');
 }
 

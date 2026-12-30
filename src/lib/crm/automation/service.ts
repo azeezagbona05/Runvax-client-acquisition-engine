@@ -4,7 +4,9 @@ import { prisma } from '@/lib/prisma';
 import { atLeast } from '@/lib/org/roles';
 import { visibleContacts, type Actor, CrmError, canSeeAll, logInteraction } from '../core/service';
 import { cleanText } from '../core/normalize';
-import { KINDS, TRIGGERS, STOP_RULES, PRESET_STOP, LIMITS, isTrigger, type Kind } from './constants';
+import { isAction, sendsEmail } from './actions';
+import { isPriority } from '../core/normalize';
+import { type ActionConfig, KINDS, TRIGGERS, STOP_RULES, PRESET_STOP, LIMITS, isTrigger, type Kind } from './constants';
 import { unknownVars } from './compose';
 import { enrol, deliverSend } from './engine';
 import { setEmailOptOut } from './optout';
@@ -19,19 +21,34 @@ async function visibleContactIds(a: Actor): Promise<string[] | null> {
   return (await prisma.crmContact.findMany({ where: { orgId: a.orgId, deletedAt: null, ...visibleContacts(a) }, select: { id: true }, take: 20000 })).map((c) => c.id);
 }
 
-export interface StepInput { delayMinutes?: unknown; mode?: unknown; subject?: unknown; body?: unknown; instructions?: unknown }
-function parseSteps(raw: unknown) {
-  if (!Array.isArray(raw) || raw.length < 1) throw new CrmError(400, 'Add at least one message.');
-  if (raw.length > LIMITS.maxSteps) throw new CrmError(400, `At most ${LIMITS.maxSteps} messages.`);
+export interface StepInput { delayMinutes?: unknown; mode?: unknown; subject?: unknown; body?: unknown; instructions?: unknown; config?: unknown }
+async function parseSteps(orgId: string, raw: unknown) {
+  if (!Array.isArray(raw) || raw.length < 1) throw new CrmError(400, 'Add at least one step.');
+  if (raw.length > LIMITS.maxSteps) throw new CrmError(400, `At most ${LIMITS.maxSteps} steps.`);
+  const team = new Set((await prisma.membership.findMany({ where: { orgId, status: 'active', role: { not: 'viewer' } }, select: { userId: true } })).map((m) => m.userId));
   return raw.map((r, i) => {
-    const x = r as StepInput; const mode = x.mode === 'ai' ? 'ai' : 'template';
+    const x = r as StepInput;
+    if (isAction(String(x?.mode))) return actionStep(x, i, team);
+    const mode = x.mode === 'ai' ? 'ai' : 'template';
     const subject = cleanText(x.subject, LIMITS.subject) ?? '', body = typeof x.body === 'string' ? x.body.replace(/\r\n/g, '\n').trim().slice(0, LIMITS.body) : '';
     const instructions = cleanText(x.instructions, 600);
     if (mode === 'template' && (!subject || !body)) throw new CrmError(400, `Message ${i + 1} needs a subject and a body.`);
     if (mode === 'ai' && !instructions) throw new CrmError(400, `Message ${i + 1} needs instructions saying what it should achieve.`);
     const bad = unknownVars(`${subject}\n${body}`); if (bad.length) throw new CrmError(400, `Message ${i + 1} uses {{${bad[0]}}}, which does not exist. Use firstName, name, business, service, staffName or appointmentTime.`);
-    return { position: i, delayMinutes: int(x.delayMinutes, 0, LIMITS.maxDelayDays * 1440, `The wait before message ${i + 1}`, 0), mode, subject: subject || '(drafted by AI)', body, instructions };
+    return { position: i, delayMinutes: int(x.delayMinutes, 0, LIMITS.maxDelayDays * 1440, `The wait before message ${i + 1}`, 0), mode, subject: subject || '(drafted by AI)', body, instructions, config: undefined as object | undefined };
   });
+}
+
+/** Add a task, assign, or tell a colleague. */
+function actionStep(x: StepInput, i: number, team: Set<string>) {
+  const mode = String(x.mode) as 'task' | 'assign' | 'notify', c = (x.config && typeof x.config === 'object' ? x.config : {}) as ActionConfig, n = i + 1;
+  const to = c.to ? String(c.to) : mode === 'assign' ? 'rule' : 'owner';
+  if (!team.has(to) && to !== (mode === 'assign' ? 'rule' : 'owner')) throw new CrmError(400, `Step ${n}: choose someone on the team who can work with customers.`);
+  const subject = cleanText(x.subject, LIMITS.subject) ?? '';
+  if (mode === 'task' && !subject) throw new CrmError(400, `Step ${n}: say what the task is.`);
+  if (mode === 'notify' && !subject) throw new CrmError(400, `Step ${n}: say what to tell them.`);
+  const config = { to, ...(mode === 'task' ? { dueDays: c.dueDays === null ? null : int(c.dueDays, 0, 365, `Step ${n}: the days until it is due`, 1), priority: isPriority(c.priority) ? c.priority : 'normal' } : {}) };
+  return { position: i, delayMinutes: int(x.delayMinutes, 0, LIMITS.maxDelayDays * 1440, `The wait before step ${n}`, 0), mode: mode as string, subject: subject || 'Assign', body: typeof x.body === 'string' ? x.body.trim().slice(0, LIMITS.body) : '', instructions: null as string | null, config: config as object | undefined };
 }
 
 export async function saveAutomation(a: Actor, id: string | null, p: Record<string, unknown>) {
@@ -47,8 +64,9 @@ export async function saveAutomation(a: Actor, id: string | null, p: Record<stri
   if (requireApproval === false && existing?.requireApproval !== false && !atLeast(a.role, 'admin')) throw new CrmError(403, 'Only an owner or admin can let an automation send without approval.');
   const stopRaw = Array.isArray(p.stopOn) ? p.stopOn.map(String) : (existing?.stopOn as string[] | undefined) ?? [...PRESET_STOP[kind]];
   const stopOn = stopRaw.filter((s) => (STOP_RULES as readonly string[]).includes(s));
-  const cond = (p.conditions && typeof p.conditions === 'object' ? p.conditions : (existing?.conditions ?? {})) as { sources?: unknown; serviceIds?: unknown };
-  const conditions = { ...(Array.isArray(cond.sources) && cond.sources.length ? { sources: cond.sources.map(String).slice(0, 12) } : {}), ...(Array.isArray(cond.serviceIds) && cond.serviceIds.length ? { serviceIds: cond.serviceIds.map(String).slice(0, 30) } : {}) };
+  const cond = (p.conditions && typeof p.conditions === 'object' ? p.conditions : (existing?.conditions ?? {})) as { sources?: unknown; serviceIds?: unknown; stageIds?: unknown };
+  const conditions = { ...(Array.isArray(cond.sources) && cond.sources.length ? { sources: cond.sources.map(String).slice(0, 12) } : {}), ...(Array.isArray(cond.serviceIds) && cond.serviceIds.length ? { serviceIds: cond.serviceIds.map(String).slice(0, 30) } : {}), ...(trigger === 'deal_stage_changed' && Array.isArray(cond.stageIds) && cond.stageIds.length ? { stageIds: Array.from(new Set(cond.stageIds.map(String))).slice(0, 30) } : {}) };
+  if (conditions.stageIds && (await prisma.crmStage.count({ where: { orgId: a.orgId, id: { in: conditions.stageIds } } })) !== conditions.stageIds.length) throw new CrmError(400, 'Unknown stage in the conditions.');
   if (conditions.serviceIds) { const n = await prisma.crmService.count({ where: { orgId: a.orgId, id: { in: conditions.serviceIds } } }); if (n !== conditions.serviceIds.length) throw new CrmError(400, 'Unknown service in the conditions.'); }
   const windowStart = int(p.windowStart, 0, 23, 'Send window start', existing?.windowStart ?? 9), windowEnd = int(p.windowEnd, 1, 24, 'Send window end', existing?.windowEnd ?? 17);
   if (windowEnd <= windowStart) throw new CrmError(400, 'The send window must end after it starts.');
@@ -57,8 +75,10 @@ export async function saveAutomation(a: Actor, id: string | null, p: Record<stri
     weekdaysOnly: typeof p.weekdaysOnly === 'boolean' ? p.weekdaysOnly : existing?.weekdaysOnly ?? true,
     inactiveDays: trigger === 'lead_inactive' ? int(p.inactiveDays, 1, 90, 'Days of silence', existing?.inactiveDays ?? 3) : null,
   };
-  const steps = p.steps !== undefined ? parseSteps(p.steps) : null;
-  if (!existing && !steps) throw new CrmError(400, 'Add at least one message.');
+  const steps = p.steps !== undefined ? await parseSteps(a.orgId, p.steps) : null;
+  if (!existing && !steps) throw new CrmError(400, 'Add at least one step.');
+  // An automation that is already on must not start emailing without a mailbox to send from.
+  if (existing?.status === 'active' && steps && sendsEmail(steps)) await needMailbox(a.orgId);
   return prisma.$transaction(async (tx) => {
     const row = existing ? await tx.crmAutomation.update({ where: { id: existing.id }, data }) : await tx.crmAutomation.create({ data: { ...data, orgId: a.orgId, kind, status: 'draft', createdById: a.userId } });
     if (steps) { await tx.crmAutomationStep.deleteMany({ where: { automationId: row.id } }); await tx.crmAutomationStep.createMany({ data: steps.map((s) => ({ ...s, orgId: a.orgId, automationId: row.id })) }); }
@@ -66,14 +86,18 @@ export async function saveAutomation(a: Actor, id: string | null, p: Record<stri
   });
 }
 
+async function needMailbox(orgId: string) {
+  const mb = await prisma.orgIntegration.findUnique({ where: { orgId_provider: { orgId, provider: 'mailbox' } }, select: { status: true } });
+  if (mb?.status !== 'connected') throw new CrmError(409, "Connect the organization's shared mailbox first: an owner or admin can do this in Integrations. Automations never send from anywhere else.");
+}
+
 export async function setAutomationStatus(a: Actor, id: string, action: 'activate' | 'pause' | 'archive') {
   mgr(a);
   const au = await prisma.crmAutomation.findFirst({ where: { id, orgId: a.orgId }, include: { steps: true } });
   if (!au) throw new CrmError(404, 'Automation not found');
   if (action === 'activate') {
-    if (!au.steps.length) throw new CrmError(400, 'Add at least one message first.');
-    const mb = await prisma.orgIntegration.findUnique({ where: { orgId_provider: { orgId: a.orgId, provider: 'mailbox' } }, select: { status: true } });
-    if (mb?.status !== 'connected') throw new CrmError(409, "Connect the organization's shared mailbox first: an owner or admin can do this in Integrations. Automations never send from anywhere else.");
+    if (!au.steps.length) throw new CrmError(400, 'Add at least one step first.');
+    if (sendsEmail(au.steps)) await needMailbox(a.orgId);
     await prisma.crmAutomation.update({ where: { id }, data: { status: 'active', activatedAt: au.activatedAt ?? new Date() } });
   } else if (action === 'pause') {
     await prisma.crmAutomation.update({ where: { id }, data: { status: 'paused' } });
@@ -156,8 +180,8 @@ export async function enrolManually(a: Actor, automationId: string, contactId: s
   const vis = await visibleContactIds(a); if (vis && !vis.includes(contactId)) throw new CrmError(404, 'Contact not found');
   const c = await prisma.crmContact.findFirst({ where: { id: contactId, orgId: a.orgId, deletedAt: null }, select: { email: true, emailOptOutAt: true } });
   if (!c) throw new CrmError(404, 'Contact not found');
-  if (!c.email) throw new CrmError(409, 'This contact has no email address.');
-  if (c.emailOptOutAt || await isOptedOut({ orgId: a.orgId }, c.email)) throw new CrmError(409, 'This contact unsubscribed from automated email.');
+  if (sendsEmail(au.steps) && !c.email) throw new CrmError(409, 'This contact has no email address.');
+  if (sendsEmail(au.steps) && (c.emailOptOutAt || await isOptedOut({ orgId: a.orgId }, c.email!))) throw new CrmError(409, 'This contact unsubscribed from automated email.');
   const lead = await prisma.crmLead.findFirst({ where: { orgId: a.orgId, contactId, deletedAt: null, status: { in: ['new', 'contacted', 'qualified'] } }, orderBy: { createdAt: 'desc' }, select: { id: true } });
   const run = await enrol(au, { contactId, leadId: lead?.id ?? null }, { refKey: `manual:${Date.now().toString(36)}`, enrolledById: a.userId });
   if (!run) throw new CrmError(409, 'They are already in this automation.');

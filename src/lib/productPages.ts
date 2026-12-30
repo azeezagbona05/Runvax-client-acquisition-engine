@@ -217,7 +217,7 @@ export const PRODUCT_PAGES: ProductPage[] = [
   {
     path: '/ai-lead-follow-up',
     name: 'Lead follow-up and conversion',
-    title: 'AI Lead Follow-up & Conversion Agent | RUNVAX',
+    title: 'AI Lead Follow-up & Conversion | RUNVAX',
     description:
       'Automated lead follow-up that keeps every enquiry moving: AI-written follow-ups, email automations, tasks, reminders and a sales pipeline in one CRM.',
     eyebrow: 'Lead follow-up and conversion',
@@ -244,7 +244,7 @@ export const PRODUCT_PAGES: ProductPage[] = [
       { t: 'AI follow-ups', d: 'Follow-up messages drafted from the context of each lead.' },
       { t: 'Email automations', d: 'Triggered sequences with opt-out handling, sent from your own mailbox.' },
       { t: 'Scheduled follow-ups', d: 'Opt-in follow-ups sent inside a send window you control, with bounces detected.' },
-      { t: 'Lead qualification', d: 'Qualification answers from the AI Receptionist and forms are kept on the lead.' },
+      { t: 'Lead qualification', d: 'Answers to the AI Receptionist\'s qualifying questions are kept on the lead.' },
       { t: 'Tasks and reminders', d: 'Assign next steps to the team so no lead is left waiting.' },
       { t: 'Sales pipeline', d: 'Stages from first contact to won or lost, with reporting on where leads stall.' },
     ],

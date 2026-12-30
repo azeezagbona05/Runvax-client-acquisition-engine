@@ -1536,6 +1536,7 @@ model CustomAgentChat {
   // open | lead | closed
   status     String      @default("open")
   notifiedAt DateTime?
+  archive    CustomAgentChatArchive[]
   createdAt  DateTime    @default(now())
   updatedAt  DateTime    @updatedAt
 
@@ -2315,6 +2316,11 @@ model Organization {
   crmAutomationRuns CrmAutomationRun[]
   crmAutomationSends CrmAutomationSend[]
   crmContactTasks CrmContactTask[]
+  crmStageChanges CrmStageChange[]
+  crmContactIdentities CrmContactIdentity[]
+  crmNotifications CrmNotification[]
+  crmNotificationPrefs CrmNotificationPref[]
+  crmSuggestionDecisions CrmSuggestionDecision[]
 }
 
 model Membership {
@@ -2521,6 +2527,8 @@ model CrmContact {
   interactions      CrmInteraction[]
   tasks             CrmContactTask[]
   opportunities     CrmOpportunity[]
+  identities        CrmContactIdentity[]
+  suggestionDecisions CrmSuggestionDecision[]
 
   @@unique([orgId, emailNorm])
   @@unique([orgId, phoneNorm])
@@ -2561,6 +2569,9 @@ model CrmLead {
   nextAction        String?      @db.VarChar(300)
   nextActionAt      DateTime?
   custom            Json?
+  answers           Json? // what the person answered to the qualifying questions: [{ q, a, at }]
+  qualifiedById     String?      @db.VarChar(40) // who confirmed hot/warm/cold
+  qualifiedAt       DateTime?
   lastInteractionAt DateTime?
   convertedAt       DateTime?
   createdById       String?      @db.VarChar(40)
@@ -2948,6 +2959,7 @@ model CrmAutomationStep {
   subject      String        @db.VarChar(200)
   body         String        @db.Text
   instructions String?       @db.VarChar(600) // for mode ai: what the message should achieve
+  config       Json? // for mode task | assign | notify: { to, dueDays, priority }
 
   @@unique([automationId, position])
 }
@@ -2961,6 +2973,7 @@ model CrmAutomationRun {
   contactId     String        @db.VarChar(40)
   leadId        String?       @db.VarChar(40)
   appointmentId String?       @db.VarChar(40)
+  opportunityId String?       @db.VarChar(40)
   refKey        String        @db.VarChar(60)
   status        String        @default("active") @db.VarChar(10) // active | paused | completed | stopped
   currentStep   Int           @default(0)
@@ -3205,6 +3218,8 @@ model CrmOpportunity {
   source          String       @default("manual") @db.VarChar(24)
   status          String       @default("open") @db.VarChar(5) // follows the stage's kind
   lostReason      String?      @db.VarChar(300)
+  wonEffects      Json? // what winning it changed on the customer, so undoing the win can put it back
+  stageChanges    CrmStageChange[]
   closedAt        DateTime?
   createdById     String?      @db.VarChar(40)
   createdAt       DateTime     @default(now())
@@ -4128,4 +4143,105 @@ model RateLimitBucket {
 model JobRun {
   name      String   @id @db.VarChar(80)
   lastRunAt DateTime
+}
+
+/// Every move of an opportunity between stages, recorded from migration 68 on. Used for days per stage and lost reasons.
+model CrmStageChange {
+  id            String         @id @default(cuid())
+  orgId         String
+  org           Organization   @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  opportunityId String
+  opportunity   CrmOpportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  pipelineId    String         @db.VarChar(40)
+  fromStageId   String?        @db.VarChar(40)
+  fromName      String?        @db.VarChar(60)
+  toStageId     String         @db.VarChar(40)
+  toName        String         @db.VarChar(60)
+  toKind        String         @db.VarChar(5)
+  lostReason    String?        @db.VarChar(300)
+  actorId       String?        @db.VarChar(40)
+  at            DateTime       @default(now())
+
+  @@index([opportunityId, at])
+  @@index([orgId, at])
+}
+
+/// Further emails and phones of a contact, beyond the main ones on the record. Matched like the main ones, never emailed automatically.
+model CrmContactIdentity {
+  id          String       @id @default(cuid())
+  orgId       String
+  org         Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  contactId   String
+  contact     CrmContact   @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  kind        String       @db.VarChar(5) // email | phone
+  value       String       @db.VarChar(190)
+  norm        String       @db.VarChar(190)
+  createdById String?      @db.VarChar(40)
+  createdAt   DateTime     @default(now())
+
+  @@unique([orgId, kind, norm])
+  @@index([contactId])
+}
+
+/// Something a team member should know about, shown under the bell. dedupeKey makes telling them twice impossible.
+model CrmNotification {
+  id        String       @id @default(cuid())
+  orgId     String
+  org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  userId    String       @db.VarChar(40)
+  kind      String       @db.VarChar(16)
+  title     String       @db.VarChar(200)
+  body      String?      @db.VarChar(300)
+  href      String       @db.VarChar(200)
+  dedupeKey String       @db.VarChar(120)
+  readAt    DateTime?
+  emailedAt DateTime?
+  createdAt DateTime     @default(now())
+
+  @@unique([orgId, userId, dedupeKey])
+  @@index([orgId, userId, readAt, createdAt])
+  @@index([createdAt])
+}
+
+model CrmNotificationPref {
+  id        String       @id @default(cuid())
+  orgId     String
+  org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  userId    String       @db.VarChar(40)
+  muted     Json? // kinds switched off
+  email     Json? // kinds also sent by email
+  updatedAt DateTime     @updatedAt
+
+  @@unique([orgId, userId])
+}
+
+/// A suggested next step somebody accepted or dismissed. The key names the rule and the record behind it, so new evidence makes a new suggestion.
+model CrmSuggestionDecision {
+  id            String       @id @default(cuid())
+  orgId         String
+  org           Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  contactId     String
+  contact       CrmContact   @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  suggestionKey String       @db.VarChar(120)
+  decision      String       @db.VarChar(10) // accepted | dismissed
+  taskId        String?      @db.VarChar(40)
+  userId        String       @db.VarChar(40)
+  createdAt     DateTime     @default(now())
+
+  @@unique([orgId, suggestionKey])
+  @@index([contactId])
+}
+
+/// Messages that no longer fit in CustomAgentChat.messages (the latest 60), oldest first by id.
+model CustomAgentChatArchive {
+  id     BigInt          @id @default(autoincrement())
+  chatId String
+  chat   CustomAgentChat @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  r      String          @db.VarChar(1)
+  t      String          @db.Text
+  at     DateTime
+  author String?         @db.VarChar(40)
+  via    String?         @db.VarChar(8)
+
+  @@index([chatId, id])
 }

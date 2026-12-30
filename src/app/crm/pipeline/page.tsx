@@ -6,6 +6,7 @@ import { Err, Pill, Title, sourceLabel } from '@/components/crm/parts';
 import { Card, EmptyState, Skeleton } from '@/components/acq/ui';
 import { FilterBar } from '@/components/crm/Responsive';
 import { money } from '@/components/crm/money';
+import LostReason from '@/components/crm/LostReason';
 
 interface Stage { id: string; name: string; kind: string }
 interface Pipe { id: string; name: string; currency: string; stages: Stage[] }
@@ -20,7 +21,13 @@ export default function PipelinePage() {
   const { data, error, reload } = useApi<Data>(`/api/crm-core/opportunities?pipelineId=${pipelineId}&q=${encodeURIComponent(q)}&assignee=${assignee}&source=${source}&status=${view === 'list' ? status : ''}`);
   useEffect(() => { const c = new URLSearchParams(window.location.search).get('contact'); if (c) { setForContact(c); setAdding(true); } }, []);
   const pipe = data?.pipelines.find((p) => p.id === data.pipelineId);
-  const move = async (id: string, stageId: string) => { const r = await api(`/api/crm-core/opportunities/${id}`, { method: 'PATCH', body: { stageId } }); if (r.ok) { setErr(''); reload(); } else setErr(r.error); };
+  const [losing, setLosing] = useState<{ id: string; title: string; stageId: string } | null>(null);
+  const move = async (id: string, stageId: string, lostReason?: string) => {
+    const o = data?.opportunities.find((x) => x.id === id);
+    if (o?.stageId === stageId) return;
+    if (!lostReason && pipe?.stages.find((s) => s.id === stageId)?.kind === 'lost') { setLosing({ id, title: o?.title ?? 'this opportunity', stageId }); return; }
+    setLosing(null);
+    const r = await api(`/api/crm-core/opportunities/${id}`, { method: 'PATCH', body: { stageId, lostReason } }); if (r.ok) { setErr(''); reload(); } else setErr(r.error); };
   const cur = pipe?.currency ?? 'USD';
   const stageSelect = (o: Opp) => <select className="acq-input" aria-label={`Stage of ${o.title}`} value={o.stageId} onChange={(e) => void move(o.id, e.target.value)} style={{ height: 32, padding: '0 8px', fontSize: 12.5 }}>{pipe!.stages.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>;
   return (
@@ -28,6 +35,7 @@ export default function PipelinePage() {
       <Title title="Sales pipeline" sub="What you might sell, to whom, and how far along it is." right={<button className="acq-btn acq-btn-primary" onClick={() => setAdding((v) => !v)}>New opportunity</button>} />
       {adding && pipe && <NewOpportunity key={forContact} pipe={pipe} contactId={forContact} done={() => { setAdding(false); setForContact(''); reload(); }} />}
       <Err msg={error || err} />
+      {losing && <LostReason title={losing.title} onCancel={() => setLosing(null)} onSave={(reason) => void move(losing.id, losing.stageId, reason)} />}
       {data && <div className="crm-grid" style={{ marginBottom: 14 }}>
         <div className="crm-stat"><b>{money(data.summary.open.value, cur)}</b><span>{data.summary.open.count} open</span></div>
         <div className="crm-stat"><b>{money(data.summary.won.value, cur)}</b><span>{data.summary.won.count} won</span></div>
@@ -100,7 +108,7 @@ function NewOpportunity({ pipe, contactId, done }: { pipe: Pipe; contactId: stri
           <label>What are they considering?<input className="acq-input" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></label>
           <label>Value ({pipe.currency})<input className="acq-input" inputMode="decimal" value={f.value} onChange={(e) => setF({ ...f, value: e.target.value })} /></label>
           <label>Expected close<input className="acq-input" type="date" value={f.expectedCloseAt} onChange={(e) => setF({ ...f, expectedCloseAt: e.target.value })} /></label>
-          <label>Stage<select className="acq-input" value={f.stageId || pipe.stages.find((s) => s.kind === 'open')?.id || ''} onChange={(e) => setF({ ...f, stageId: e.target.value })}>{pipe.stages.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+          <label>Stage<select className="acq-input" value={f.stageId || pipe.stages.find((s) => s.kind === 'open')?.id || ''} onChange={(e) => setF({ ...f, stageId: e.target.value })}>{pipe.stages.filter((s) => s.kind !== 'lost').map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
           <div><button type="submit" className="acq-btn acq-btn-primary" disabled={busy || !f.title.trim()}>Add opportunity</button></div>
         </form>
       )}

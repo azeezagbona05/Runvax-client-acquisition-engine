@@ -5,6 +5,7 @@ import { OPEN_LEAD_STATUSES } from './normalize';
 import { viewWhere } from './tasks';
 import { todayBounds } from './today';
 import { openPipeline } from './pipeline';
+import { bookedIn } from '../metrics/defs';
 import { bucketByDay, rate, resolveRange } from '../metrics/range';
 
 /** The CRM front page: what is happening, and what to do next. Every number is a count of this organization's own rows, limited to what this person may see. */
@@ -26,7 +27,7 @@ export async function overview(a: Actor, q: { preset?: string; from?: string; to
   const contact = (x: Prisma.CrmContactWhereInput): Prisma.CrmContactWhereInput => ({ AND: [{ orgId: o, deletedAt: null }, cv, x] });
   // Appointments follow the same rule as the appointments screen: the whole organization's diary.
   const appt = (x: Prisma.CrmAppointmentWhereInput): Prisma.CrmAppointmentWhereInput => ({ orgId: o, ...x });
-  const booked = (range: { gte: Date; lt: Date }) => appt({ createdAt: range, status: { notIn: ['cancelled'] } });
+  const booked = (range: { gte: Date; lt: Date }) => bookedIn(o, range);
 
   const newWhere = lead({ status: 'new' });
   const followWhere = lead({ status: { in: [...OPEN_LEAD_STATUSES] }, nextActionAt: { lt: end } });
