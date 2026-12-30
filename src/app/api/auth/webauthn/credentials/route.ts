@@ -1,6 +1,6 @@
 import { auditAccount } from '@/lib/audit/account';
 import { NextRequest, NextResponse } from 'next/server';
-import { getToken } from 'next-auth/jwt';
+import { getAppToken as getToken } from '@/lib/session';
 import { prisma } from '@/lib/prisma';
 
 export const dynamic = 'force-dynamic';

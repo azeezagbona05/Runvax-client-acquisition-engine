@@ -5,6 +5,7 @@ import { prisma } from '@/lib/prisma';
 import { initializeTransaction, disableSubscription } from '@/lib/paystack';
 import { paymentConfirmationHtml, paymentGraceHtml } from '@/lib/email';
 import { sendBillingMail } from '@/lib/billing/mail';
+import { alertOps } from '@/lib/ops';
 import { applyKeptOrgs } from './orgs';
 import { lockAccount } from './entitlements';
 import { GRACE_MS, limitsOf, monthlyValue, naira, newPeriodEnd, priceFor, statusOf, type Interval } from './rules';
@@ -59,6 +60,16 @@ export async function startCheckout(a: { accountId: string; userId: string; emai
   }
 }
 
+/** Switch an old auto-renewal off. If that fails the customer could be charged twice, so it is recorded and raised. */
+export async function stopRenewal(accountId: string, code: string, token: string | null): Promise<boolean> {
+  const ok = !!token && await disableSubscription(code, token).then(() => true, () => false);
+  if (!ok) {
+    await prisma.billingEvent.create({ data: { accountId, action: 'autorenew.disable_failed', actorType: 'system', data: { subscription: code } } }).catch(() => {});
+    await alertOps(`disable-failed:${code}`, 'An old auto-renewal could not be switched off', [`Business account ${accountId}`, `Paystack subscription ${code}`, 'Disable it in the Paystack dashboard, or the customer may be charged twice.']);
+  }
+  return ok;
+}
+
 type Handled = { status: 'processed' | 'ignored'; note?: string; after?: Array<() => Promise<void>> };
 const ignored = (note: string): Handled => ({ status: 'ignored', note });
 
@@ -88,7 +99,7 @@ async function onCharge(tx: Tx, d: Record<string, unknown>, accountId: string, r
   if (inv.status === 'refunded') return ignored('refunded');
   if (currency !== inv.currency || (!override && amount !== inv.amountKobo)) {
     await tx.billingEvent.create({ data: { accountId, action: 'payment.mismatch', actorType: 'system', data: { reference, amount, currency, expected: inv.amountKobo } } });
-    return ignored('amount_mismatch');
+    return { ...ignored('amount_mismatch'), after: [() => alertOps(`mismatch:${reference}`, 'A customer paid an amount that does not match the invoice', [`Reference ${reference}`, `Paid ${amount} ${currency}, expected ${inv.amountKobo} ${inv.currency}`, 'Their plan was not activated. Review it in Admin → Billing.'])] };
   }
 
   const plan = await tx.billingPlan.findUniqueOrThrow({ where: { id: inv.planId } });
@@ -98,12 +109,17 @@ async function onCharge(tx: Tx, d: Record<string, unknown>, accountId: string, r
   const cust = str(obj(d.customer).customer_code) || undefined;
   const code = str(obj(d.subscription).subscription_code) || str(d.subscription_code) || undefined;
   // Renewing keeps the limits bought; a different plan brings that plan's limits.
+  // The auto-renewal for the plan just paid for, if it was reported ahead of this charge.
+  const paidPlanCode = interval === 'year' ? plan.paystackPlanAnnual : plan.paystackPlanMonthly;
+  const early = !samePlan && sub?.nextSubscriptionCode && sub.nextPlanCode === paidPlanCode ? sub : null;
   const limits = sub && sub.planId === plan.id ? (sub.limits as Prisma.InputJsonValue) : (limitsOf(plan) as unknown as Prisma.InputJsonValue);
   const changes = {
     planId: plan.id, interval, priceKobo: inv.amountKobo, limits, currentPeriodEnd: end, graceEndsAt: null, cancelAtPeriodEnd: false,
     paystackCustomerCode: cust,
     // On a plan change the old auto-renewal is switched off below; the new one reports its own code.
-    ...(code ? { paystackSubscriptionCode: code } : sub && !samePlan ? { paystackSubscriptionCode: null } : {}),
+    ...(early ? { paystackSubscriptionCode: early.nextSubscriptionCode, paystackEmailToken: early.nextEmailToken }
+      : code ? { paystackSubscriptionCode: code } : sub && !samePlan ? { paystackSubscriptionCode: null } : {}),
+    ...(samePlan ? {} : { nextSubscriptionCode: null, nextEmailToken: null, nextPlanCode: null }),
   };
   await tx.businessSubscription.upsert({ where: { accountId }, create: { accountId, ...changes }, update: changes });
   await tx.billingInvoice.update({ where: { id: inv.id }, data: { status: 'paid', paidAt, periodStart: paidAt, periodEnd: end, failureReason: null } });
@@ -125,7 +141,7 @@ async function onCharge(tx: Tx, d: Record<string, unknown>, accountId: string, r
   const old = sub?.paystackSubscriptionCode;
   const after: Array<() => Promise<void>> = [() => sendBillingMail(owner?.email, `Payment received — ${plan.name} plan`, ({ appName, appUrl }) => paymentConfirmationHtml(owner?.name ?? 'there', plan.name, inv.amountKobo, end.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }), appUrl, appName, 'NGN'))];
   // A new auto-renewal replaces the old one; leaving both would charge twice.
-  if (!samePlan && old && old !== code && sub.paystackEmailToken) after.push(async () => { await disableSubscription(old, sub.paystackEmailToken!); });
+  if (!samePlan && old && old !== code && old !== early?.nextSubscriptionCode) after.push(async () => { await stopRenewal(accountId, old, sub.paystackEmailToken); });
   return { status: 'processed', after };
 }
 
@@ -157,8 +173,19 @@ export async function handleBusinessEvent(tx: Tx, eventType: string, payload: Re
   if (eventType === 'charge.success') return onCharge(tx, d, accountId, receivedAt, payload.__reviewOverride === true);
 
   if (eventType === 'subscription.create') {
-    await tx.businessSubscription.updateMany({ where: { accountId }, data: { paystackSubscriptionCode: subCode || undefined, paystackEmailToken: str(d.email_token) || undefined } });
-    return { status: 'processed' };
+    const current = await tx.businessSubscription.findUnique({ where: { accountId }, include: { plan: true } });
+    if (!current) return ignored('no_subscription');
+    const currentPlanCode = current.interval === 'year' ? current.plan.paystackPlanAnnual : current.plan.paystackPlanMonthly;
+    // Paystack can report the new auto-renewal before the charge that changes the plan. Keeping it apart means the
+    // charge switches off the old one, not this one.
+    const forAnotherPlan = !!(planCode && currentPlanCode && planCode !== currentPlanCode && subCode);
+    await tx.businessSubscription.update({
+      where: { accountId },
+      data: forAnotherPlan
+        ? { nextSubscriptionCode: subCode, nextEmailToken: str(d.email_token) || null, nextPlanCode: planCode }
+        : { paystackSubscriptionCode: subCode || undefined, paystackEmailToken: str(d.email_token) || undefined, nextSubscriptionCode: null, nextEmailToken: null, nextPlanCode: null },
+    });
+    return { status: 'processed', ...(forAnotherPlan ? { note: 'held_for_plan_change' } : {}) };
   }
   const sub = await tx.businessSubscription.findUnique({ where: { accountId }, include: { plan: true } });
   if (!sub) return ignored('no_subscription');
@@ -190,9 +217,10 @@ export async function setCancel(accountId: string, actorType: 'user' | 'admin', 
   await prisma.billingEvent.create({ data: { accountId, action: cancel ? 'subscription.cancelled' : 'subscription.resumed', actorType, actorId, reason } });
   let autoRenewStopped = true;
   if (cancel && sub.paystackSubscriptionCode) {
-    autoRenewStopped = !!sub.paystackEmailToken && await disableSubscription(sub.paystackSubscriptionCode, sub.paystackEmailToken).then(() => true, () => false);
-    if (!autoRenewStopped) await prisma.billingEvent.create({ data: { accountId, action: 'autorenew.disable_failed', actorType: 'system' } });
+    autoRenewStopped = await stopRenewal(accountId, sub.paystackSubscriptionCode, sub.paystackEmailToken);
   }
+  // One reported for a plan change that never completed must not start charging either.
+  if (cancel && sub.nextSubscriptionCode) autoRenewStopped = (await stopRenewal(accountId, sub.nextSubscriptionCode, sub.nextEmailToken)) && autoRenewStopped;
   return { autoRenewStopped };
 }
 
@@ -214,7 +242,7 @@ export async function scheduleDowngrade(accountId: string, userId: string, planC
   await prisma.businessSubscription.update({ where: { accountId }, data: { pendingPlanId: plan.id, pendingKeepOrgIds: keep } });
   await prisma.billingEvent.create({ data: { accountId, action: 'downgrade.scheduled', actorType: 'user', actorId: userId, data: { plan: plan.name, keep } } });
   // Stop the old price renewing; the new plan is paid for through checkout.
-  if (sub.paystackSubscriptionCode && sub.paystackEmailToken) await disableSubscription(sub.paystackSubscriptionCode, sub.paystackEmailToken).catch(() => {});
+  if (sub.paystackSubscriptionCode) await stopRenewal(accountId, sub.paystackSubscriptionCode, sub.paystackEmailToken);
 }
 
 export { naira };

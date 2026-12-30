@@ -41,7 +41,7 @@ export async function autopilotSweep(o: { now?: Date } = {}): Promise<{ publishe
     const week = new Date(now.getTime() - 7 * 86_400_000);
     const used = await prisma.blogPost.count({ where: { orgId: a.orgId, OR: [{ status: 'published', publishedAt: { gte: week } }, { status: 'scheduled' }] } });
     if (used >= cfg.weeklyCap) continue;
-    const cands = await prisma.blogPost.findMany({ where: { orgId: a.orgId, agentId: a.id, status: { in: ['draft', 'in_review'] } }, orderBy: { createdAt: 'asc' }, take: 20 });
+    const cands = await prisma.blogPost.findMany({ where: { orgId: a.orgId, agentId: a.id, status: { in: ['draft', 'in_review'] } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: 20 });
     const p = cands.find((c) => passedQuality(c.qualityReport) && !readiness({ title: c.title, slug: c.slug, excerpt: c.excerpt, textLength: htmlToText(c.contentHtml).length }).length);
     if (!p) continue;
     const r = await prisma.blogPost.updateMany({ where: { id: p.id, status: p.status }, data: { status: 'published', publishedAt: now, scheduledFor: null } });

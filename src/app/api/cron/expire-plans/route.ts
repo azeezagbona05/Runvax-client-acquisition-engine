@@ -7,6 +7,8 @@ import { guardCron } from '@/lib/cron';
 import { processPaymentEvent } from '@/lib/billing/process';
 import { recordHistory } from '@/lib/billing/history';
 import { MAX_EVENT_ATTEMPTS } from '@/lib/billing/policy';
+import { businessBillingOn } from '@/lib/business/rules';
+import { reconcileSubscriptions } from '@/lib/business/reconcile';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -28,6 +30,7 @@ export async function GET(req: NextRequest) {
     select: { id: true }, orderBy: { receivedAt: 'asc' }, take: 20,
   });
   for (const e of stuck) await processPaymentEvent(e.id).catch(() => {});
+  if (businessBillingOn()) await reconcileSubscriptions().catch((e) => console.error('[expire-plans] reconcile', e));
 
   // Access ends at the LATER of the paid period and the grace window (7 days after a failed renewal / cancellation).
   const accessOver: Prisma.UserWhereInput = {

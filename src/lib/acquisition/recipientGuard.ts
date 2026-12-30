@@ -3,6 +3,7 @@ import { normalizePhone } from '@/lib/phone';
 import { findSuppressionHits, normalizeEmail, SuppressionKeyError } from './suppression';
 import { registrableDomain } from './web/url';
 import { isAcquisitionProspect } from './isolation';
+import { isOptedOut } from '@/lib/optOut';
 
 /**
  * Server-side recipient check for RUNVAX's existing outbound routes
@@ -49,10 +50,20 @@ const acquisitionFlagOn = () => process.env.INDUSTRY_ACQUISITION_ENABLED === 'tr
 // feature's migrations have not been applied, so there is no engine data.
 const notInstalled = (err: unknown) => ['P2021', 'P2022'].includes((err as { code?: string })?.code ?? '');
 
-export async function checkRecipient(userId: string, r: { email?: string | null; phone?: string | null }): Promise<RecipientVerdict> {
+export async function checkRecipient(userId: string, r: { email?: string | null; phone?: string | null; orgId?: string | null }): Promise<RecipientVerdict> {
   const email = r.email ? normalizeEmail(r.email) : '';
   const phone = r.phone ? normalizePhone(r.phone) : '';
   if (!email && !phone) return { allowed: true };
+
+  // 0. Has this address unsubscribed from campaigns or CRM email? Checked on its own, so missing engine tables can't skip it.
+  if (email) {
+    try {
+      if (await isOptedOut({ userId, orgId: r.orgId }, email)) return SUPPRESSED;
+    } catch (err) {
+      console.error('[recipient guard] opt-out check failed; refusing the send:', err instanceof Error ? err.message : String(err));
+      return UNAVAILABLE;
+    }
+  }
 
   try {
     // 1. Does the recipient belong to an engine clinic?

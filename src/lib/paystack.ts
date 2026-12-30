@@ -59,6 +59,12 @@ export async function verifyTransaction(reference: string) {
   return paystackFetch<VerifyResult>(`/transaction/verify/${reference}`);
 }
 
+/** Codes of this customer's subscriptions that will charge again. Read only. */
+export async function activeSubscriptions(customerCode: string): Promise<string[]> {
+  const c = await paystackFetch<{ subscriptions?: Array<{ subscription_code?: string; status?: string }> }>(`/customer/${encodeURIComponent(customerCode)}`);
+  return (c.subscriptions ?? []).filter((s) => s.status === 'active' && s.subscription_code).map((s) => s.subscription_code!);
+}
+
 export async function disableSubscription(subscriptionCode: string, emailToken: string) {
   return paystackFetch<{ message: string }>('/subscription/disable', {
     method: 'POST',

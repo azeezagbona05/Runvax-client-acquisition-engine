@@ -2,10 +2,14 @@ import { NextRequest, NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import { auditAccount } from '@/lib/audit/account';
 import { prisma } from '@/lib/prisma';
+import { forgetSessionCache } from '@/lib/session';
+import { sharedRateLimit } from '@/lib/sharedLimit';
+import { getIp } from '@/lib/rateLimiter';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: NextRequest) {
+  if (!(await sharedRateLimit(`reset:${getIp(req)}`, { maxRequests: 10, windowMs: 15 * 60_000 })).ok) return NextResponse.json({ error: 'Too many attempts. Try again in a few minutes.' }, { status: 429 });
   const { token, password } = await req.json() as { token: string; password: string };
 
   if (!token || !password) {
@@ -32,7 +36,7 @@ export async function POST(req: NextRequest) {
   await prisma.$transaction([
     prisma.user.update({
       where: { id: record.userId },
-      data: { password: hash },
+      data: { password: hash, sessionsValidFrom: new Date() },
     }),
     prisma.passwordResetToken.update({
       where: { token },
@@ -40,6 +44,7 @@ export async function POST(req: NextRequest) {
     }),
   ]);
 
+  forgetSessionCache(record.userId);
   await auditAccount(record.userId, { action: 'auth.password_reset', meta: { via: 'email link' } }, req);
   return NextResponse.json({ ok: true });
 }

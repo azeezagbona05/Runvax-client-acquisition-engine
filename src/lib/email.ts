@@ -1,3 +1,4 @@
+import { escapeHtml } from '@/lib/agents/html';
 import nodemailer from 'nodemailer';
 import { getAppUrl } from './url';
 import { PRICING_ENABLED, TRIAL_DAYS } from './promo';
@@ -447,7 +448,7 @@ export function whatsappRejectedHtml(name: string, reason: string | undefined, s
 // ─── #5 Proposal copy to self ────────────────────────────────────────────────
 
 function mdToEmailHtml(md: string): string {
-  return md
+  return escapeHtml(md)
     .replace(/^# (.+)$/gm, '<h2 style="font-size:18px;font-weight:800;color:#7c3aed;margin:20px 0 8px;padding-bottom:6px;border-bottom:2px solid #f97316;">$1</h2>')
     .replace(/^## (.+)$/gm, '<h3 style="font-size:15px;font-weight:700;color:#6d28d9;margin:16px 0 6px;">$1</h3>')
     .replace(/^### (.+)$/gm, '<h4 style="font-size:13px;font-weight:700;color:#7c3aed;margin:12px 0 4px;">$1</h4>')
@@ -465,7 +466,8 @@ function mdToEmailHtml(md: string): string {
     .replace(/^(?!<[hpultrd])(.+)$/gm, '<p style="font-size:14px;color:#475569;line-height:1.7;margin:0 0 12px;">$1</p>');
 }
 
-export function proposalCopyHtml(businessName: string, proposalMd: string, appName: string): string {
+export function proposalCopyHtml(rawBusinessName: string, proposalMd: string, appName: string): string {
+  const businessName = escapeHtml(rawBusinessName);
   const today = new Date().toLocaleDateString('en-NG', { day: 'numeric', month: 'long', year: 'numeric' });
   const body = `
     ${iconBadge('📄', '#7c3aed')}
@@ -487,13 +489,14 @@ export function proposalCopyHtml(businessName: string, proposalMd: string, appNa
 
 export function proposalToProspectHtml(
   proposalMd: string,
-  agencyName: string,
+  rawAgencyName: string,
   agencyPhone?: string,
   agencyEmail?: string,
   agencyWebsite?: string,
 ): string {
+  const agencyName = escapeHtml(rawAgencyName);
   const today = new Date().toLocaleDateString('en-NG', { day: 'numeric', month: 'long', year: 'numeric' });
-  const contactLine = [agencyPhone, agencyEmail, agencyWebsite].filter(Boolean).join(' · ');
+  const contactLine = [agencyPhone, agencyEmail, agencyWebsite].filter(Boolean).map((v) => escapeHtml(v!)).join(' · ');
   return `<!DOCTYPE html>
 <html lang="en">
 <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>Website Proposal — ${agencyName}</title></head>

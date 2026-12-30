@@ -1,6 +1,6 @@
 import { createHash } from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
-import { getToken } from 'next-auth/jwt';
+import { getAppToken as getToken } from '@/lib/session';
 import { inCountry, queryWithCountry, searchPlaces } from '@/lib/google-places';
 import { checkAndIncrementSearch, checkLocationRestriction, logGooglePlacesReqs } from '@/lib/usage';
 import { prisma } from '@/lib/prisma';

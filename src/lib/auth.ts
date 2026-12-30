@@ -6,7 +6,8 @@ import GoogleProvider from 'next-auth/providers/google';
 import { PrismaAdapter } from '@next-auth/prisma-adapter';
 import bcrypt from 'bcryptjs';
 import { prisma } from './prisma';
-import { rateLimit } from './rateLimiter';
+import { sharedRateLimit } from './sharedLimit';
+import { sessionEnded } from './session';
 import { onGoogleUserCreated } from './newUserSetup';
 import { adminTokenValid } from './adminSessionShared';
 
@@ -47,7 +48,7 @@ export const authOptions: NextAuthOptions = {
 
         // 5 failed attempts per email per 15 minutes
         const loginIp = (((req as { headers?: Record<string, string> }).headers?.['x-forwarded-for'] ?? '').split(',')[0].trim()) || 'unknown';
-        const rl = rateLimit(`login:${email}:${loginIp}`, { maxRequests: 5, windowMs: 15 * 60 * 1000 });
+        const rl = await sharedRateLimit(`login:${email}:${loginIp}`, { maxRequests: 5, windowMs: 15 * 60 * 1000 });
         if (!rl.ok) return null; // silently fail — same UX as wrong password
         const hdrs = { headers: { get: (n: string) => ((req as { headers?: Record<string, string> }).headers?.[n.toLowerCase()] ?? null) } };
 
@@ -121,6 +122,7 @@ export const authOptions: NextAuthOptions = {
         token.emailVerified = (user as { emailVerified?: Date | null }).emailVerified ?? null;
         token.isAdmin = (user as { isAdmin?: boolean }).isAdmin ?? false;
         token.lastTouch = Date.now();
+        token.authAt = Date.now();
       } else if (token.id && !token.emailVerified) {
         // Poll DB on every token refresh until the user verifies, so the
         // banner disappears without requiring a sign-out/sign-in cycle.
@@ -138,6 +140,9 @@ export const authOptions: NextAuthOptions = {
         const fresh = await prisma.user.findUnique({ where: { id: token.id as string }, select: { plan: true } });
         if (fresh) token.plan = fresh.plan;
       }
+
+      // A password reset ends earlier sessions straight away, not at the next activity stamp.
+      const ended = !!token.id && await sessionEnded(token.id as string, token.authAt);
 
       // Stamp lastActiveAt so the admin dashboard can show when a user was last
       // on the platform. This callback runs on every session refresh, so it is
@@ -159,6 +164,8 @@ export const authOptions: NextAuthOptions = {
           } catch { /* a failed refresh keeps the plan we already have */ }
         }
       }
+
+      if (ended) token.suspended = true;
 
       // The admin flag only survives for a session made by the admin sign-in, for 12 hours, for an email still on the admin list.
       if (token.isAdmin && !adminTokenValid(token as never)) token.isAdmin = false;

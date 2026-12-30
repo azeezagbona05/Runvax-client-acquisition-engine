@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import OpenAI from 'openai';
-import { getToken } from 'next-auth/jwt';
+import { getAppToken as getToken } from '@/lib/session';
 import { checkAndIncrementAI, requireFeature } from '@/lib/usage';
 import { Business } from '@/types';
 import { estimatePrice } from '@/lib/scoring';
@@ -8,6 +8,7 @@ import { getEffectiveProfile } from '@/lib/userProfile';
 import { createTransporter, proposalCopyHtml, proposalToProspectHtml } from '@/lib/email';
 import { getAppName } from '@/lib/url';
 import { prisma } from '@/lib/prisma';
+import { ownerScope } from '@/lib/org/scope';
 import { checkRecipient } from '@/lib/acquisition/recipientGuard';
 
 export const dynamic = 'force-dynamic';
@@ -236,7 +237,7 @@ Looking forward to hearing from you! 🙏
       // #6 — send to prospect if email provided. Same recipient guard as the dedicated send routes:
       // acquisition clinics and suppressed addresses are never emailed from here.
       if (prospectEmail) {
-        const verdict = userId ? await checkRecipient(userId, { email: prospectEmail }) : null;
+        const verdict = userId ? await checkRecipient(userId, { email: prospectEmail, orgId: (await ownerScope(req, userId)).orgId }) : null;
         if (!verdict) prospectEmailStatus = { sent: false, reason: 'Not signed in, so the proposal was not emailed.' };
         else if (!verdict.allowed) prospectEmailStatus = { sent: false, code: verdict.code, reason: verdict.message };
         else {

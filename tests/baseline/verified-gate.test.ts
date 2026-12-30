@@ -20,10 +20,11 @@ describe('requireVerifiedUser', () => {
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.response.status).toBe(401);
   });
-  it('verified token: allowed without touching the database', async () => {
+  it('verified token: allowed without re-checking verification in the database', async () => {
     mocks.getToken.mockResolvedValue({ id: 'u1', emailVerified: new Date() });
     expect((await requireVerifiedUser(req())).ok).toBe(true);
-    expect(mocks.findUnique).not.toHaveBeenCalled();
+    // The only read is the (cached) check that the session has not been ended by a password reset.
+    expect(mocks.findUnique.mock.calls.filter(([a]) => a.select?.emailVerified)).toEqual([]);
   });
   it('unverified: 403 with a code the UI can recognise', async () => {
     mocks.getToken.mockResolvedValue({ id: 'u1', emailVerified: null });

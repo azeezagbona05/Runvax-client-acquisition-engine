@@ -4,12 +4,18 @@ import { prisma } from '@/lib/prisma';
 import { getAppUrl, getAppName } from '@/lib/url';
 import { createTransporter, verificationEmailHtml } from '@/lib/email';
 
+import { sharedRateLimit } from '@/lib/sharedLimit';
+import { getIp } from '@/lib/rateLimiter';
+
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: NextRequest) {
   const { email: rawEmail } = await req.json() as { email: string };
   if (!rawEmail) return NextResponse.json({ error: 'Email required' }, { status: 400 });
   const email = rawEmail.trim().toLowerCase();
+
+  if (!(await sharedRateLimit(`resend-ip:${getIp(req)}`, { maxRequests: 10, windowMs: 60 * 60_000 })).ok) return NextResponse.json({ error: 'Too many requests. Try again later.' }, { status: 429 });
+  if (!(await sharedRateLimit(`resend:${email}`, { maxRequests: 3, windowMs: 60 * 60_000 })).ok) return NextResponse.json({ ok: true });
 
   const user = await prisma.user.findUnique({ where: { email } });
 

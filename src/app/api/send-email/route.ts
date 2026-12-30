@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { openSecret } from '@/lib/integrations/crypto';
 import nodemailer from 'nodemailer';
-import { getToken } from 'next-auth/jwt';
+import { getAppToken as getToken } from '@/lib/session';
 import { prisma } from '@/lib/prisma';
 import { getEffectiveProfile } from '@/lib/userProfile';
 import { requireFeature } from '@/lib/usage';
+import { ownerScope } from '@/lib/org/scope';
 import { checkRecipient } from '@/lib/acquisition/recipientGuard';
 
 export const dynamic = 'force-dynamic';
@@ -27,8 +28,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Missing required fields: to, subject, body' }, { status: 400 });
   }
 
+  // One address per send: the recipient check below looks up exactly what is given, so a list would slip past it.
+  if (!/^[^\s,;<>"]+@[^\s,;<>"]+$/.test(to.trim())) return NextResponse.json({ error: 'Enter one email address.' }, { status: 400 });
+
   // Industry Acquisition clinics and suppressed recipients are never messaged from here.
-  const verdict = await checkRecipient(userId, { email: to });
+  const verdict = await checkRecipient(userId, { email: to, orgId: (await ownerScope(req, userId)).orgId });
   if (!verdict.allowed) return NextResponse.json({ error: verdict.message, code: verdict.code }, { status: verdict.status });
 
   // Bulk (Email Blast) is a Pro feature; single direct sends stay open to all plans.

@@ -1,3 +1,4 @@
+import { isOptedOut } from '@/lib/optOut';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { atLeast } from '@/lib/org/roles';
@@ -156,7 +157,7 @@ export async function enrolManually(a: Actor, automationId: string, contactId: s
   const c = await prisma.crmContact.findFirst({ where: { id: contactId, orgId: a.orgId, deletedAt: null }, select: { email: true, emailOptOutAt: true } });
   if (!c) throw new CrmError(404, 'Contact not found');
   if (!c.email) throw new CrmError(409, 'This contact has no email address.');
-  if (c.emailOptOutAt) throw new CrmError(409, 'This contact unsubscribed from automated email.');
+  if (c.emailOptOutAt || await isOptedOut({ orgId: a.orgId }, c.email)) throw new CrmError(409, 'This contact unsubscribed from automated email.');
   const lead = await prisma.crmLead.findFirst({ where: { orgId: a.orgId, contactId, deletedAt: null, status: { in: ['new', 'contacted', 'qualified'] } }, orderBy: { createdAt: 'desc' }, select: { id: true } });
   const run = await enrol(au, { contactId, leadId: lead?.id ?? null }, { refKey: `manual:${Date.now().toString(36)}`, enrolledById: a.userId });
   if (!run) throw new CrmError(409, 'They are already in this automation.');

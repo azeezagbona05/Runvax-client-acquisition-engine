@@ -86,8 +86,7 @@ describe('website form endpoints', () => {
     await prisma.campaignEvent.createMany({ data: [{ orgId: ORG, studioId: STUDIO, formId: f.id, eventId: 'view:conv0000001', kind: 'form_viewed', visitor: v }, { orgId: ORG, studioId: STUDIO, formId: f.id, eventId: 'sub:conv0000001', kind: 'form_submitted', visitor: v }] });
     const r2 = (await campaignResults(ORG, STUDIO, 'all'))!;
     expect(r2.website.formViewers).toBe(2); expect(r2.website.conversionRate).toBe(0.5);
-    const other = await prisma.organization.findFirstOrThrow({ where: { slug: { not: 'ee-a' } }, select: { id: true } });
-    expect(await campaignResults(other.id, STUDIO, 'all')).toBeNull();
+    expect(await campaignResults('some-other-organization', STUDIO, 'all')).toBeNull();
   });
   it('serves the frame page for a valid key only, with a safe document', async () => {
     const r = await frame.GET(req(`http://app.test/embed/frame/${KEY}?c=%237c3aed`), ctx(KEY));

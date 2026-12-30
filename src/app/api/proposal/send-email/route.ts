@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createTransporter, proposalToProspectHtml } from '@/lib/email';
 import { getAppName } from '@/lib/url';
-import { getToken } from 'next-auth/jwt';
+import { getAppToken as getToken } from '@/lib/session';
 import { requireFeature } from '@/lib/usage';
+import { ownerScope } from '@/lib/org/scope';
 import { checkRecipient } from '@/lib/acquisition/recipientGuard';
 
 export const dynamic = 'force-dynamic';
@@ -30,7 +31,7 @@ export async function POST(req: NextRequest) {
   const token = await getToken({ req });
   const userId = (token?.id ?? token?.sub) as string | undefined;
   if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  const verdict = await checkRecipient(userId, { email: prospectEmail });
+  const verdict = await checkRecipient(userId, { email: prospectEmail, orgId: (await ownerScope(req, userId)).orgId });
   if (!verdict.allowed) return NextResponse.json({ error: verdict.message, code: verdict.code }, { status: verdict.status });
 
   if (!process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASS) {

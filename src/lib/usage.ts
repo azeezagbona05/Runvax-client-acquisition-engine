@@ -1,4 +1,4 @@
-import { getToken } from 'next-auth/jwt';
+import { getAppToken as getToken } from '@/lib/session';
 import { getSiteSettings } from './siteSettings';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from './prisma';

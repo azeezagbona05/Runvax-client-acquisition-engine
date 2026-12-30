@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getToken } from 'next-auth/jwt';
+import { getAppToken as getToken } from '@/lib/session';
 import { requireUser } from '@/lib/requireUser';
 import { prisma } from '@/lib/prisma';
 import { rateLimit } from '@/lib/rateLimiter';

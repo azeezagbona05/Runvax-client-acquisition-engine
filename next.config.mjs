@@ -7,7 +7,9 @@ const nextConfig = {
   compress: true,
   poweredByHeader: false,
   images: {
-    formats: ['image/avif', 'image/webp'],
+    // No AVIF until Next.js is upgraded past the image-optimizer advisories (GHSA-2xp9-vwfh-vxw4). Do not add remotePatterns
+    // or dangerouslyAllowSVG either: today only the app's own files can be optimized.
+    formats: ['image/webp'],
     minimumCacheTTL: 86400,
   },
   i18n: undefined,
@@ -16,6 +18,17 @@ const nextConfig = {
     return [{ source: '/home-new', destination: '/', permanent: false }];
   },
   reactStrictMode: true,
+  async headers() {
+    const base = [
+      { key: 'X-Content-Type-Options', value: 'nosniff' },
+      { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+    ];
+    return [
+      { source: '/:path*', headers: base },
+      // Nobody else may frame the app (clickjacking). The embeddable form (/embed) and hosted campaign pages (/c) are meant to be framed.
+      { source: '/((?!embed/|c/).*)', headers: [{ key: 'X-Frame-Options', value: 'SAMEORIGIN' }, { key: 'Content-Security-Policy', value: "frame-ancestors 'self'" }] },
+    ];
+  },
   experimental: {
     // Nova reads the keyword plan and existing posts from disk at run time.
     outputFileTracingIncludes: { '/api/cron/generate-post': ['./content/blog/**'], '/api/growth/overview': ['./content/blog/**'] },

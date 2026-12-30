@@ -17,6 +17,7 @@ import nodemailer from 'nodemailer';
 import type { Transporter } from 'nodemailer';
 import { prisma } from '@/lib/prisma';
 import { checkRecipient } from '@/lib/acquisition/recipientGuard';
+import { isOptedOut } from '@/lib/optOut';
 import { getAppUrl } from '@/lib/url';
 import { trackedLink } from '@/lib/trackedLink';
 import { DEFAULT_WINDOW, conditionMet, followUpWaits, inSendWindow, sanitizeAutomation, stepCopy } from '@/lib/automation';
@@ -102,6 +103,20 @@ const fromHeader = (m: UserMailbox) => (m.fromName ? `"${m.fromName}" <${m.fromA
 
 export type BatchKind = 'initial' | 'followup';
 
+/** Longer than any request is allowed to run, so a lead still 'sending' after this was abandoned. */
+const STALE_CLAIM_MS = 10 * 60_000;
+const INTERRUPTED = 'Sending was interrupted, so it may or may not have gone out. Not retried automatically, to avoid emailing them twice: check your Sent folder.';
+
+/** A run that crashed or timed out leaves its lead 'sending' for ever. Show it to the user instead. */
+export async function releaseInterrupted(now: number, campaignId?: string): Promise<number> {
+  const cutoff = new Date(now - STALE_CLAIM_MS);
+  const r = await prisma.outreachLead.updateMany({
+    where: { ...(campaignId ? { campaignId } : {}), status: 'sending', OR: [{ lastSentAt: { lt: cutoff } }, { lastSentAt: null, createdAt: { lt: cutoff } }] },
+    data: { status: 'failed', error: INTERRUPTED },
+  });
+  return r.count;
+}
+
 export interface BatchResult {
   sent: number;
   failed: number;
@@ -168,7 +183,7 @@ async function dueFollowUps(c: CampaignRow, now: number) {
  * Callers loop on `leftToSend` / `capReached`.
  */
 export async function sendBatch(
-  args: { campaignId: string; userId: string; kind: BatchKind; max?: number; /** Set by the daily run: send only inside the campaign's sending window. A person pressing the button is never held back. */ respectWindow?: boolean; /** A person pressing the button: the campaign is found in their organization scope and the send rules (creator, or manager and above) are applied. Absent for the cron, which acts as the creator. */ actor?: { where: object; role: string | null } },
+  args: { campaignId: string; userId: string; kind: BatchKind; max?: number; /** Set by the daily run: send only inside the campaign's sending window. A person pressing the button is never held back. */ respectWindow?: boolean; /** Stop starting new emails after this moment (epoch ms), so a scheduled run finishes in time. */ deadline?: number; /** A person pressing the button: the campaign is found in their organization scope and the send rules (creator, or manager and above) are applied. Absent for the cron, which acts as the creator. */ actor?: { where: object; role: string | null } },
   deps: Deps = {},
 ): Promise<BatchResult> {
   const now = deps.now ?? Date.now;
@@ -207,6 +222,8 @@ export async function sendBatch(
     return empty({ aborted: 'no_sender', message: 'Add your name (or business name) in Settings → Profile first. Every email is signed with it, and prospects ignore unsigned emails.' });
   }
 
+  await releaseInterrupted(now(), campaign.id);
+
   const dayStart = startOfToday(new Date(now()));
   const [sentCampaign, sentAccount] = await Promise.all([
     prisma.outreachLead.count({ where: { campaignId: campaign.id, lastSentAt: { gte: dayStart } } }),
@@ -224,26 +241,33 @@ export async function sendBatch(
   const isFollowUp = args.kind === 'followup';
 
   for (const lead of leads) {
+    if (args.deadline && now() > args.deadline) break;
     // 1. Claim it. If another request got there first, move on.
     const claimed = isFollowUp
       ? await prisma.outreachLead.updateMany({
           where: { id: lead.id, status: 'sent', lastSentAt: lead.lastSentAt, repliedAt: null, unsubscribedAt: null },
           data: { lastSentAt: new Date(now()), followUpsSent: { increment: 1 } },
         })
-      : await prisma.outreachLead.updateMany({ where: { id: lead.id, status: 'queued' }, data: { status: 'sending' } });
+      : await prisma.outreachLead.updateMany({ where: { id: lead.id, status: 'queued' }, data: { status: 'sending', lastSentAt: new Date(now()) } });
     if (claimed.count === 0) continue;
 
     const release = () => (isFollowUp
       ? prisma.outreachLead.update({ where: { id: lead.id }, data: { lastSentAt: lead.lastSentAt, followUpsSent: { decrement: 1 } } })
-      : prisma.outreachLead.update({ where: { id: lead.id }, data: { status: 'queued' } }));
+      : prisma.outreachLead.update({ where: { id: lead.id }, data: { status: 'queued', lastSentAt: lead.lastSentAt } }));
 
-    // 2. Last look before sending: opted out from any of their campaigns, or off-limits.
-    const optedOut = await prisma.outreachLead.findFirst({
-      where: { userId: owner, email: lead.email, OR: [{ status: 'unsubscribed' }, { unsubscribedAt: { not: null } }] },
-      select: { id: true },
-    });
+    // 2. Last look before sending: unsubscribed from any campaign or CRM email of this sender or organization, or off-limits.
+    let optedOut: boolean;
+    try {
+      optedOut = await isOptedOut({ userId: owner, orgId: campaign.orgId }, lead.email);
+    } catch (e) {
+      console.error('[outreach] opt-out check failed', e);
+      await release();
+      out.aborted = 'check_unavailable';
+      out.message = 'Could not confirm this recipient may be contacted, so nothing was sent. Please try again.';
+      break;
+    }
     if (optedOut) {
-      await prisma.outreachLead.update({ where: { id: lead.id }, data: { status: 'unsubscribed', unsubscribedAt: new Date(now()) } });
+      await prisma.outreachLead.update({ where: { id: lead.id }, data: { status: 'unsubscribed', unsubscribedAt: new Date(now()), ...(isFollowUp ? {} : { lastSentAt: lead.lastSentAt }) } });
       out.skipped++;
       continue;
     }
@@ -255,7 +279,7 @@ export async function sendBatch(
         out.message = verdict.message;
         break;
       }
-      await prisma.outreachLead.update({ where: { id: lead.id }, data: { status: 'skipped', error: verdict.message.slice(0, 500) } });
+      await prisma.outreachLead.update({ where: { id: lead.id }, data: { status: 'skipped', error: verdict.message.slice(0, 500), ...(isFollowUp ? {} : { lastSentAt: lead.lastSentAt }) } });
       out.skipped++;
       continue;
     }
@@ -306,7 +330,7 @@ export async function sendBatch(
         break;
       }
       // A bad address or a refusal: remember why, and never retry it.
-      await prisma.outreachLead.update({ where: { id: lead.id }, data: { status: 'failed', error: message } });
+      await prisma.outreachLead.update({ where: { id: lead.id }, data: { status: 'failed', error: message, ...(isFollowUp ? {} : { lastSentAt: lead.lastSentAt }) } });
       out.failed++;
     }
     if (pauseMs > 0) await sleep(pauseMs);

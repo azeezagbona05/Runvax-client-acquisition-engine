@@ -1,3 +1,4 @@
+import { sharedRateLimit } from '@/lib/sharedLimit';
 import crypto from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
@@ -60,11 +61,11 @@ export async function POST(req: NextRequest, ctx: Ctx) {
   const b = await req.json().catch(() => ({})) as { sid?: unknown; message?: unknown; code?: unknown };
   const sid = typeof b.sid === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(b.sid) ? b.sid : '';
   if (!sid || typeof b.message !== 'string') return NextResponse.json({ error: 'Bad request' }, { status: 400, headers: cors(origin) });
-  if (!rateLimit(`chat-ip:${ip}`, { maxRequests: 25, windowMs: 60_000 }).ok || !rateLimit(`chat-sid:${sid}`, { maxRequests: 40, windowMs: 3_600_000 }).ok)
+  if (!(await sharedRateLimit(`chat-ip:${ip}`, { maxRequests: 25, windowMs: 60_000 })).ok || !(await sharedRateLimit(`chat-sid:${sid}`, { maxRequests: 40, windowMs: 3_600_000 })).ok)
     return NextResponse.json({ reply: 'You are sending messages very quickly. Please wait a moment.', limited: true }, { status: 429, headers: cors(origin) });
   if (!codeOk(live.cfg, b.code)) {
     // Wrong codes count against a tighter limit, so the code cannot be guessed.
-    if (!rateLimit(`chat-code:${ip}:${live.a.id}`, { maxRequests: 8, windowMs: 900_000 }).ok) return NextResponse.json({ reply: 'Too many wrong codes. Try again in 15 minutes.', needsCode: true }, { status: 429, headers: cors(origin) });
+    if (!(await sharedRateLimit(`chat-code:${ip}:${live.a.id}`, { maxRequests: 8, windowMs: 900_000 })).ok) return NextResponse.json({ reply: 'Too many wrong codes. Try again in 15 minutes.', needsCode: true }, { status: 429, headers: cors(origin) });
     return NextResponse.json({ reply: 'That access code is not right. Ask your manager for the staff code.', needsCode: true }, { status: 401, headers: cors(origin) });
   }
   const out = await handleChatMessage(live.a, 'web', sid, b.message);

@@ -33,7 +33,7 @@ async function handlePost(req: NextRequest, id: string) {
   const camp = await prisma.campaignReply.findUnique({ where: { id }, select: { campaign: { select: { senderKind: true, orgId: true } } } });
   const mailbox = camp ? await mailboxForCampaign(camp.campaign, reply.userId) : null;
   if (!mailbox) return NextResponse.json({ error: camp?.campaign.senderKind === 'org' ? NO_ORG_MAILBOX_MESSAGE : 'Connect your mailbox in Settings → Email first.' }, { status: 422 });
-  const verdict = await checkRecipient(reply.userId, { email: reply.lead.email });
+  const verdict = await checkRecipient(reply.userId, { email: reply.lead.email, orgId: camp?.campaign.orgId });
   if (!verdict.allowed) return NextResponse.json({ error: verdict.message }, { status: verdict.code === 'check_unavailable' ? 503 : 409 });
   // Claim before sending so a double click cannot send twice.
   const claim = await prisma.campaignReply.updateMany({ where: { id, respondedAt: null }, data: { respondedAt: new Date() } });

@@ -1,7 +1,7 @@
 import { ownerScope } from '@/lib/org/scope';
 import { NextRequest, NextResponse } from 'next/server';
 import OpenAI from 'openai';
-import { getToken } from 'next-auth/jwt';
+import { getAppToken as getToken } from '@/lib/session';
 import { checkAndIncrementAI } from '@/lib/usage';
 import { prisma } from '@/lib/prisma';
 import { remember } from '@/lib/prospectMemory';

@@ -1,13 +1,23 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, fireEvent, act, cleanup } from '@testing-library/react';
-import IntroVideo, { WatchDemo } from '@/components/acq/IntroVideo';
+import IntroVideo, { WatchDemo, VIDEOS_ENABLED } from '@/components/acq/IntroVideo';
 
 const props = { id: 't1', title: 'Demo title', blurb: 'b', src: '/x.mp4', poster: '/x.jpg' };
 beforeEach(() => localStorage.clear());
 afterEach(() => cleanup());
 
-describe('IntroVideo', () => {
+// The demo videos are not in the deploy at the moment (VIDEOS_ENABLED = false): then nothing may open or offer to open.
+describe.runIf(!VIDEOS_ENABLED)('IntroVideo while videos are switched off', () => {
+  it('never opens and offers no button', async () => {
+    vi.useFakeTimers();
+    render(<><IntroVideo {...props} /><WatchDemo id="t1" /></>); await act(async () => { vi.advanceTimersByTime(900); });
+    expect(screen.queryByRole('dialog')).toBeNull(); expect(screen.queryByText('Watch the demo')).toBeNull();
+    vi.useRealTimers();
+  });
+});
+
+describe.runIf(VIDEOS_ENABLED)('IntroVideo', () => {
   it('opens on the first visit only, and "Skip" remembers it', async () => {
     vi.useFakeTimers();
     const a = render(<IntroVideo {...props} />); await act(async () => { vi.advanceTimersByTime(900); });

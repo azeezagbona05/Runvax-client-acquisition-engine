@@ -25,7 +25,7 @@
     "@next/mdx": "^16.2.9",
     "@prisma/client": "^5.22.0",
     "@react-google-maps/api": "^2.20.8",
-    "@sentry/nextjs": "^10.63.0",
+    "@sentry/nextjs": "^10.78.3",
     "@simplewebauthn/browser": "^13.3.0",
     "@simplewebauthn/server": "^13.3.2",
     "@simplewebauthn/types": "^12.0.0",
@@ -40,11 +40,11 @@
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.8",
     "lucide-react": "^0.441.0",
-    "mailparser": "^3.14.1",
+    "mailparser": "^3.15.17",
     "next": "^14.2.35",
-    "next-auth": "^4.24.14",
+    "next-auth": "^4.24.15",
     "next-mdx-remote": "^6.0.0",
-    "nodemailer": "^9.0.1",
+    "nodemailer": "^11.4.1",
     "openai": "^6.45.0",
     "prisma": "^5.22.0",
     "react": "^18",
@@ -55,7 +55,7 @@
     "tldts-core": "7.4.16",
     "unpdf": "1.4.0",
     "xlsx": "^0.18.5",
-    "zod": "4.1.12"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.0",

@@ -1,6 +1,6 @@
 import { recordAuditSafe, reqMeta } from '@/lib/audit/service';
 import { NextRequest, NextResponse } from 'next/server';
-import { getToken } from 'next-auth/jwt';
+import { getAppToken as getToken } from '@/lib/session';
 import { prisma } from '@/lib/prisma';
 import { ownerScope } from '@/lib/org/scope';
 import { findVisibleProspect, mayDeleteProspect, prospectsReadOnly } from '@/lib/org/prospects';

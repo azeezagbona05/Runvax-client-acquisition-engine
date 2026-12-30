@@ -15,9 +15,17 @@ export function verifyUnsub(orgId: string, contactId: string, token: string): bo
 }
 export const unsubUrl = (orgId: string, contactId: string) => `${getAppUrl()}/api/unsubscribe/crm?o=${encodeURIComponent(orgId)}&c=${encodeURIComponent(contactId)}&t=${unsubToken(orgId, contactId)}`;
 
+/** An address unsubscribed somewhere else: mark the matching CRM contact in that organization (or the sender's own workspace). */
+export async function optOutContacts(sender: { userId: string; orgId: string | null }, email: string): Promise<void> {
+  const orgId = sender.orgId ?? (await prisma.organization.findUnique({ where: { legacyOwnerUserId: sender.userId }, select: { id: true } }))?.id;
+  if (!orgId) return;
+  const c = await prisma.crmContact.findFirst({ where: { orgId, emailNorm: email.trim().toLowerCase() }, select: { id: true } });
+  if (c) await setEmailOptOut(orgId, c.id, true, null, 'link');
+}
+
 /** Opt a contact out of (or back into) automated email. Opting out ends every open run for them and skips every message not yet sent, immediately. */
 export async function setEmailOptOut(orgId: string, contactId: string, optedOut: boolean, actorId: string | null, via: 'link' | 'staff'): Promise<boolean> {
-  const c = await prisma.crmContact.findFirst({ where: { id: contactId, orgId }, select: { id: true, emailOptOutAt: true } });
+  const c = await prisma.crmContact.findFirst({ where: { id: contactId, orgId }, select: { id: true, emailOptOutAt: true, emailNorm: true } });
   if (!c) return false;
   if (optedOut) {
     if (!c.emailOptOutAt) await prisma.crmContact.update({ where: { id: c.id }, data: { emailOptOutAt: new Date() } });
@@ -25,7 +33,12 @@ export async function setEmailOptOut(orgId: string, contactId: string, optedOut:
     await prisma.crmAutomationRun.updateMany({ where: { orgId, contactId, status: { in: ['active', 'paused'] } }, data: { status: 'stopped', stopReason: 'opted_out', endedAt: now, nextAt: null } });
     await prisma.crmAutomationSend.updateMany({ where: { orgId, contactId, status: { in: ['pending_approval', 'scheduled'] } }, data: { status: 'skipped', skipReason: 'opted_out' } });
     if (!c.emailOptOutAt) await logInteraction(prisma, { orgId, contactId, kind: 'optout', summary: via === 'link' ? 'Unsubscribed from automated email using the link in an email.' : 'Marked as unsubscribed from automated email by your team.', actorId });
-  } else if (c.emailOptOutAt) {
+  } else {
+    // "Switch back on" must also lift the campaign unsubscribe in this organization, or nothing could be sent. Those leads are not resumed.
+    const lifted = c.emailNorm
+      ? (await prisma.outreachLead.updateMany({ where: { orgId, email: c.emailNorm, OR: [{ status: 'unsubscribed' }, { unsubscribedAt: { not: null } }] }, data: { status: 'skipped', unsubscribedAt: null, error: 'Opted back in by your team' } })).count
+      : 0;
+    if (!c.emailOptOutAt && !lifted) return true;
     await prisma.crmContact.update({ where: { id: c.id }, data: { emailOptOutAt: null } });
     await logInteraction(prisma, { orgId, contactId, kind: 'optout', summary: 'Automated email was switched back on by your team (the customer asked to be contacted again).', actorId });
   }

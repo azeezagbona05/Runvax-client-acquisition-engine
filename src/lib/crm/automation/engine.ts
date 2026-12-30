@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { inSendWindow } from '@/lib/automation';
 import { loadOrgMailbox } from '@/lib/org/integrations';
+import { isOptedOut } from '@/lib/optOut';
 import { checkRecipient } from '@/lib/acquisition/recipientGuard';
 import { logInteraction } from '../core/service';
 import { getSettings } from '../scheduling/service';
@@ -34,7 +35,7 @@ export interface Ref { contactId: string; leadId?: string | null; appointmentId?
 /** Can this person be emailed automatically at all? */
 async function eligible(orgId: string, contactId: string) {
   const c = await prisma.crmContact.findFirst({ where: { id: contactId, orgId, deletedAt: null, mergedIntoId: null }, select: { id: true, email: true, emailOptOutAt: true } });
-  return !!c && !!c.email && !c.emailOptOutAt;
+  return !!c && !!c.email && !c.emailOptOutAt && !(await isOptedOut({ orgId }, c.email));
 }
 
 export async function enrol(auto: Auto, ref: Ref, o: { refKey?: string; enrolledById?: string | null } = {}): Promise<Run | null> {
@@ -78,6 +79,7 @@ export async function stopReason(run: Run, auto: Pick<Auto, 'stopOn' | 'trigger'
   if (!c || c.deletedAt || c.mergedIntoId) return 'contact_gone';
   if (c.emailOptOutAt) return 'opted_out';
   if (!c.email) return 'no_email';
+  if (await isOptedOut({ orgId: run.orgId }, c.email)) return 'opted_out';
   const stop = (Array.isArray(auto.stopOn) ? auto.stopOn : []) as string[];
   const isAppt = !!TRIGGERS[auto.trigger]?.appointment;
   if (stop.includes('replied')) {
@@ -177,7 +179,7 @@ export async function deliverSend(sendId: string, deps: DeliverDeps = {}): Promi
 
   const owner = await ownerOf(run.orgId);
   if (!owner) { await release('scheduled', { error: 'The organization has no owner to check recipients against.' }); return 'held'; }
-  const verdict = await checkRecipient(owner, { email: send.toEmail });
+  const verdict = await checkRecipient(owner, { email: send.toEmail, orgId: run.orgId });
   if (!verdict.allowed) return skipAndStop('recipient_blocked');
   const mb = await loadOrgMailbox(run.orgId);
   if (!mb) { await release('scheduled', { error: "The organization's shared mailbox is not connected. An owner or admin can connect it in Integrations." }); return 'held'; }
