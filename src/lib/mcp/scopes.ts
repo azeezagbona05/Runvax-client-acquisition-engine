@@ -1,0 +1,24 @@
+/**
+ * What a person can allow an AI app to do. A permission is `<area>:<level>`. A tool names the one permission it needs, and the person's
+ * own role in the organization still applies on top. Only permissions that a finished tool uses are listed, so nobody is asked for
+ * something that does nothing. Pure (no database): the server, the consent screen and the docs read this one table.
+ */
+export const LEVELS = ['read', 'create', 'update', 'execute', 'manage'] as const;
+export type Level = (typeof LEVELS)[number];
+export interface ScopeInfo { id: string; area: string; level: Level; label: string; description: string }
+
+const s = (area: string, level: Level, label: string, description: string): ScopeInfo => ({ id: `${area}:${level}`, area, level, label, description });
+export const SCOPES: ScopeInfo[] = [
+  s('crm', 'read', 'View your CRM', 'Leads, customers, the sales pipeline, tasks, customer history and team member names.'),
+  s('crm', 'create', 'Add to your CRM', 'New leads, opportunities and tasks.'),
+  s('crm', 'update', 'Change your CRM', 'Edit and assign leads, and move opportunities. Changing a status can start an automation your team has switched on.'),
+];
+const KNOWN = new Set(SCOPES.map((x) => x.id));
+export const allScopes = () => SCOPES.map((x) => x.id);
+
+/** Unknown names are dropped, so an old row or a made-up scope can never widen access. */
+export const cleanScopes = (v: unknown): string[] => {
+  const list = Array.isArray(v) ? v : typeof v === 'string' ? v.split(/\s+/) : [];
+  return SCOPES.map((x) => x.id).filter((id) => list.includes(id) && KNOWN.has(id));
+};
+export const scopeInfo = (id: string) => SCOPES.find((x) => x.id === id);

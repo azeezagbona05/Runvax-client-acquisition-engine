@@ -57,7 +57,7 @@ export default function ConditionalNav({ children }: { children: React.ReactNode
 
   // Admin routes, public demo sites, campaign landing pages and booking pages (/c/, /book/, a business's own page: no RUNVAX chrome), Client Acquisition and the Growth Command Centre have their own standalone layout
   // `/` is the public home page (signed-in people are drawn the app from another folder), with its own header and footer.
-  if (pathname === '/' || pathname.startsWith('/admin') || pathname.startsWith('/demo') || pathname.startsWith('/chat') || pathname.startsWith('/c/') || pathname.startsWith('/book/') || pathname.startsWith('/client-acquisition') || pathname === '/crm' || pathname.startsWith('/crm/') || pathname === '/growth' || pathname.startsWith('/growth/')) return <>{children}</>;
+  if (pathname === '/' || pathname.startsWith('/admin') || pathname.startsWith('/demo') || pathname.startsWith('/chat') || pathname.startsWith('/c/') || pathname.startsWith('/book/') || pathname.startsWith('/oauth/') || pathname.startsWith('/client-acquisition') || pathname === '/crm' || pathname.startsWith('/crm/') || pathname === '/growth' || pathname.startsWith('/growth/')) return <>{children}</>;
 
   if (status !== 'authenticated' && (PUBLIC_PAGES.has(pathname) || pathname.startsWith('/blog/'))) {
     return <MarketingShell>{children}<AssistantWidget /></MarketingShell>;
