@@ -1,6 +1,7 @@
 /** Business Accounts on a REAL disposable MySQL: organisation limits (including races), verified payments, replays, downgrades and isolation. */
-import { describe, it, expect, beforeEach, afterAll, vi } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from 'vitest';
 import crypto from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { NextRequest, NextResponse } from 'next/server';
 
 const authed = vi.hoisted(() => ({ userId: 'u_biz_a' }));
@@ -33,6 +34,9 @@ async function wipe() {
   for (const t of ['BillingEvent', 'BillingInvoice', 'BusinessSubscription', 'BusinessAccountMember', 'BusinessAccount', 'PaymentEvent', 'OrgAuditLog', 'Invitation', 'OrganizationSettings', 'Membership', 'Organization']) await prisma.$executeRawUnsafe(`DELETE FROM \`${t}\``);
   await prisma.user.deleteMany({ where: { id: { in: [A, B] } } });
 }
+// The plans are rows inserted by migration 65. A database built with `prisma db push` has the tables but not the rows.
+const seedPlans = readFileSync('prisma/migrations/65_business_billing/migration.sql', 'utf8').match(/INSERT INTO `BillingPlan`[^;]*;/)![0].replace('INSERT', 'INSERT IGNORE');
+beforeAll(async () => { await prisma.$executeRawUnsafe(seedPlans); });
 beforeEach(async () => {
   process.env.BUSINESS_BILLING = '1';
   process.env.PAYSTACK_SECRET_KEY = SECRET;
