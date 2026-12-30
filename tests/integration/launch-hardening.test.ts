@@ -38,8 +38,8 @@ async function clean() {
   await prisma.businessSubscription.deleteMany({ where: { accountId: { in: accounts } } });
   const orgs = (await prisma.organization.findMany({ where: { OR: [{ createdById: mine }, { legacyOwnerUserId: mine }] }, select: { id: true } })).map((o) => o.id);
   await prisma.crmContact.deleteMany({ where: { orgId: { in: orgs } } });
-  await prisma.membership.deleteMany({ where: { orgId: { in: orgs } } });
-  await prisma.organization.deleteMany({ where: { id: { in: orgs } } });
+  // The organizations themselves stay (other tables hang off them); without contacts, members or campaigns they affect nothing.
+  await prisma.membership.deleteMany({ where: { orgId: { in: orgs }, userId: mine, org: { kind: 'business' } } });
   await prisma.businessAccount.deleteMany({ where: { id: { in: accounts } } });
   await prisma.user.deleteMany({ where: { id: mine } });
 }
