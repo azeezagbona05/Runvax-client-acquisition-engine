@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/prisma';
 import { MAX_LEADS_PER_CAMPAIGN, sanitizeLeads } from '@/lib/outreachCampaign';
 import { newLeadToken } from '@/lib/outreachSender';
+import { optedOutEmails } from '@/lib/optOut';
 
 export interface AddLeadsResult {
   added: number;
@@ -17,16 +18,14 @@ export interface AddLeadsResult {
 
 /** What is already known about these addresses for this campaign and account: shared by the real add and the dry run, so they cannot disagree. */
 async function lookups(campaignId: string, userId: string, emails: string[]) {
-  const [existing, unsubscribed, bouncedRows, count] = await Promise.all([
+  const campaign = await prisma.outreachCampaign.findUnique({ where: { id: campaignId }, select: { orgId: true } });
+  const [existing, optedOut, bouncedRows, count] = await Promise.all([
     prisma.outreachLead.findMany({ where: { campaignId, email: { in: emails } }, select: { email: true } }),
-    prisma.outreachLead.findMany({
-      where: { userId, email: { in: emails }, OR: [{ status: 'unsubscribed' }, { unsubscribedAt: { not: null } }] },
-      select: { email: true },
-    }),
+    optedOutEmails({ userId, orgId: campaign?.orgId }, emails),
     prisma.outreachLead.findMany({ where: { userId, email: { in: emails }, status: { in: ['failed', 'skipped'] }, error: { startsWith: 'Bounced' } }, select: { email: true } }),
     prisma.outreachLead.count({ where: { campaignId } }),
   ]);
-  return { have: new Set(existing.map((e) => e.email)), optedOut: new Set(unsubscribed.map((e) => e.email)), bounced: new Set(bouncedRows.map((e) => e.email)), count };
+  return { have: new Set(existing.map((e) => e.email)), optedOut, bounced: new Set(bouncedRows.map((e) => e.email)), count };
 }
 
 /** What adding these leads WOULD do, without writing anything. Same rules and order as `addLeads`. */

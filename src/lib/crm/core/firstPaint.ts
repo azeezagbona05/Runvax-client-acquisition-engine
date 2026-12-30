@@ -1,6 +1,6 @@
 import { headers } from 'next/headers';
 import { NextRequest } from 'next/server';
-import { getToken } from 'next-auth/jwt';
+import { getAppToken as getToken } from '@/lib/session';
 import { requireOrg } from '@/lib/org/context';
 import { atLeast } from '@/lib/org/roles';
 import { listMembers } from '@/lib/org/members';

@@ -10,6 +10,7 @@ import { useProspects } from '@/context/ProspectsContext';
 import { isAcquisitionManaged } from '@/lib/outreachGate';
 import { estimatePrice, } from '@/lib/scoring';
 import { formatPrice } from '@/lib/rateCard';
+import { escapeHtml } from '@/lib/agents/html';
 import type { WebsitePackage } from '@/lib/rateCard';
 
 interface Props {
@@ -119,7 +120,7 @@ export default function ProposalModal({ business, onClose }: Props) {
     const agent = agentMeta;
     const today = new Date().toLocaleDateString('en-NG', { day: 'numeric', month: 'long', year: 'numeric' });
     win.document.write(`<!DOCTYPE html>
-<html><head><meta charset="utf-8"><title>Proposal — ${business.name}</title>
+<html><head><meta charset="utf-8"><title>Proposal — ${escapeHtml(String(business.name))}</title>
 <style>
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: 'Segoe UI', Arial, sans-serif; background: #fff; color: #1a1a2e; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -180,11 +181,11 @@ export default function ProposalModal({ business, onClose }: Props) {
 
 <div class="top-bar">
   <div class="doc-type">Website Development Proposal</div>
-  <div class="client-name">${business.name}</div>
+  <div class="client-name">${escapeHtml(String(business.name))}</div>
   <div class="meta-row">
-    <span>Prepared by ${agent?.name || yourName || ''}</span>
+    <span>Prepared by ${escapeHtml(String(agent?.name || yourName || ''))}</span>
     <span>${today}</span>
-    <span>${business.address || business.category || ''}</span>
+    <span>${escapeHtml(String(business.address || business.category || ''))}</span>
   </div>
 </div>
 
@@ -194,15 +195,15 @@ export default function ProposalModal({ business, onClose }: Props) {
 
 <div class="footer">
   <div class="footer-left">
-    <div class="agency">${agent?.name || yourName || ''}</div>
+    <div class="agency">${escapeHtml(String(agent?.name || yourName || ''))}</div>
     <div class="contacts">
-      ${agent?.phone || yourPhone ? `📱 ${agent?.phone || yourPhone}<br>` : ''}
-      ${agent?.email ? `✉️ ${agent.email}<br>` : ''}
-      ${agent?.website || yourWebsite ? `🌐 ${agent?.website || yourWebsite}` : ''}
+      ${agent?.phone || yourPhone ? `📱 ${escapeHtml(String(agent?.phone || yourPhone))}<br>` : ''}
+      ${agent?.email ? `✉️ ${escapeHtml(String(agent.email))}<br>` : ''}
+      ${agent?.website || yourWebsite ? `🌐 ${escapeHtml(String(agent?.website || yourWebsite))}` : ''}
     </div>
   </div>
   <div class="footer-right">
-    <div class="tagline">${agent?.tagline || ''}</div>
+    <div class="tagline">${escapeHtml(String(agent?.tagline || ''))}</div>
     <div class="date">Generated ${today}</div>
   </div>
 </div>
@@ -516,7 +517,7 @@ export default function ProposalModal({ business, onClose }: Props) {
 }
 
 function renderMarkdown(text: string): string {
-  return text
+  return escapeHtml(text)
     .replace(/^# (.+)$/gm, '<h1>$1</h1>')
     .replace(/^## (.+)$/gm, '<h2>$1</h2>')
     .replace(/^### (.+)$/gm, '<h3>$1</h3>')

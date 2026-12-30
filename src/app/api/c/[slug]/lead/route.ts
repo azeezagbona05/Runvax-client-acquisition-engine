@@ -1,5 +1,6 @@
+import { sharedRateLimit } from '@/lib/sharedLimit';
 import { NextRequest, NextResponse } from 'next/server';
-import { rateLimit, getIp } from '@/lib/rateLimiter';
+import { getIp } from '@/lib/rateLimiter';
 import { studioEnabled } from '@/lib/studio/flag';
 import { validSlug } from '@/lib/studio/page/content';
 import { MAX_BODY, captureLead } from '@/lib/studio/page/capture';
@@ -20,7 +21,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
   const origin = req.headers.get('origin'); const host = req.headers.get('host') ?? '';
   try { if (!origin || new URL(origin).host !== host) return json(403, { ok: false, error: 'Not allowed.' }); } catch { return json(403, { ok: false, error: 'Not allowed.' }); }
   const ip = getIp(req);
-  if (!rateLimit(`lead:${ip}`, { maxRequests: 6, windowMs: 60_000 }).ok || !rateLimit(`lead-page:${slug}`, { maxRequests: 120, windowMs: 60_000 }).ok) return json(429, { ok: false, error: 'Too many attempts. Please wait a minute and try again.' });
+  if (!(await sharedRateLimit(`lead:${ip}`, { maxRequests: 6, windowMs: 60_000 })).ok || !(await sharedRateLimit(`lead-page:${slug}`, { maxRequests: 120, windowMs: 60_000 })).ok) return json(429, { ok: false, error: 'Too many attempts. Please wait a minute and try again.' });
   const text = await req.text().catch(() => '');
   if (text.length > MAX_BODY) return json(413, { ok: false, error: 'That is too much text.' });
   let body: unknown; try { body = JSON.parse(text); } catch { return json(400, { ok: false, error: 'Please check your details and try again.' }); }

@@ -5,7 +5,8 @@ import { prisma } from '@/lib/prisma';
 import { getAppUrl, getAppName } from '@/lib/url';
 import { createTransporter, verificationEmailHtml, newUserRegisteredEmailHtml } from '@/lib/email';
 import { welcomeEmail } from '@/lib/lifecycleEmails';
-import { rateLimit, getIp } from '@/lib/rateLimiter';
+import { getIp } from '@/lib/rateLimiter';
+import { sharedRateLimit } from '@/lib/sharedLimit';
 import { getSiteSettings, SIGNUPS_CLOSED_MESSAGE } from '@/lib/siteSettings';
 import { attributeSignup } from '@/lib/growth/attribution';
 import { ATTRIBUTION_COOKIE, readSourceCookie } from '@/lib/growth/sources';
@@ -16,7 +17,7 @@ const ADMIN_EMAILS = (process.env.ADMIN_EMAILS ?? '').split(',').map((e) => e.tr
 
 export async function POST(req: NextRequest) {
   // 10 registrations per IP per hour
-  const rl = rateLimit(`register:${getIp(req)}`, { maxRequests: 10, windowMs: 60 * 60 * 1000 });
+  const rl = await sharedRateLimit(`register:${getIp(req)}`, { maxRequests: 10, windowMs: 60 * 60 * 1000 });
   if (!rl.ok) {
     return NextResponse.json(
       { error: 'Too many registration attempts. Please try again later.' },

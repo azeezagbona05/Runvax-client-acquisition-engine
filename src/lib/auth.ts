@@ -6,7 +6,7 @@ import GoogleProvider from 'next-auth/providers/google';
 import { PrismaAdapter } from '@next-auth/prisma-adapter';
 import bcrypt from 'bcryptjs';
 import { prisma } from './prisma';
-import { rateLimit } from './rateLimiter';
+import { sharedRateLimit } from './sharedLimit';
 import { onGoogleUserCreated } from './newUserSetup';
 import { adminTokenValid } from './adminSessionShared';
 
@@ -47,7 +47,7 @@ export const authOptions: NextAuthOptions = {
 
         // 5 failed attempts per email per 15 minutes
         const loginIp = (((req as { headers?: Record<string, string> }).headers?.['x-forwarded-for'] ?? '').split(',')[0].trim()) || 'unknown';
-        const rl = rateLimit(`login:${email}:${loginIp}`, { maxRequests: 5, windowMs: 15 * 60 * 1000 });
+        const rl = await sharedRateLimit(`login:${email}:${loginIp}`, { maxRequests: 5, windowMs: 15 * 60 * 1000 });
         if (!rl.ok) return null; // silently fail — same UX as wrong password
         const hdrs = { headers: { get: (n: string) => ((req as { headers?: Record<string, string> }).headers?.[n.toLowerCase()] ?? null) } };
 
@@ -121,6 +121,7 @@ export const authOptions: NextAuthOptions = {
         token.emailVerified = (user as { emailVerified?: Date | null }).emailVerified ?? null;
         token.isAdmin = (user as { isAdmin?: boolean }).isAdmin ?? false;
         token.lastTouch = Date.now();
+        token.authAt = Date.now();
       } else if (token.id && !token.emailVerified) {
         // Poll DB on every token refresh until the user verifies, so the
         // banner disappears without requiring a sign-out/sign-in cycle.
@@ -152,10 +153,11 @@ export const authOptions: NextAuthOptions = {
             const row = await prisma.user.update({
               where: { id: token.id as string },
               data: { lastActiveAt: new Date(now) },
-              select: { plan: true, isSuspended: true },
+              select: { plan: true, isSuspended: true, sessionsValidFrom: true },
             });
             token.plan = row.plan;
-            token.suspended = row.isSuspended;
+            // Suspended, or signed in before a password reset: either way the session stops working.
+            token.suspended = row.isSuspended || (!!row.sessionsValidFrom && Number(token.authAt ?? 0) < row.sessionsValidFrom.getTime());
           } catch { /* a failed refresh keeps the plan we already have */ }
         }
       }

@@ -1,6 +1,7 @@
+import { sharedRateLimit } from '@/lib/sharedLimit';
 import { NextResponse } from 'next/server';
 import { createTransporter } from '@/lib/email';
-import { getIp, rateLimit } from '@/lib/rateLimiter';
+import { getIp } from '@/lib/rateLimiter';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,7 +14,7 @@ const sent = new Map<string, number>(); // a repeat of the same enquiry within 1
 const fail = (error: string, status: number) => NextResponse.json({ error }, { status });
 
 export async function POST(req: Request) {
-  if (!rateLimit(`sales:${getIp(req)}`, { maxRequests: 5, windowMs: 60 * 60_000 }).ok) return fail('Too many enquiries from here. Please try again later.', 429);
+  if (!(await sharedRateLimit(`sales:${getIp(req)}`, { maxRequests: 5, windowMs: 60 * 60_000 })).ok) return fail('Too many enquiries from here. Please try again later.', 429);
   const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
   if (!body || typeof body !== 'object') return fail('Invalid request.', 400);
   if (body.website) return NextResponse.json({ ok: true }); // filled only by bots

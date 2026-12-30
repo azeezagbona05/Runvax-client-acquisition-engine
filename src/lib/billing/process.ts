@@ -9,6 +9,7 @@ import { MAX_EVENT_ATTEMPTS, PERIOD_DAYS, DAY_MS, graceEnd, isPaidPlan, laterOf 
 import { openRefundReview, parseRefund } from './refunds';
 import { handleBusinessEvent } from '@/lib/business/subscriptions';
 import { businessBillingOn } from '@/lib/business/rules';
+import { alertOps } from '@/lib/ops';
 
 /**
  * Applies ONE recorded payment event. Everything that changes money-related state happens inside a single database transaction
@@ -152,6 +153,7 @@ export async function processPaymentEvent(eventId: string, opts: { override?: bo
     const dead = row.attempts + 1 >= MAX_EVENT_ATTEMPTS;
     console.error('[billing] event failed', row.id, row.eventType, msg.slice(0, 200));
     await prisma.paymentEvent.update({ where: { id: row.id }, data: { status: dead ? 'dead' : 'failed', note: msg.slice(0, 300), lockedUntil: null } }).catch(() => {});
+    if (dead) await alertOps(`payment-dead:${row.id}`, 'A payment event failed for the last time', [`Event ${row.id} (${row.eventType})`, msg.slice(0, 200), 'Replay it in Admin → Billing after fixing the cause.']);
     return { outcome: dead ? 'dead' : 'failed', note: msg.slice(0, 200) };
   }
 }

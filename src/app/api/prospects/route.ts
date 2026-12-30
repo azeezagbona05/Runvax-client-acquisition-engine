@@ -1,7 +1,7 @@
 import { recordAuditSafe, reqMeta } from '@/lib/audit/service';
 import { NextRequest, NextResponse } from 'next/server';
 import { crmFromProspects } from '@/lib/crm/core/feeds';
-import { getToken } from 'next-auth/jwt';
+import { getAppToken as getToken } from '@/lib/session';
 import { prisma } from '@/lib/prisma';
 import { getPlanConfig } from '@/lib/plans';
 import { requireVerifiedUser } from '@/lib/requireUser';

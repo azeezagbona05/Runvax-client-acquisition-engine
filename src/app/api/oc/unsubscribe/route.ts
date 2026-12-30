@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { isAdminEmail } from '@/lib/adminSessionShared';
+import { optOutContacts } from '@/lib/crm/automation/optout';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,12 +22,14 @@ const page = (title: string, body: string, status = 200) => new NextResponse(
 async function optOut(token: string): Promise<boolean> {
   if (!TOKEN_RE.test(token)) return false;
   try {
-    const lead = await prisma.outreachLead.findUnique({ where: { token }, select: { userId: true, email: true } });
+    const lead = await prisma.outreachLead.findUnique({ where: { token }, select: { userId: true, email: true, orgId: true } });
     if (!lead) return false;
     await prisma.outreachLead.updateMany({
       where: { userId: lead.userId, email: lead.email, unsubscribedAt: null },
       data: { status: 'unsubscribed', unsubscribedAt: new Date() },
     });
+    // Sending already refuses this address everywhere; this makes the CRM show it too. A failure here must not fail the unsubscribe.
+    await optOutContacts({ userId: lead.userId, orgId: lead.orgId }, lead.email).catch((e) => console.error('[oc/unsubscribe] crm sync', e));
     // A campaign RUNVAX itself runs for its own users: opting out also stops RUNVAX's other automatic emails to that person.
     try {
       const owner = await prisma.user.findUnique({ where: { id: lead.userId }, select: { email: true } });

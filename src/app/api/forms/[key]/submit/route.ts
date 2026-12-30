@@ -1,5 +1,6 @@
+import { sharedRateLimit } from '@/lib/sharedLimit';
 import { NextRequest, NextResponse } from 'next/server';
-import { rateLimit, getIp } from '@/lib/rateLimiter';
+import { getIp } from '@/lib/rateLimiter';
 import { embedEnabled } from '@/lib/studio/forms/flag';
 import { tokenOk } from '@/lib/studio/forms/guard';
 import { captureFormLead, validFormKey } from '@/lib/studio/forms/embed';
@@ -23,7 +24,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ key
   const key = (await params).key;
   if (!validFormKey(key)) return out(404, { ok: false, error: 'This form is not available.' });
   const ip = getIp(req);
-  if (!rateLimit(`form:${ip}`, { maxRequests: 6, windowMs: 60_000 }).ok || !rateLimit(`form-key:${key}`, { maxRequests: 120, windowMs: 60_000 }).ok) return out(429, { ok: false, error: 'Too many attempts. Please wait a minute and try again.' });
+  if (!(await sharedRateLimit(`form:${ip}`, { maxRequests: 6, windowMs: 60_000 })).ok || !(await sharedRateLimit(`form-key:${key}`, { maxRequests: 120, windowMs: 60_000 })).ok) return out(429, { ok: false, error: 'Too many attempts. Please wait a minute and try again.' });
   const text = await req.text().catch(() => '');
   if (text.length > MAX_BODY) return out(413, { ok: false, error: 'That is too much text.' });
   let body: Record<string, unknown>; try { const j = JSON.parse(text); body = j && typeof j === 'object' ? j : {}; } catch { return out(400, { ok: false, error: 'Please check your details and try again.' }); }
