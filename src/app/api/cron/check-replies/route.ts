@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { guardCron } from '@/lib/cron';
 import { checkInbox, checkOrgInbox } from '@/lib/acqInboxReader';
+import { crmCoreEnabled } from '@/lib/crm/core/flag';
 import { notifyOwnerOfReply } from '@/lib/acqNotify';
 
 export const dynamic = 'force-dynamic';
@@ -27,8 +28,10 @@ export async function GET(req: NextRequest) {
       if (out.ok) replies += out.replies; else failed++;
     } catch (e) { failed++; console.error('[cron/check-replies]', r.userId, e); }
   }
-  // Shared organization mailboxes: one read per organization that has a campaign sending from it.
-  const orgs = await prisma.outreachCampaign.findMany({ where: { senderKind: 'org', orgId: { not: null }, startedAt: { not: null } }, distinct: ['orgId'], select: { orgId: true }, take: 200 }).catch(() => []);
+  // Shared organization mailboxes: one read per organization that has a campaign, or a CRM automation, sending from it.
+  const viaCampaign = await prisma.outreachCampaign.findMany({ where: { senderKind: 'org', orgId: { not: null }, startedAt: { not: null } }, distinct: ['orgId'], select: { orgId: true }, take: 200 }).catch(() => []);
+  const viaCrm = crmCoreEnabled() ? await prisma.crmAutomationSend.findMany({ where: { status: 'sent', sentAt: { gte: since } }, distinct: ['orgId'], select: { orgId: true }, take: 200 }).catch(() => []) : [];
+  const orgs = Array.from(new Set([...viaCampaign, ...viaCrm].map((o) => o.orgId))).map((orgId) => ({ orgId }));
   let orgReads = 0;
   for (const o of orgs) {
     if (Date.now() - started > BUDGET_MS || !o.orgId) break;

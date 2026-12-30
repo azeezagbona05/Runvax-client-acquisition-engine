@@ -1,7 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import type { Role } from '@/lib/org/roles';
-import { CrmError, canSeeAll, logInteraction, phoneMatches, type Actor } from '../core/service';
+import { maySeeContact, CrmError, canSeeAll, logInteraction, phoneMatches, type Actor } from '../core/service';
 import { cleanText } from '../core/normalize';
 import { computeSlots, type Slot } from './slots';
 import { wallOf, dateKey, parseDateKey } from './time';
@@ -244,6 +244,31 @@ export async function listAppointments(orgId: string, f: ApptFilter) {
   return rows.map((r) => ({ ...r, contact: cm.get(r.contactId) ?? null, staffName: r.staffId ? sm.get(r.staffId) ?? null : null }));
 }
 
+type Owned = { id: string; contactId: string; staffId: string | null };
+/**
+ * Which of these appointments this person may change. Everyone sees the shared diary. Managers and above change anything; an agent changes what is in
+ * their own diary, what belongs to a customer or enquiry of theirs, and what belongs to nobody (a diary not linked to a current member, for an unassigned customer).
+ */
+export async function changeable(a: Actor, rows: Owned[]): Promise<Set<string>> {
+  if (canSeeAll(a)) return new Set(rows.map((r) => r.id));
+  if (a.role !== 'agent' || !rows.length) return new Set();
+  const [staff, contacts] = await Promise.all([
+    prisma.crmStaff.findMany({ where: { orgId: a.orgId, userId: { not: null }, id: { in: Array.from(new Set(rows.map((r) => r.staffId).filter((x): x is string => !!x))) } }, select: { id: true, userId: true } }),
+    prisma.crmContact.findMany({ where: { orgId: a.orgId, id: { in: Array.from(new Set(rows.map((r) => r.contactId))) } }, select: { id: true, assigneeId: true, leads: { where: { assigneeId: a.userId, deletedAt: null }, select: { id: true }, take: 1 } } }),
+  ]);
+  const here = new Set((await prisma.membership.findMany({ where: { orgId: a.orgId, status: 'active', userId: { in: staff.map((s) => s.userId!) } }, select: { userId: true } })).map((m) => m.userId));
+  const diary = new Map(staff.filter((s) => here.has(s.userId!)).map((s) => [s.id, s.userId])), customer = new Map(contacts.map((c) => [c.id, c]));
+  return new Set(rows.filter((r) => {
+    const by = r.staffId ? diary.get(r.staffId) : undefined, c = customer.get(r.contactId);
+    return by === a.userId || c?.assigneeId === a.userId || !!c?.leads.length || (!by && !!c && !c.assigneeId);
+  }).map((r) => r.id));
+}
+/** Stops a change to a colleague's appointment. Call it before any staff change. */
+export async function assertMayChange(a: Actor, id: string) {
+  const appt = await load(a.orgId, id);
+  if (!(await changeable(a, [appt])).has(id)) throw new CrmError(403, "This is a colleague's appointment. Ask them or a manager to change it.");
+}
+
 /** One appointment with what surrounds it. The diary is shared; the conversation and enquiry are only linked for people who may open them. */
 export async function getAppointment(a: Actor, id: string) {
   const appt = await load(a.orgId, id);
@@ -255,8 +280,8 @@ export async function getAppointment(a: Actor, id: string) {
     prisma.crmInteraction.findMany({ where: { orgId: a.orgId, refType: 'appointment', refId: appt.id }, orderBy: { occurredAt: 'desc' }, take: 30, select: { id: true, kind: true, summary: true, occurredAt: true, actorId: true } }),
     appt.chatId ? prisma.crmConversation.findFirst({ where: { orgId: a.orgId, chatId: appt.chatId, ...(all ? {} : { OR: [{ assigneeId: null }, { assigneeId: a.userId }, { takeoverBy: a.userId }] }) }, select: { id: true } }) : null,
   ]);
-  const mayOpen = !!contact && (all || !contact.assigneeId || contact.assigneeId === a.userId);
-  return { appointment: { ...appt, contact, staffName: staff?.name ?? null, locationName: location?.name ?? null }, history: mayOpen ? history : [], conversationId: conversation?.id ?? null, canOpenContact: mayOpen };
+  const mayOpen = !!contact && (await maySeeContact(a, contact.id));
+  return { appointment: { ...appt, contact, staffName: staff?.name ?? null, locationName: location?.name ?? null }, history: mayOpen ? history : [], conversationId: conversation?.id ?? null, canOpenContact: mayOpen, canChange: (await changeable(a, [appt])).has(appt.id) };
 }
 
 export async function setNotes(ctx: BookCtx, id: string, notes: unknown) {

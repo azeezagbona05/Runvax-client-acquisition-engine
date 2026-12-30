@@ -32,10 +32,13 @@ type Run = Prisma.CrmAutomationRunGetPayload<object>;
 // ── enrolment ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 export interface Ref { contactId: string; leadId?: string | null; appointmentId?: string | null }
 
+/** An address that bounced is dead, whichever automation found out. Correcting the address on the contact clears it. */
+const bounced = async (orgId: string, email: string) => !!(await prisma.crmAutomationSend.findFirst({ where: { orgId, toEmail: email, status: 'failed', error: { startsWith: 'Bounced' } }, select: { id: true } }));
+
 /** Can this person be emailed automatically at all? */
 async function eligible(orgId: string, contactId: string) {
   const c = await prisma.crmContact.findFirst({ where: { id: contactId, orgId, deletedAt: null, mergedIntoId: null }, select: { id: true, email: true, emailOptOutAt: true } });
-  return !!c && !!c.email && !c.emailOptOutAt && !(await isOptedOut({ orgId }, c.email));
+  return !!c && !!c.email && !c.emailOptOutAt && !(await isOptedOut({ orgId }, c.email)) && !(await bounced(orgId, c.email));
 }
 
 export async function enrol(auto: Auto, ref: Ref, o: { refKey?: string; enrolledById?: string | null } = {}): Promise<Run | null> {
@@ -80,6 +83,7 @@ export async function stopReason(run: Run, auto: Pick<Auto, 'stopOn' | 'trigger'
   if (c.emailOptOutAt) return 'opted_out';
   if (!c.email) return 'no_email';
   if (await isOptedOut({ orgId: run.orgId }, c.email)) return 'opted_out';
+  if (await bounced(run.orgId, c.email)) return 'bounced';
   const stop = (Array.isArray(auto.stopOn) ? auto.stopOn : []) as string[];
   const isAppt = !!TRIGGERS[auto.trigger]?.appointment;
   if (stop.includes('replied')) {
@@ -97,7 +101,7 @@ export async function stopReason(run: Run, auto: Pick<Auto, 'stopOn' | 'trigger'
   return null;
 }
 
-async function endRun(run: Run, status: 'stopped' | 'completed', reason: string | null) {
+export async function endRun(run: Run, status: 'stopped' | 'completed', reason: string | null) {
   const ended = await prisma.crmAutomationRun.updateMany({ where: { id: run.id, status: { in: ['active', 'paused'] } }, data: { status, stopReason: reason, endedAt: new Date(), nextAt: null } });
   if (ended.count && reason !== 'send_failed') await autoEvent(run.orgId, run.automationId, null, { action: 'automation.completed', description: status === 'completed' ? 'Automation completed' : `Automation stopped: ${(reason ?? 'ended').replace(/_/g, ' ')}`, runId: run.id, meta: { reason }, key: `autorun:${run.id}:end` });
   if (status === 'stopped') await prisma.crmAutomationSend.updateMany({ where: { runId: run.id, status: { in: ['pending_approval', 'scheduled'] } }, data: { status: 'skipped', skipReason: reason ?? 'stopped' } });
@@ -150,6 +154,9 @@ async function prepareStep(run: Run, auto: Auto): Promise<'drafted' | 'ended' | 
   await prisma.crmAutomationRun.updateMany({ where: { id: run.id }, data: { nextAt: null } }); // waiting for approval or delivery
   return 'drafted';
 }
+
+/** Shown to the person deciding what to do with a message whose delivery was cut off. */
+export const UNSURE = 'This may already have been sent. Check your Sent folder before approving it.';
 
 // ── delivery ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 export type Delivery = 'sent' | 'held' | 'skipped' | 'failed';
@@ -207,31 +214,57 @@ export async function deliverSend(sendId: string, deps: DeliverDeps = {}): Promi
 }
 
 // ── the periodic pass ────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-/** Leads that have gone quiet start the "lead_inactive" automations. */
+/** Leads that have gone quiet start the "lead_inactive" automations. Quiet means the customer, not just the enquiry: someone the team spoke to yesterday is not chased. */
 async function scanInactive(now: Date, cap = 100): Promise<number> {
   const autos = await prisma.crmAutomation.findMany({ where: { trigger: 'lead_inactive', status: 'active' }, include: { steps: { orderBy: { position: 'asc' } } } });
-  let n = 0;
+  // Every automation gets a share of the pass, so one with a long backlog cannot starve the rest.
+  const share = Math.max(5, Math.floor(cap / Math.max(1, autos.length)));
+  let total = 0;
   for (const a of autos) {
     const cutoff = new Date(now.getTime() - Math.max(1, a.inactiveDays ?? 3) * 86_400_000);
-    const leads = await prisma.crmLead.findMany({ where: { orgId: a.orgId, deletedAt: null, status: { in: ['new', 'contacted', 'qualified'] }, createdAt: { lt: cutoff }, OR: [{ lastInteractionAt: null }, { lastInteractionAt: { lt: cutoff } }] }, select: { id: true, contactId: true, source: true }, take: cap });
-    const cond = (a.conditions ?? {}) as { sources?: string[] };
-    for (const l of leads) {
-      if (cond.sources?.length && !cond.sources.includes(l.source)) continue;
-      if (await enrol(a, { contactId: l.contactId, leadId: l.id }, { refKey: l.id })) n++;
-      if (n >= cap) return n;
+    const quiet = { OR: [{ lastInteractionAt: null }, { lastInteractionAt: { lt: cutoff } }] };
+    const sources = ((a.conditions ?? {}) as { sources?: string[] }).sources;
+    let n = 0, after: string | undefined;
+    for (let page = 0; page < 10 && n < share; page++) {
+      const leads: { id: string; contactId: string }[] = await prisma.crmLead.findMany({
+        where: { orgId: a.orgId, deletedAt: null, status: { in: ['new', 'contacted', 'qualified'] }, createdAt: { lt: cutoff }, ...quiet, ...(sources?.length ? { source: { in: sources } } : {}), contact: { deletedAt: null, mergedIntoId: null, emailNorm: { not: null }, emailOptOutAt: null, ...quiet } },
+        select: { id: true, contactId: true }, orderBy: { id: 'asc' }, take: 200, ...(after ? { cursor: { id: after }, skip: 1 } : {}),
+      });
+      if (!leads.length) break;
+      after = leads[leads.length - 1].id;
+      // Leads already taken through this automation are passed over, or the same ones would fill every page for good.
+      const done = new Set((await prisma.crmAutomationRun.findMany({ where: { automationId: a.id, refKey: { in: leads.map((l) => l.id) } }, select: { refKey: true } })).map((r) => r.refKey));
+      for (const l of leads) {
+        if (n >= share) break;
+        if (!done.has(l.id) && await enrol(a, { contactId: l.contactId, leadId: l.id }, { refKey: l.id })) n++;
+      }
+      if (leads.length < 200) break;
     }
+    total += n;
   }
-  return n;
+  return total;
 }
 
-export async function tick(now = new Date()): Promise<{ enrolled: number; drafted: number; sent: number; held: number; ended: number; expired: number }> {
+/** Take turns between organizations, so a busy one cannot use up the whole pass. */
+function takeTurns<T>(lists: T[][], cap: number): T[] {
+  const out: T[] = [];
+  for (let i = 0; out.length < cap && lists.some((l) => i < l.length); i++) for (const l of lists) if (i < l.length && out.length < cap) out.push(l[i]);
+  return out;
+}
+
+export async function tick(now = new Date(), o: { /** Stop starting new work at this time (ms); what is left waits for the next pass. */ until?: number } = {}): Promise<{ enrolled: number; drafted: number; sent: number; held: number; ended: number; expired: number }> {
   const out = { enrolled: 0, drafted: 0, sent: 0, held: 0, ended: 0, expired: 0 };
-  // a crashed send must not stay "sending" forever
-  await prisma.crmAutomationSend.updateMany({ where: { status: 'sending', updatedAt: { lt: new Date(now.getTime() - 10 * 60_000) } }, data: { status: 'scheduled' } });
+  const late = () => !!o.until && Date.now() > o.until;
+  // A send that was cut off may or may not have reached the customer. Sending it again could email them twice, so a person decides.
+  await prisma.crmAutomationSend.updateMany({ where: { status: 'sending', updatedAt: { lt: new Date(now.getTime() - 10 * 60_000) } }, data: { status: 'pending_approval', error: UNSURE } });
   out.enrolled = await scanInactive(now);
-  const runs = await prisma.crmAutomationRun.findMany({ where: { status: 'active', nextAt: { lte: now } }, orderBy: { nextAt: 'asc' }, take: LIMITS.perTickRuns });
+  // Paused and archived automations keep their runs waiting, outside the queue, so they never hold up anybody else.
+  const dueRuns = { status: 'active', nextAt: { lte: now }, automation: { status: 'active' } };
+  const runOrgs = await prisma.crmAutomationRun.groupBy({ by: ['orgId'], where: dueRuns, _min: { nextAt: true }, orderBy: { _min: { nextAt: 'asc' } }, take: LIMITS.perTickRuns });
+  const runs = takeTurns(await Promise.all(runOrgs.map((g) => prisma.crmAutomationRun.findMany({ where: { ...dueRuns, orgId: g.orgId }, orderBy: { nextAt: 'asc' }, take: LIMITS.perTickRuns }))), LIMITS.perTickRuns);
   const autos = new Map<string, Auto | null>();
   for (const r of runs) {
+    if (late()) break;
     if (!autos.has(r.automationId)) autos.set(r.automationId, await prisma.crmAutomation.findUnique({ where: { id: r.automationId }, include: { steps: { orderBy: { position: 'asc' } } } }));
     const a = autos.get(r.automationId);
     if (!a || a.status !== 'active') continue; // paused or archived automations leave their runs waiting
@@ -247,7 +280,12 @@ export async function tick(now = new Date()): Promise<{ enrolled: number; drafte
     if (run && a && run.status === 'active') await advance(run, a.steps);
     out.expired++;
   }
-  const due = await prisma.crmAutomationSend.findMany({ where: { status: 'scheduled' }, orderBy: { createdAt: 'asc' }, take: LIMITS.perTickSends, select: { id: true } });
-  for (const d of due) { const r = await deliverSend(d.id, { now: () => now }).catch(() => 'held' as const); if (r === 'sent') out.sent++; else if (r === 'held') out.held++; }
+  // Least recently tried first: a message that is held (outside its hours, daily limit reached) goes to the back, so the ones behind it get their turn.
+  const dueSends = { status: 'scheduled', run: { status: 'active', automation: { status: 'active' } } };
+  const sendOrgs = await prisma.crmAutomationSend.groupBy({ by: ['orgId'], where: dueSends, _min: { updatedAt: true }, orderBy: { _min: { updatedAt: 'asc' } }, take: LIMITS.perTickSends });
+  const due = takeTurns(await Promise.all(sendOrgs.map((g) => prisma.crmAutomationSend.findMany({ where: { ...dueSends, orgId: g.orgId }, orderBy: { updatedAt: 'asc' }, take: LIMITS.perTickSends, select: { id: true } }))), LIMITS.perTickSends);
+  for (const d of due) {
+    if (late()) break;
+    const r = await deliverSend(d.id, { now: () => now }).catch(() => 'held' as const); if (r === 'sent') out.sent++; else if (r === 'held') out.held++; }
   return out;
 }

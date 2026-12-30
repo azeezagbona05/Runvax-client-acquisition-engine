@@ -19,7 +19,7 @@ export interface Visitor { name?: string; email?: string; phone?: string; compan
 /** r: v = visitor, a = AI assistant, s = a staff member who took the conversation over (see the CRM Conversations module). */
 export interface Msg { r: 'v' | 'a' | 's'; t: string; at: number; by?: string }
 export const MAX_MSG = 1000, MAX_TURNS = 40, MAX_ALERTS_PER_DAY = 20;
-/** Cost guards that hold across servers because they are counted in the database: AI replies per conversation, and new conversations per agent per day. After the AI limit, the free built-in replies take over. */
+/** Cost guards that hold across servers because they are counted in the database: AI replies per conversation per day, and new conversations per agent per day. After the AI limit, the free built-in replies take over. */
 export const MAX_AI_TURNS = 12, MAX_NEW_CHATS_PER_DAY = 150;
 /** A transcript sent by a browser (the preview): only valid turns, trimmed and capped. Never trusted as stored data. */
 export function cleanHistory(raw: unknown): Msg[] {
@@ -29,7 +29,9 @@ export function cleanHistory(raw: unknown): Msg[] {
     return (r === 'v' || r === 'a') && t ? [{ r: r as 'v' | 'a', t, at: 0 }] : [];  // a browser can never inject staff turns
   });
 }
-export const aiAllowed = (history: Msg[]) => history.filter((m) => m.r === 'v').length < MAX_AI_TURNS;
+/** Visitor messages in the last 24 hours. WhatsApp and Telegram chats never end, so counting them all would switch the AI off for good for a regular customer. A message with no time (the preview) counts. */
+const recentTurns = (history: Msg[], now = Date.now()) => history.filter((m) => m.r === 'v' && (!m.at || now - m.at < 86_400_000)).length;
+export const aiAllowed = (history: Msg[]) => recentTurns(history) < MAX_AI_TURNS;
 
 const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/;
 const PHONE_RE = /(?:\+?\d[\d\s().-]{8,16}\d)/;
@@ -190,12 +192,18 @@ export async function handleChatMessage(agent: CustomAgent, channel: 'web' | 'te
   const key = { agentId_channel_externalId: { agentId: agent.id, channel, externalId: externalId.slice(0, 120) } };
   const row = await prisma.customAgentChat.findUnique({ where: key });
   const history = ((row?.messages as unknown as Msg[]) ?? []);
-  if (history.filter((m) => m.r === 'v').length >= MAX_TURNS) return { reply: 'Thanks for chatting. The team has everything and will follow up. You can also email us directly.', lead: row?.status === 'lead', limited: true };
   // A person has taken this conversation over in the CRM: save what the visitor wrote and stay silent (no AI reply, no AI spend).
   if (row && (await humanHasChat(row.id))) {
     await appendMessages(row.id, [{ r: 'v', t: text, at: Date.now() }]);
     await syncChatToCrm(agent, { ...row, messages: [] as never }, { visitorMsg: true, aiReplied: false, handoffNow: false });
     return { reply: TAKEOVER_ACK, lead: row.status === 'lead' };
+  }
+  // Past the daily limit the assistant stops answering, but what the customer wrote is still kept for the team.
+  if (row && recentTurns(history) >= MAX_TURNS) {
+    await appendMessages(row.id, [{ r: 'v', t: text, at: Date.now() }]);
+    const { asked } = await syncChatToCrm(agent, row, { visitorMsg: true, aiReplied: false, handoffNow: needsHandoff(cfg, text) });
+    if (asked) await notifyOwner(agent, cfg, (row.visitor as Visitor | null) ?? {}, channel, [...history, { r: 'v', t: text, at: Date.now() }], true);
+    return { reply: 'Thanks for chatting. The team has everything and will follow up. You can also email us directly.', lead: row.status === 'lead', limited: true };
   }
   if (!row) {
     const today = new Date(); today.setUTCHours(0, 0, 0, 0);
@@ -226,17 +234,21 @@ export async function handleChatMessage(agent: CustomAgent, channel: 'web' | 'te
   // What the receptionist did, as the agent (not the owner). Only facts and ids: never what the visitor or the agent said.
   const ev = (action: string, key: string, description: string, meta: Record<string, unknown> = {}) => recordAgentAudit(prisma, agent, { action, description, targetType: 'conversation', targetId: saved.id, meta: { channel, ...meta }, run: { id: saved.id, initiated: 'automated', approval: 'not_required' }, dedupeKey: `chat:${saved.id}:${key}` });
   if (!row) await ev('agent.enquiry.received', 'start', 'New enquiry received');
-  if (status === 'handoff' && row?.status !== 'handoff') await ev('agent.handover', 'handover', 'Handed the conversation to a person');
   if (isLead && !saved.notifiedAt) await ev('agent.lead.captured', 'lead', 'Lead information captured');
   if (bk?.intent) await noteAttempt(bk.orgId, saved.id, { serviceId: null, detail: text.slice(0, 200) });
-  await syncChatToCrm(agent, saved, { visitorMsg: true, aiReplied: true, handoffNow: status === 'handoff' && row?.status !== 'handoff' });
-  if (isLead && !saved.notifiedAt) {
+  // The chat stays marked as handed over, so whether THIS message asks for a person decides; the CRM knows if the team has already been told.
+  const { asked } = await syncChatToCrm(agent, saved, { visitorMsg: true, aiReplied: true, handoffNow: out.handoff });
+  const handedOver = asked ?? (out.handoff && row?.status !== 'handoff');
+  if (handedOver) await ev('agent.handover', row?.status === 'handoff' ? `handover:${Date.now().toString(36)}` : 'handover', 'Handed the conversation to a person');
+  // Told once about a lead (again if the details only came later), and once about each request for a person.
+  const before = (row?.visitor as Visitor | null) ?? {};
+  if (handedOver || (isLead && (!saved.notifiedAt || (!before.email && !before.phone && !!(visitor.email || visitor.phone))))) {
     // At most 20 lead alerts per agent per day, so the alert address (and the CRM webhook) can never be used as a cannon.
     const today = new Date(); today.setUTCHours(0, 0, 0, 0);
     const sentToday = await prisma.customAgentChat.count({ where: { agentId: agent.id, notifiedAt: { gte: today } } });
     if (sentToday < MAX_ALERTS_PER_DAY) {
-      await notifyOwner(agent, cfg, visitor, channel, messages, status === 'handoff');
-      if (hasSkill(cfg, 'crm') && cfg.crmWebhookUrl) await postSigned(cfg.crmWebhookUrl, openSecrets(agent.secret).webhookSecret, { event: status === 'handoff' ? 'lead.handoff' : 'lead.created', agent: { id: agent.id, name: agent.name }, lead: { ...visitor, channel, conversationId: saved.id, at: new Date().toISOString() } }).catch(() => null);
+      await notifyOwner(agent, cfg, visitor, channel, messages, handedOver || status === 'handoff');
+      if (isLead && hasSkill(cfg, 'crm') && cfg.crmWebhookUrl) await postSigned(cfg.crmWebhookUrl, openSecrets(agent.secret).webhookSecret, { event: status === 'handoff' ? 'lead.handoff' : 'lead.created', agent: { id: agent.id, name: agent.name }, lead: { ...visitor, channel, conversationId: saved.id, at: new Date().toISOString() } }).catch(() => null);
     }
     await prisma.customAgentChat.update({ where: { id: saved.id }, data: { notifiedAt: new Date() } });
   }

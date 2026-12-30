@@ -75,12 +75,12 @@ export async function changeOrgRole(ctx: CrmContext, id: string, role: Role): Pr
   return { status: 200 };
 }
 
-/** Remove a member (their contacts and open tasks become unassigned) or cancel a pending invitation. */
-export async function removeFromOrg(ctx: CrmContext, id: string): Promise<{ status: number; error?: string }> {
+/** Remove a member (their contacts and open work go to `transferTo`, or become unassigned) or cancel a pending invitation. */
+export async function removeFromOrg(ctx: CrmContext, id: string, transferTo: string | null = null): Promise<{ status: number; error?: string }> {
   const orgId = ctx.orgId!;
   const m = await prisma.membership.findFirst({ where: { id, orgId }, select: { userId: true } });
   if (m) {
-    const r = await removeMember({ orgId, actorId: ctx.userId, actorRole: ctx.orgRole, targetUserId: m.userId });
+    const r = await removeMember({ orgId, actorId: ctx.userId, actorRole: ctx.orgRole, targetUserId: m.userId, transferTo });
     if (!r.ok) return map(r);
     await prisma.leadAssignment.deleteMany({ where: { ...ctx.rowWhere, assigneeId: m.userId } });
     await prisma.crmTask.updateMany({ where: { AND: [ctx.rowWhere, { assigneeId: m.userId, doneAt: null }] }, data: { assigneeId: null } });

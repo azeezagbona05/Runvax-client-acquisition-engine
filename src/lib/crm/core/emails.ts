@@ -9,7 +9,7 @@ import { prisma } from '@/lib/prisma';
 import { buildScope } from '@/lib/org/scope';
 import { getSettings } from '../scheduling/service';
 import { resolveRange } from '../metrics/range';
-import { type Actor, canSeeAll } from './service';
+import { visibleContacts, type Actor, canSeeAll } from './service';
 import { normEmail } from './normalize';
 
 export const EMAIL_STATUSES = ['waiting', 'queued', 'sent', 'failed', 'bounced', 'skipped', 'opened', 'clicked', 'replied'] as const;
@@ -43,14 +43,14 @@ async function campaignRows(a: Actor, from: Date, to: Date): Promise<EmailRow[]>
 }
 
 async function automationRows(a: Actor, from: Date, to: Date): Promise<EmailRow[]> {
-  const visible = canSeeAll(a) ? null : (await prisma.crmContact.findMany({ where: { orgId: a.orgId, OR: [{ assigneeId: null }, { assigneeId: a.userId }] }, select: { id: true } })).map((c) => c.id);
+  const visible = canSeeAll(a) ? null : (await prisma.crmContact.findMany({ where: { orgId: a.orgId, ...visibleContacts(a) }, select: { id: true } })).map((c) => c.id);
   const rows = await prisma.crmAutomationSend.findMany({
     where: { orgId: a.orgId, ...(visible ? { contactId: { in: visible } } : {}), OR: [{ sentAt: { gte: from, lt: to } }, { sentAt: null, createdAt: { gte: from, lt: to } }] },
     orderBy: { createdAt: 'desc' }, take: CAP, include: { run: { select: { automation: { select: { name: true } } } } },
   });
   return rows.map((s) => ({
     id: s.id, kind: 'automation', at: s.sentAt ?? s.createdAt, sentAt: s.status === 'sent' ? s.sentAt : null, to: s.toEmail, name: null, subject: s.subject, from: s.run.automation.name,
-    href: '/crm/follow-ups', status: s.status === 'pending_approval' ? 'waiting' : s.status === 'sent' || s.status === 'failed' || s.status === 'skipped' ? s.status : 'queued',
+    href: '/crm/follow-ups', status: s.status === 'pending_approval' ? 'waiting' : s.status === 'failed' && s.error?.startsWith('Bounced') ? 'bounced' : s.status === 'sent' || s.status === 'failed' || s.status === 'skipped' ? s.status : 'queued',
     opened: null, clicked: null, replied: null, followUps: 0, detail: s.error ?? s.skipReason, contactId: s.contactId,
   }));
 }
@@ -81,7 +81,7 @@ export async function emailActivity(a: Actor, f: EmailFilter & { page?: number }
   const shown = rows.slice((page - 1) * size, page * size);
   // Campaign recipients are linked to their CRM record when there is one.
   const emails = Array.from(new Set(shown.filter((r) => !r.contactId).map((r) => normEmail(r.to)).filter((x): x is string => !!x)));
-  const known = emails.length ? await prisma.crmContact.findMany({ where: { orgId: a.orgId, emailNorm: { in: emails }, deletedAt: null, ...(canSeeAll(a) ? {} : { OR: [{ assigneeId: null }, { assigneeId: a.userId }] }) }, select: { id: true, emailNorm: true } }) : [];
+  const known = emails.length ? await prisma.crmContact.findMany({ where: { orgId: a.orgId, emailNorm: { in: emails }, deletedAt: null, ...visibleContacts(a) }, select: { id: true, emailNorm: true } }) : [];
   const ids = new Map(known.map((c) => [c.emailNorm, c.id]));
   return { range: { preset: range.preset, from: range.fromKey, to: range.toKey }, stats, total: rows.length, page, pageSize: size, truncated, rows: shown.map((r) => ({ ...r, contactId: r.contactId ?? ids.get(normEmail(r.to)) ?? null })) };
 }

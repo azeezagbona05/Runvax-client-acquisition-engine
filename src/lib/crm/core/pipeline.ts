@@ -6,14 +6,14 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { atLeast } from '@/lib/org/roles';
-import { type Actor, CrmError, canSeeAll, canWrite, logInteraction } from './service';
+import { visibleContacts, type Actor, CrmError, canSeeAll, canWrite, logInteraction } from './service';
 import { cleanText, isSource, OPEN_LEAD_STATUSES } from './normalize';
 
 export const STAGE_KINDS = ['open', 'won', 'lost'] as const;
 const DEFAULT_STAGES: [string, string][] = [['New', 'open'], ['Contacted', 'open'], ['Proposal', 'open'], ['Negotiation', 'open'], ['Won', 'won'], ['Lost', 'lost']];
 const MAX_PIPELINES = 10, MAX_STAGES = 15;
 
-const contactVis = (a: Actor): Prisma.CrmContactWhereInput => (canSeeAll(a) ? {} : { OR: [{ assigneeId: null }, { assigneeId: a.userId }] });
+const contactVis = visibleContacts;
 export const opportunityScope = (a: Actor): Prisma.CrmOpportunityWhereInput => ({
   orgId: a.orgId, deletedAt: null, contact: { deletedAt: null, ...contactVis(a) },
   ...(canSeeAll(a) ? {} : { AND: [{ OR: [{ assigneeId: null }, { assigneeId: a.userId }] }] }),

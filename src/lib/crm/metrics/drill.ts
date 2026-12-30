@@ -1,7 +1,7 @@
 /** The records behind a report figure. Each case repeats the figure's own filter, with the same visibility, so the list matches the number. */
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
-import { type Actor, canSeeAll, CrmError } from '../core/service';
+import { visibleContacts, type Actor, canSeeAll, CrmError } from '../core/service';
 import { opportunityScope } from '../core/pipeline';
 import { getSettings } from '../scheduling/service';
 import { resolveRange } from './range';
@@ -14,7 +14,7 @@ const contactSel = { select: { name: true, email: true, phone: true } } as const
 export async function drillDown(a: Actor, metric: string, q: { preset?: unknown; from?: unknown; to?: unknown }) {
   const range = resolveRange(q, (await getSettings(a.orgId)).timezone);
   const o = a.orgId, win = { gte: range.from, lt: range.to };
-  const mine = canSeeAll(a) ? {} : { OR: [{ assigneeId: null }, { assigneeId: a.userId }] };
+  const mine = visibleContacts(a);
   const [base, key] = metric.split(':');
   const out = (title: string, rows: Record_[], total: number) => ({ title, rows, total, range: { preset: range.preset, from: range.fromKey, to: range.toKey } });
 

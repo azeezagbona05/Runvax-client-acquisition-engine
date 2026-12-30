@@ -12,7 +12,7 @@ import { Card, Skeleton } from '@/components/acq/ui';
 
 interface Detail {
   appointment: Appt & { locationName: string | null; cancelReason: string | null; createdAt: string };
-  history: Event[]; conversationId: string | null; canOpenContact: boolean;
+  history: Event[]; conversationId: string | null; canOpenContact: boolean; canChange: boolean;
 }
 
 export default function AppointmentPage() {
@@ -54,15 +54,16 @@ export default function AppointmentPage() {
             <dl style={{ display: 'grid', gridTemplateColumns: 'minmax(96px, max-content) minmax(0, 1fr)', gap: '6px 16px', margin: 0 }}>
               {rows.map(([k, v]) => <div key={k} style={{ display: 'contents' }}><dt className="acq-faint" style={{ fontSize: 13 }}>{k}</dt><dd style={{ margin: 0, overflowWrap: 'anywhere' }}>{v}</dd></div>)}
             </dl>
-            <div className="crm-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 14 }}>
+            {!data.canChange && <p className="acq-sub" style={{ marginTop: 14 }}>You can view this appointment. The person it belongs to, or a manager, can change it.</p>}
+            {data.canChange && <div className="crm-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 14 }}>
               {a.status === 'pending_confirmation' && <button className="acq-btn acq-btn-green" onClick={() => void act({ action: 'confirm' })}>Confirm</button>}
               {['pending_confirmation', 'confirmed'].includes(a.status) && <button className="acq-btn" onClick={() => setMoving((v) => !v)}>Reschedule</button>}
               {a.status === 'confirmed' && past && <><button className="acq-btn" onClick={() => void act({ action: 'complete' })}>Completed</button><button className="acq-btn" onClick={() => void act({ action: 'no_show' })}>No-show</button></>}
               {['requested', 'pending_confirmation', 'confirmed'].includes(a.status) && <button className="acq-btn acq-btn-danger" onClick={() => { const r = prompt('Reason for cancelling (optional)'); if (r !== null) void act({ action: 'cancel', reason: r }); }}>Cancel</button>}
-            </div>
+            </div>}
             {moving && <Reschedule appt={a} tz={tz} onPick={(start, staffId) => void act({ action: 'reschedule', start, staffId })} />}
           </Card>
-          {a.status === 'requested' && (
+          {data.canChange && a.status === 'requested' && (
             <Card title="Choose a time">
               <select className="acq-input" aria-label="Service for this request" value={serviceId || cfg?.services.find((s) => s.name === a.serviceName)?.id || ''} onChange={(e) => setServiceId(e.target.value)}><option value="">Choose a service</option>{cfg?.services.filter((s) => s.active).map((s) => <option key={s.id} value={s.id}>{s.name} ({s.durationMin} min)</option>)}</select>
               {(() => { const sid = serviceId || cfg?.services.find((s) => s.name === a.serviceName && s.active)?.id; return sid ? <SlotPicker serviceId={sid} tz={tz} onPick={(start, staffId) => void act({ action: 'schedule', serviceId: sid, staffId, start })} /> : null; })()}
@@ -70,7 +71,7 @@ export default function AppointmentPage() {
           )}
         </div>
         <div style={{ order: 2, display: 'grid', gap: 16, gridTemplateColumns: 'minmax(0, 1fr)' }}>
-          <Card title="Notes"><textarea key={a.notes ?? ''} className="acq-input" aria-label="Appointment notes" rows={4} defaultValue={a.notes ?? ''} placeholder="What should whoever sees them know?" onBlur={(e) => e.target.value !== (a.notes ?? '') && void act({ action: 'notes', notes: e.target.value })} style={{ width: '100%', height: 'auto', padding: 8 }} maxLength={1000} /></Card>
+          <Card title="Notes"><textarea key={a.notes ?? ''} className="acq-input" aria-label="Appointment notes" readOnly={!data.canChange} rows={4} defaultValue={a.notes ?? ''} placeholder="What should whoever sees them know?" onBlur={(e) => e.target.value !== (a.notes ?? '') && void act({ action: 'notes', notes: e.target.value })} style={{ width: '100%', height: 'auto', padding: 8 }} maxLength={1000} /></Card>
           <Card title="History">{data.history.length ? <Timeline events={data.history} name={name} /> : <p className="acq-sub">Booked {when(a.createdAt)}.</p>}</Card>
         </div>
       </div>

@@ -2,7 +2,7 @@ import { prisma } from '@/lib/prisma';
 import { auditOrg } from './audit';
 import { grantableRoles, isRole, rank, type Role } from './roles';
 
-export type MemberResult = { ok: true } | { ok: false; code: 'NOT_FOUND' | 'FORBIDDEN' | 'LAST_OWNER' | 'INVALID_ROLE'; message: string };
+export type MemberResult = { ok: true } | { ok: false; code: 'NOT_FOUND' | 'FORBIDDEN' | 'LAST_OWNER' | 'INVALID_ROLE' | 'INVALID_HEIR'; message: string };
 const no = (code: Extract<MemberResult, { ok: false }>['code'], message: string): MemberResult => ({ ok: false, code, message });
 
 /**
@@ -36,8 +36,31 @@ export async function changeMemberRole(a: { orgId: string; actorId: string; acto
   });
 }
 
-/** Remove a member (or leave: actor === target). The last owner can't be removed. */
-export async function removeMember(a: { orgId: string; actorId: string; actorRole: Role; targetUserId: string }): Promise<MemberResult> {
+type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
+/**
+ * Hand over what someone was working on: to `to`, or to nobody, so the whole team can see it. Closed enquiries, deals and finished tasks keep their name on
+ * them, so history and past results stay true. Nothing may stay with a person who has left: agents could not see it, and new enquiries would follow it.
+ */
+export async function handOverWork(tx: Tx, orgId: string, from: string, to: string | null) {
+  const mine = { orgId, assigneeId: from }, data = { assigneeId: to };
+  const n = {
+    contacts: (await tx.crmContact.updateMany({ where: mine, data })).count,
+    leads: (await tx.crmLead.updateMany({ where: { ...mine, status: { in: ['new', 'contacted', 'qualified'] } }, data })).count,
+    opportunities: (await tx.crmOpportunity.updateMany({ where: { ...mine, status: 'open' }, data })).count,
+    tasks: (await tx.crmContactTask.updateMany({ where: { ...mine, doneAt: null }, data })).count,
+    companies: (await tx.crmCompany.updateMany({ where: mine, data })).count,
+    conversations: (await tx.crmConversation.updateMany({ where: mine, data })).count,
+  };
+  // A chat they were answering: the AI is silent in it, so it goes to the new person, or back in the "needs a person" list.
+  await tx.crmConversation.updateMany({ where: { orgId, takeoverBy: from, status: 'open' }, data: to ? { takeoverBy: to } : { takeoverBy: null, takeoverAt: null, handoffAt: new Date() } });
+  // The campaign contacts screen has its own owners and tasks.
+  if (to) await tx.leadAssignment.updateMany({ where: mine, data: { assigneeId: to } }); else await tx.leadAssignment.deleteMany({ where: mine });
+  await tx.crmTask.updateMany({ where: { ...mine, doneAt: null }, data });
+  return n;
+}
+
+/** Remove a member (or leave: actor === target). The last owner can't be removed. Their open work goes to `transferTo`, or to nobody. */
+export async function removeMember(a: { orgId: string; actorId: string; actorRole: Role; targetUserId: string; transferTo?: string | null }): Promise<MemberResult> {
   return prisma.$transaction(async (tx) => {
     await lockOrg(tx, a.orgId);
     const m = await tx.membership.findUnique({ where: { orgId_userId: { orgId: a.orgId, userId: a.targetUserId } } });
@@ -45,10 +68,16 @@ export async function removeMember(a: { orgId: string; actorId: string; actorRol
     const leaving = a.actorId === a.targetUserId;
     if (!leaving && (rank(m.role) > rank(a.actorRole) || a.actorRole === 'agent' || a.actorRole === 'viewer' || a.actorRole === 'manager')) return no('FORBIDDEN', 'You cannot remove this member.');
     if (m.role === 'owner' && (await activeOwners(tx, a.orgId)) <= 1) return no('LAST_OWNER', 'An organization must keep at least one owner.');
+    const to = !leaving && a.transferTo ? a.transferTo : null;
+    if (to) {
+      const heir = to === a.targetUserId ? null : await tx.membership.findUnique({ where: { orgId_userId: { orgId: a.orgId, userId: to } }, select: { role: true, status: true } });
+      if (!heir || heir.status !== 'active' || heir.role === 'viewer') return no('INVALID_HEIR', 'Choose someone on the team who can work with customers.');
+    }
+    const moved = await handOverWork(tx, a.orgId, a.targetUserId, to);
     await tx.membership.delete({ where: { id: m.id } });
-    await auditOrg(tx, { orgId: a.orgId, actorType: 'user', actorId: a.actorId, action: leaving ? 'member.left' : 'member.removed', targetType: 'user', targetId: a.targetUserId, meta: { role: m.role } });
+    await auditOrg(tx, { orgId: a.orgId, actorType: 'user', actorId: a.actorId, action: leaving ? 'member.left' : 'member.removed', targetType: 'user', targetId: a.targetUserId, meta: { role: m.role, handedTo: to, ...moved } });
     return { ok: true } as const;
-  });
+  }, { timeout: 20_000 });
 }
 
 /** Everyone in the organization, oldest first. The caller has already checked the person asking is an agent or above. */

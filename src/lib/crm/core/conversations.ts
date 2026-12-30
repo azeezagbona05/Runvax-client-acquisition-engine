@@ -8,7 +8,7 @@ import { checkAndIncrementAIForUser } from '@/lib/usage';
 import { openSecrets } from '@/lib/agents/store';
 import { sendMessage } from '@/lib/agents/telegram';
 import { crmCoreEnabled } from './flag';
-import { phoneMatches, type Actor, CrmError, canSeeAll, canWrite, logInteraction, recordEnquiry } from './service';
+import { phoneMatches, maySeeContact, type Actor, CrmError, canSeeAll, canWrite, logInteraction, recordEnquiry } from './service';
 import { cleanText } from './normalize';
 import { recordAuditSafe } from '@/lib/audit/service';
 import { sendStaffReply as sendWaStaffReply, sendStaffTemplate as sendWaStaffTemplate, sendStaffMedia as sendWaStaffMedia, fetchStaffMedia as fetchWaStaffMedia, WaStaffSendError, whatsappInfo } from '@/lib/whatsapp/staff';
@@ -54,35 +54,40 @@ export async function orgOfAgent(agent: Pick<CustomAgent, 'orgId' | 'userId'>): 
  * Mirror a live chat into the CRM: link the visitor to a contact and lead once they leave an email or phone (anonymous chats stay anonymous),
  * keep the conversation row current, and reopen a resolved conversation when the visitor writes again. Errors are swallowed on purpose.
  */
-export async function syncChatToCrm(agent: CustomAgent, chat: Pick<CustomAgentChat, 'id' | 'channel' | 'visitor' | 'status' | 'messages'> & { externalId?: string }, ev: { visitorMsg: boolean; aiReplied: boolean; handoffNow: boolean }): Promise<void> {
-  if (!crmCoreEnabled()) return;
+export async function syncChatToCrm(agent: CustomAgent, chat: Pick<CustomAgentChat, 'id' | 'channel' | 'visitor' | 'status' | 'messages'> & { externalId?: string }, ev: { visitorMsg: boolean; aiReplied: boolean; handoffNow: boolean; /** Bringing in history: start no automations. */ quiet?: boolean }): Promise<{ /** This is a request for a person that staff have not been told about yet. Null when the CRM is off or failed. */ asked: boolean | null }> {
+  if (!crmCoreEnabled()) return { asked: null };
   try {
     const orgId = await orgOfAgent(agent);
-    if (!orgId) return;
+    if (!orgId) return { asked: null };
     const v = (chat.visitor as Visitor | null) ?? {};
     let contactId: string | null = null, leadId: string | null = null;
     // Telegram Studio chats (their id starts with tg:) are Telegram leads; older per-agent Telegram chats keep their original source so their lead is not duplicated.
     const studio = !!parseTgExternalId(chat.externalId); const tg = studio ? await telegramIdentity(chat.externalId) : null;
     // WhatsApp chats (their id starts with wa:) carry the customer's verified phone number, so the CRM contact is matched by phone from the first message.
     const wa = parseWaExternalId(chat.externalId) ? await whatsappIdentity(chat.externalId) : null;
-    if (v.email || v.phone || wa) {
-      const r = await recordEnquiry(orgId, { name: v.name || tg?.name || wa?.name || undefined, email: v.email, phone: v.phone || wa?.phone, company: v.company, service: v.need, summary: v.need, source: wa ? 'whatsapp' : studio ? 'telegram' : 'ai_receptionist', sourceRef: chat.id }).catch(() => null);
+    // An Internal Knowledge Agent talks to the team, so an address typed to it is not a customer's.
+    const internal = (agent.config as { template?: unknown } | null)?.template === 'internal';
+    if (!internal && (v.email || v.phone || wa)) {
+      const r = await recordEnquiry(orgId, { name: v.name || tg?.name || wa?.name || undefined, email: v.email, phone: v.phone || wa?.phone, company: v.company, service: v.need, summary: v.need, source: wa ? 'whatsapp' : studio ? 'telegram' : 'ai_receptionist', sourceRef: chat.id, continuing: true, quiet: ev.quiet }).catch(() => null);
       if (r) { contactId = r.contactId; leadId = r.leadId; }
     }
     const now = new Date();
     const label = (v.name || v.email || v.phone || tg?.label || wa?.label || '').slice(0, 190) || null;
     const prev = await prisma.crmConversation.findUnique({ where: { chatId: chat.id } });
+    // Asking again after the team handed back or resolved the conversation is a new request, not the old one.
+    const asked = ev.handoffNow && (!prev?.handoffAt || prev.status === 'resolved');
     const data = {
       lastMessageAt: now, agentName: agent.name.slice(0, 120), visitorLabel: label,
       ...(contactId ? { contactId, leadId } : {}),
       ...(ev.visitorMsg ? { lastVisitorAt: now } : {}),
-      ...(ev.handoffNow && !prev?.handoffAt ? { handoffAt: now } : {}),
+      ...(asked ? { handoffAt: now } : {}),
       ...(prev?.status === 'resolved' && ev.visitorMsg ? { status: 'open', resolvedAt: null, resolvedBy: null } : {}),
     };
     if (prev) await prisma.crmConversation.update({ where: { id: prev.id }, data: { ...data, ...(ev.aiReplied ? { aiTurns: { increment: 1 } } : {}) } });
     else await prisma.crmConversation.create({ data: { orgId, chatId: chat.id, agentId: agent.id, channel: chat.channel, aiTurns: ev.aiReplied ? 1 : 0, ...data, createdAt: now } }).catch((e) => { if (!(e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002')) throw e; });
-    if (ev.handoffNow && !prev?.handoffAt && contactId) await logInteraction(prisma, { orgId, contactId, leadId, kind: 'chat', summary: 'The visitor asked for a person. The receptionist handed the conversation to your team.', refType: 'conversation', refId: chat.id });
-  } catch (e) { console.error('[crm-conversations] sync failed:', e instanceof Error ? e.message.slice(0, 160) : 'error'); }
+    if (asked && contactId) await logInteraction(prisma, { orgId, contactId, leadId, kind: 'chat', summary: 'The visitor asked for a person. The receptionist handed the conversation to your team.', refType: 'conversation', refId: chat.id });
+    return { asked };
+  } catch (e) { console.error('[crm-conversations] sync failed:', e instanceof Error ? e.message.slice(0, 160) : 'error'); return { asked: null }; }
 }
 
 // ── Staff side ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -145,7 +150,7 @@ export async function getConversation(a: Actor, id: string) {
   ]);
   const resolvedContact = contact?.mergedIntoId ? await prisma.crmContact.findFirst({ where: { id: contact.mergedIntoId, orgId: a.orgId }, select: { id: true, name: true, email: true, phone: true, status: true, tags: true, assigneeId: true, mergedIntoId: true } }) : contact;
   // The customer's appointments and open tasks, so staff need not leave the conversation to see them.
-  const related = resolvedContact && (canSeeAll(a) || !resolvedContact.assigneeId || resolvedContact.assigneeId === a.userId) ? { orgId: a.orgId, contactId: resolvedContact.id } : null;
+  const related = resolvedContact && (await maySeeContact(a, resolvedContact.id)) ? { orgId: a.orgId, contactId: resolvedContact.id } : null;
   const [appointments, tasks] = related ? await Promise.all([
     prisma.crmAppointment.findMany({ where: related, orderBy: { startsAt: 'desc' }, take: 5, select: { id: true, serviceName: true, startsAt: true, status: true } }),
     prisma.crmContactTask.findMany({ where: { ...related, doneAt: null }, orderBy: { dueAt: 'asc' }, take: 10 }),
@@ -299,7 +304,7 @@ export async function importExistingChats(a: Actor): Promise<{ imported: number;
     const chats = await prisma.customAgentChat.findMany({ where: { agentId: agent.id }, orderBy: { updatedAt: 'desc' }, take: 1000 });
     for (const chat of chats) {
       const had = await prisma.crmConversation.findUnique({ where: { chatId: chat.id }, select: { id: true } });
-      await syncChatToCrm({ ...agent, orgId: a.orgId }, chat, { visitorMsg: false, aiReplied: false, handoffNow: chat.status === 'handoff' });
+      await syncChatToCrm({ ...agent, orgId: a.orgId }, chat, { visitorMsg: false, aiReplied: false, handoffNow: chat.status === 'handoff' && !had, quiet: true });
       const row = await prisma.crmConversation.findUnique({ where: { chatId: chat.id }, select: { id: true, contactId: true } });
       if (!row) continue;
       const m = msgs(chat.messages);

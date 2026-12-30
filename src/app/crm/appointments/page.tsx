@@ -48,14 +48,14 @@ export default function Appointments() {
                 <td data-primary><Link href={`/crm/appointments/${a.id}`} style={{ textDecoration: 'underline' }}>{a.startsAt ? fmtIn(a.startsAt, tz) : 'No time chosen'}</Link></td>
                 <td data-wide><a href={`/crm/contacts/${a.contactId}`} style={{ fontWeight: 600 }}>{a.contact?.name || a.contact?.email || a.contact?.phone || 'Unknown'}</a><div className="acq-faint" style={{ fontSize: 12.5 }}>{[a.contact?.email, a.contact?.phone].filter(Boolean).join(' · ')}{a.source === 'ai_receptionist' ? ' · booked by the AI Receptionist' : ''}{a.gcalSyncState === 'error' ? ' · not yet sent to Google Calendar' : ''}</div>{a.notes && <div style={{ fontSize: 12.5 }}>{a.notes}</div>}</td>
                 <td data-label="Service">{a.serviceName ?? '—'}</td><td data-label="With">{a.staffName ?? '—'}</td><td data-label="Status"><Pill tone={apptTone(a.status)}>{APPT_LABEL[a.status] ?? a.status}</Pill></td>
-                <td data-actions style={{ whiteSpace: 'nowrap' }}>
+                <td data-actions style={{ whiteSpace: 'nowrap' }}>{a.canChange === false ? null : <>
                   {a.status === 'requested' && <Link className="acq-btn" href={`/crm/appointments/${a.id}`}>Choose a time</Link>}{' '}
                   {a.status === 'pending_confirmation' && <button className="acq-btn acq-btn-green" onClick={() => void act(a.id, { action: 'confirm' })}>Confirm</button>}{' '}
                   {['pending_confirmation', 'confirmed'].includes(a.status) && <button className="acq-btn" onClick={() => setMoving(moving === a.id ? null : a.id)}>Reschedule</button>}{' '}
                   {a.status === 'confirmed' && a.startsAt && new Date(a.startsAt) <= new Date() && <><button className="acq-btn" onClick={() => void act(a.id, { action: 'complete' })}>Completed</button> <button className="acq-btn" onClick={() => void act(a.id, { action: 'no_show' })}>No-show</button> </>}
                   {['requested', 'pending_confirmation', 'confirmed'].includes(a.status) && <button className="acq-btn acq-btn-danger" onClick={() => { const r = prompt('Reason for cancelling (optional)'); if (r !== null) void act(a.id, { action: 'cancel', reason: r }); }}>Cancel</button>}
                   {moving === a.id && <Reschedule appt={a} tz={tz} onPick={(start, staffId) => void act(a.id, { action: 'reschedule', start, staffId })} />}
-                </td>
+                </>}</td>
               </tr>))}
           </tbody></table></div>
         )}
