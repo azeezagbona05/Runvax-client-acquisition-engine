@@ -115,6 +115,8 @@ describe('events on Google become busy time', () => {
     expect(r.calendarWarning).toMatch(/could not be read/); expect(r.slots.length).toBe(3);
     const c = await mkContact('down1'); const a = await book(ctx, { contactId: c, serviceId: SVC, staffId: A, start: at('09:00') });
     expect(a.status).toBe('confirmed');
+    // Its push runs in the background. Let it fail here, or it lands in the next test's calendar once Google is "back".
+    await waitFor(async () => (await appt(a.id)).gcalSyncState === 'error');
   });
 });
 

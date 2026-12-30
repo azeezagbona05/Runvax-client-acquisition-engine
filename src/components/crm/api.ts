@@ -48,6 +48,12 @@ export const STATUS_LABEL: Record<string, string> = { new: 'New', contacted: 'Co
 export const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString([], { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
 export const day = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
 
+export function short(iso: string, o: { date?: boolean; now?: Date } = {}): string {
+  const d = new Date(iso), now = o.now ?? new Date();
+  if (d.toDateString() === now.toDateString()) return o.date ? 'Today' : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return d.toLocaleDateString([], { day: 'numeric', month: 'short', ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) });
+}
+
 export interface Member { userId: string; role: string; status: string; user: { name: string | null; email: string | null } }
 /** Active members of the organization, for "assign to" menus. Agents and above can read it; viewers get an empty list. */
 export function useMembers(initial?: { data: { members: Member[] }; stamp: string }) {

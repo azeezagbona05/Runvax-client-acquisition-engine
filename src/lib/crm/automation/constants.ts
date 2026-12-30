@@ -22,6 +22,11 @@ export const isTrigger = (v: unknown): v is string => typeof v === 'string' && v
 export const STOP_RULES = ['replied', 'booked', 'converted', 'lost'] as const;
 export const PRESET_STOP: Record<Kind, readonly string[]> = { followup: STOP_RULES, email: ['replied'] };
 
+/** Steps that message the customer where they already wrote to the business. */
+export const MESSAGE_MODES = ['whatsapp', 'telegram'] as const;
+/** WhatsApp only: an approved template, with a value ({{variables}} allowed) for each of its blanks. Without one the step is the text in its body. */
+export interface MessageConfig { templateId?: string; params?: string[] }
+
 /** Steps that act inside the CRM. Everything else (template, ai) is an email. */
 export const ACTION_MODES = ['task', 'assign', 'notify'] as const;
 /** to: a member's id, 'owner' (whoever has the customer) or, for assign, 'rule' (the organization's assignment rule). */
@@ -29,6 +34,6 @@ export interface ActionConfig { to?: string; dueDays?: number | null; priority?:
 
 export const VARS = ['firstName', 'name', 'business', 'service', 'staffName', 'appointmentTime'] as const;
 
-export const LIMITS = { maxSteps: 8, maxDelayDays: 90, dailyCap: 100, contactGapHours: 24, approvalExpiryDays: 7, deliverExpiryDays: 3, maxAttempts: 3, perTickRuns: 100, perTickSends: 50, subject: 200, body: 4000 } as const;
+export const LIMITS = { maxSteps: 8, maxDelayDays: 90, dailyCap: 100, contactGapHours: 24, approvalExpiryDays: 7, deliverExpiryDays: 3, maxAttempts: 3, perTickRuns: 100, perTickSends: 50, subject: 200, body: 4000, message: 1000 } as const;
 
 export const OPEN_RUN = ['active', 'paused'] as const;

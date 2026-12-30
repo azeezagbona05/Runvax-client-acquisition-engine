@@ -4,7 +4,8 @@ import { prisma } from '@/lib/prisma';
 import { atLeast } from '@/lib/org/roles';
 import { contactByIdentity } from './identities';
 import { notify, notifyAssigned } from './notify';
-import { phoneMatches, identityMatches, visibleContacts, maySeeContact, defaultCountry, type Actor, CrmError, canWrite, canSeeAll, customDefs, recordEnquiry, resolveContact, linkCompany, logInteraction } from './service';
+import { todayBounds } from './today';
+import { leadOrder, leadWhere, type LeadFilter, phoneMatches, identityMatches, visibleContacts, maySeeContact, defaultCountry, type Actor, CrmError, canWrite, canSeeAll, customDefs, recordEnquiry, resolveContact, linkCompany, logInteraction } from './service';
 import {
   cleanText, cleanTags, normEmail, normPhone, normName, domainOf, validateCustom, fieldKey, toCsv, parseCsv, isContactStatus, isSource,
   FIELD_TYPES, FIELD_ENTITIES, OPEN_LEAD_STATUSES,
@@ -31,10 +32,8 @@ function viewFilter(view: ContactView): Prisma.CrmContactWhereInput {
 
 export interface ContactFilter { view?: string; q?: string; status?: string; assignee?: string; tag?: string; companyId?: string; sort?: string; limit?: number; offset?: number }
 
-export async function listContacts(a: Actor, f: ContactFilter) {
-  const view: ContactView = CONTACT_VIEWS.find((v) => v === f.view) ?? 'all';
-  const manager = atLeast(a.role, 'manager');
-  if (view === 'archived' && !manager) throw new CrmError(403, 'Only managers and above can see archived contacts.');
+/** The filters apart from the view, so each view can be counted. */
+function contactFilters(a: Actor, f: ContactFilter): Prisma.CrmContactWhereInput[] {
   const and: Prisma.CrmContactWhereInput[] = [{ orgId: a.orgId }, visible(a)];
   if (f.status && isContactStatus(f.status)) and.push({ status: f.status });
   if (f.assignee === 'none') and.push({ assigneeId: null }); else if (f.assignee === 'me') and.push({ assigneeId: a.userId }); else if (f.assignee) and.push({ assigneeId: f.assignee });
@@ -42,8 +41,18 @@ export async function listContacts(a: Actor, f: ContactFilter) {
   if (f.companyId) and.push({ companies: { some: { companyId: f.companyId } } });
   const q = f.q?.trim();
   if (q) and.push({ OR: [{ name: { contains: q } }, { email: { contains: q } }, ...phoneMatches(q), ...identityMatches(q)] });
-  const where = { AND: [...and, viewFilter(view)] };
-  const orderBy: Prisma.CrmContactOrderByWithRelationInput = f.sort === 'name' ? { name: 'asc' } : f.sort === 'recent' ? { lastInteractionAt: { sort: 'desc', nulls: 'last' } } : { createdAt: 'desc' };
+  return and;
+}
+const viewOf = (a: Actor, f: ContactFilter): ContactView => {
+  const view = CONTACT_VIEWS.find((v) => v === f.view) ?? 'all';
+  if (view === 'archived' && !atLeast(a.role, 'manager')) throw new CrmError(403, 'Only managers and above can see archived contacts.');
+  return view;
+};
+const contactWhere = (a: Actor, f: ContactFilter): Prisma.CrmContactWhereInput => ({ AND: [...contactFilters(a, f), viewFilter(viewOf(a, f))] });
+const contactOrder = (sort?: string): Prisma.CrmContactOrderByWithRelationInput => (sort === 'name' ? { name: 'asc' } : sort === 'recent' ? { lastInteractionAt: { sort: 'desc', nulls: 'last' } } : { createdAt: 'desc' });
+
+export async function listContacts(a: Actor, f: ContactFilter) {
+  const manager = atLeast(a.role, 'manager'), where = contactWhere(a, f), and = contactFilters(a, f), orderBy = contactOrder(f.sort);
   const shown = CONTACT_VIEWS.filter((v) => manager || v !== 'archived');
   const counts = Object.fromEntries(await Promise.all(shown.map(async (v) => [v, await prisma.crmContact.count({ where: { AND: [...and, viewFilter(v)] } })] as const))) as Partial<Record<ContactView, number>>;
   const [total, contacts] = await Promise.all([
@@ -211,6 +220,57 @@ export async function linkContactToCompany(a: Actor, contactId: string, companyI
   await prisma.crmContactCompany.upsert({ where: { contactId_companyId: { contactId, companyId } }, create: { contactId, companyId, role: cleanText(role, 120) }, update: { role: cleanText(role, 120) } });
 }
 
+/** Work begins on a saved company: a named person there, and an enquiry marked as found by prospecting. They have not written in, so nothing is sent to them. */
+export async function leadFromCompany(a: Actor, companyId: string, p: { name?: unknown; email?: unknown; phone?: unknown; service?: unknown; role?: unknown }) {
+  if (!canWrite(a)) throw new CrmError(403, 'Your role is read-only.');
+  const co = await prisma.crmCompany.findFirst({ where: { id: companyId, orgId: a.orgId, deletedAt: null }, select: { id: true } });
+  if (!co) throw new CrmError(404, 'Company not found');
+  if (cleanText(p.email, 190) && !normEmail(p.email)) throw new CrmError(400, 'That email address does not look right.');
+  const phone = normPhone(p.phone, await defaultCountry(a.orgId));
+  if (cleanText(p.phone, 40) && !phone) throw new CrmError(400, 'That phone number does not look right.');
+  if (!normEmail(p.email) && !phone) throw new CrmError(400, 'An email or phone is needed to reach them.');
+  // The same rule as adding a contact: a colleague's customer is not opened up this way.
+  const { id: contactId } = await createContact(a, { name: p.name, email: p.email, phone: p.phone, source: 'prospecting' });
+  await prisma.crmContactCompany.upsert({ where: { contactId_companyId: { contactId, companyId: co.id } }, create: { contactId, companyId: co.id, role: cleanText(p.role, 120), isPrimary: !(await prisma.crmContactCompany.count({ where: { contactId } })) }, update: {} });
+  const had = await prisma.crmLead.findFirst({ where: { orgId: a.orgId, contactId, deletedAt: null, status: { in: [...OPEN_LEAD_STATUSES] } }, select: { id: true } });
+  if (had) return { leadId: had.id, contactId, existed: true };
+  const r = await recordEnquiry(a.orgId, { name: p.name, email: p.email, phone: p.phone, service: p.service, source: 'prospecting', actorId: a.userId, assigneeId: canSeeAll(a) ? null : a.userId, quiet: true });
+  return { leadId: r.leadId, contactId: r.contactId, existed: !r.createdLead };
+}
+
+/** Fold one company into another in one transaction. People, opportunities and notes move across; the kept company's own details win. */
+export async function mergeCompanies(a: Actor, keepId: string, dropId: string) {
+  if (!atLeast(a.role, 'manager')) throw new CrmError(403, 'Only managers and above can merge companies.');
+  if (keepId === dropId) throw new CrmError(400, 'Pick two different companies.');
+  return prisma.$transaction(async (tx) => {
+    const [keep, drop] = await Promise.all([keepId, dropId].map((id) => tx.crmCompany.findFirst({ where: { id, orgId: a.orgId, deletedAt: null } })));
+    if (!keep || !drop) throw new CrmError(404, 'Company not found');
+    // Retired first, which frees its web address for the kept one.
+    await tx.crmCompany.update({ where: { id: dropId }, data: { domain: null, mergedIntoId: keepId, deletedAt: new Date() } });
+    await tx.crmCompany.updateMany({ where: { orgId: a.orgId, mergedIntoId: dropId }, data: { mergedIntoId: keepId } });
+    const fill: Prisma.CrmCompanyUpdateInput = {};
+    if (!keep.domain && !keep.website && (drop.domain || drop.website)) { fill.domain = drop.domain; fill.website = drop.website; }
+    for (const k of ['industry', 'email', 'phone', 'address', 'assigneeId'] as const) if (!keep[k] && drop[k]) fill[k] = drop[k];
+    if (drop.notes && drop.notes !== keep.notes) fill.notes = [keep.notes, drop.notes].filter(Boolean).join('\n\n');
+    fill.custom = { ...((drop.custom as object) ?? {}), ...((keep.custom as object) ?? {}) };
+    await tx.crmCompany.update({ where: { id: keepId }, data: fill });
+    const links = await tx.crmContactCompany.findMany({ where: { companyId: dropId } });
+    for (const l of links) await tx.crmContactCompany.upsert({ where: { contactId_companyId: { contactId: l.contactId, companyId: keepId } }, create: { contactId: l.contactId, companyId: keepId, role: l.role, isPrimary: l.isPrimary }, update: l.isPrimary ? { isPrimary: true } : {} });
+    await tx.crmContactCompany.deleteMany({ where: { companyId: dropId } });
+    await tx.crmOpportunity.updateMany({ where: { orgId: a.orgId, companyId: dropId }, data: { companyId: keepId } });
+    return { keptId: keepId, people: links.length, name: keep.name, dropped: drop.name };
+  });
+}
+
+/** Companies with the same name. Nothing else is guessed. */
+export async function duplicateCompanies(a: Actor) {
+  if (!atLeast(a.role, 'manager')) throw new CrmError(403, 'Only managers and above can review duplicates.');
+  const same = await prisma.crmCompany.groupBy({ by: ['nameNorm'], where: { orgId: a.orgId, deletedAt: null }, _count: { _all: true }, having: { nameNorm: { _count: { gt: 1 } } }, orderBy: { nameNorm: 'asc' }, take: 50 });
+  if (!same.length) return [];
+  const rows = await prisma.crmCompany.findMany({ where: { orgId: a.orgId, deletedAt: null, nameNorm: { in: same.map((s) => s.nameNorm) } }, orderBy: { createdAt: 'asc' }, select: { id: true, name: true, nameNorm: true, website: true, phone: true, createdAt: true, _count: { select: { contacts: true } } } });
+  return same.map((s) => rows.filter((r) => r.nameNorm === s.nameNorm)).filter((g) => g.length > 1);
+}
+
 // ── Duplicates ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export async function listDuplicates(a: Actor) {
@@ -249,56 +309,37 @@ export async function deleteField(a: Actor, id: string) {
 
 // ── Import / export ──────────────────────────────────────────────────────────────────────────────────────────────────
 
-const HEADER_ALIASES: Record<string, string> = {
-  name: 'name', 'full name': 'name', fullname: 'name', contact: 'name', email: 'email', 'e-mail': 'email', 'email address': 'email', phone: 'phone', mobile: 'phone', telephone: 'phone', 'phone number': 'phone', whatsapp: 'phone',
-  company: 'company', business: 'company', organisation: 'company', organization: 'company', source: 'source', service: 'service', interest: 'service', tags: 'tags', tag: 'tags', notes: 'note', note: 'note',
-};
-export interface ImportResult { total: number; created: number; matched: number; invalid: { row: number; reason: string }[]; newLeads: number; committed: boolean }
+export { importContacts, type ImportResult } from './importer';
 
-/** Preview (commit=false) tells the user what would happen with no writes; commit=true applies it. Matching uses the same identity rules as live enquiries, so re-importing a file creates nothing new. */
-export async function importContacts(a: Actor, csv: string, commit: boolean, opts: { asLeads?: boolean; source?: string; /** Start the "new lead" follow-ups for them. Off unless asked for: a list of old contacts must not be emailed by surprise. */ startFollowUps?: boolean } = {}): Promise<ImportResult> {
-  if (!canWrite(a)) throw new CrmError(403, 'Your role is read-only.');
-  if (csv.length > 2_000_000) throw new CrmError(413, 'File too large (2 MB max).');
-  const rows = parseCsv(csv);
-  if (rows.length < 2) throw new CrmError(400, 'The file needs a header row and at least one contact.');
-  if (rows.length > 5001) throw new CrmError(400, 'Import at most 5,000 rows at a time.');
-  const cols = rows[0].map((h) => HEADER_ALIASES[h.trim().toLowerCase()] ?? null);
-  if (!cols.includes('email') && !cols.includes('phone')) throw new CrmError(400, 'The file needs an email or phone column.');
-  const res: ImportResult = { total: rows.length - 1, created: 0, matched: 0, invalid: [], newLeads: 0, committed: commit };
-  const source = opts.source && isSource(opts.source) ? opts.source : 'manual';
-  const seen = new Set<string>();
-  const country = await defaultCountry(a.orgId);
-  for (let i = 1; i < rows.length; i++) {
-    const rec: Record<string, string> = {};
-    cols.forEach((c, j) => { if (c && rows[i][j] !== undefined) rec[c] = rows[i][j]; });
-    const email = normEmail(rec.email), phone = normPhone(rec.phone, country);
-    if (!email && !phone) { res.invalid.push({ row: i + 1, reason: rec.email || rec.phone ? 'Email or phone is not valid' : 'No email or phone' }); continue; }
-    const key = email ?? phone!;
-    if (seen.has(key)) { res.matched++; continue; }
-    seen.add(key);
-    const found = [email ? await contactByIdentity(a.orgId, 'email', email) : null, phone ? await contactByIdentity(a.orgId, 'phone', phone) : null];
-    const exists = found.some((c) => c && !c.deletedAt);
-    if (exists) res.matched++; else res.created++;
-    if (!commit) continue;
-    if (opts.asLeads) {
-      const r = await recordEnquiry(a.orgId, { name: rec.name, email: rec.email, phone: rec.phone, source, service: rec.service, tags: rec.tags, company: rec.company, actorId: a.userId, quiet: !opts.startFollowUps });
-      if (r.createdLead) res.newLeads++;
-    } else {
-      const c = await createContact(a, { name: rec.name, email: rec.email, phone: rec.phone, company: rec.company, tags: rec.tags, source });
-      if (rec.note) await prisma.crmInteraction.create({ data: { orgId: a.orgId, contactId: c.id, kind: 'note', summary: rec.note.slice(0, 200), body: rec.note.slice(0, 4000), actorId: a.userId } });
-    }
+const PAGE = 5000, MAX_EXPORT = 100_000;
+/** Read in pages, so a long list is complete rather than cut short. */
+async function everything<T>(page: (skip: number, take: number) => Promise<T[]>): Promise<T[]> {
+  const out: T[] = [];
+  for (;;) {
+    const rows = await page(out.length, PAGE); out.push(...rows);
+    if (rows.length < PAGE) return out;
+    if (out.length >= MAX_EXPORT) throw new CrmError(413, 'That is more than 100,000 rows. Filter the list first.');
   }
-  return res;
 }
+const customCells = (defs: { key: string }[], v: unknown) => defs.map((d) => (v as Record<string, unknown> | null)?.[d.key] ?? '');
+/** A heading of its own for every custom field, even one named like a built-in column. */
+const headings = (base: string[], more: { label: string }[][]) => { const used = new Set(base.map((x) => x.toLowerCase())); return [...base, ...more.flatMap((defs, i) => defs.map((d) => { let h = i ? `${d.label} (enquiry)` : d.label; while (used.has(h.toLowerCase())) h = `${h} (custom)`; used.add(h.toLowerCase()); return h; }))]; };
 
-export async function exportCsv(a: Actor, entity: 'leads' | 'contacts'): Promise<string> {
+/** The list as it is on the screen: the same filters, the same order, and every custom field. */
+export async function exportCsv(a: Actor, entity: 'leads' | 'contacts', f: ContactFilter & LeadFilter = {}): Promise<string> {
   if (!atLeast(a.role, 'agent')) throw new CrmError(403, 'Not allowed');
+  const [contactDefs, leadDefs, members] = await Promise.all([customDefs(a.orgId, 'contact'), customDefs(a.orgId, 'lead'), prisma.membership.findMany({ where: { orgId: a.orgId }, select: { userId: true, user: { select: { name: true, email: true } } } })]);
+  const who = new Map(members.map((m) => [m.userId, m.user.name || m.user.email || '']));
+  const tagsOf = (v: unknown) => (Array.isArray(v) ? (v as string[]) : []).join(';');
   if (entity === 'contacts') {
-    const all = await prisma.crmContact.findMany({ where: { AND: [{ orgId: a.orgId, deletedAt: null }, visible(a)] }, orderBy: { createdAt: 'asc' }, take: 20000, include: { companies: { take: 1, orderBy: { isPrimary: 'desc' }, select: { company: { select: { name: true } } } } } });
-    return toCsv(['name', 'email', 'phone', 'company', 'status', 'source', 'tags', 'created'], all.map((c) => [c.name, c.email, c.phone, c.companies[0]?.company.name, c.status, c.source, (Array.isArray(c.tags) ? (c.tags as string[]) : []).join(';'), c.createdAt.toISOString()]));
+    const where = contactWhere(a, f), orderBy = contactOrder(f.sort);
+    const all = await everything((skip, take) => prisma.crmContact.findMany({ where, orderBy: [orderBy, { id: 'asc' }], skip, take, include: { companies: { take: 1, orderBy: { isPrimary: 'desc' }, select: { company: { select: { name: true } } } } } }));
+    return toCsv(headings(['name', 'email', 'phone', 'company', 'status', 'source', 'tags', 'created', 'address', 'assigned to', 'last activity'], [contactDefs]), all.map((c) => [c.name, c.email, c.phone, c.companies[0]?.company.name, c.status, c.source, tagsOf(c.tags), c.createdAt.toISOString(), c.address, c.assigneeId ? who.get(c.assigneeId) : '', c.lastInteractionAt?.toISOString(), ...customCells(contactDefs, c.custom)]));
   }
-  const leads = await prisma.crmLead.findMany({ where: { orgId: a.orgId, deletedAt: null, contact: { deletedAt: null, ...visible(a) } }, orderBy: { createdAt: 'asc' }, take: 20000, include: { contact: { select: { name: true, email: true, phone: true } } } });
-  return toCsv(['name', 'email', 'phone', 'service', 'source', 'status', 'qualification', 'priority', 'created', 'last_interaction'], leads.map((l) => [l.contact.name, l.contact.email, l.contact.phone, l.service, l.source, l.status, l.qualification, l.priority, l.createdAt.toISOString(), l.lastInteractionAt?.toISOString()]));
+  const where = leadWhere(a, { ...f, followUpBefore: (await todayBounds(a.orgId)).end });
+  const orderBy = leadOrder(f.sort);
+  const leads = await everything((skip, take) => prisma.crmLead.findMany({ where, orderBy: [orderBy, { id: 'asc' }], skip, take, include: { contact: { select: { name: true, email: true, phone: true, tags: true, custom: true, companies: { take: 1, orderBy: { isPrimary: 'desc' }, select: { company: { select: { name: true } } } } } } } }));
+  return toCsv(headings(['name', 'email', 'phone', 'service', 'source', 'status', 'qualification', 'priority', 'created', 'last_interaction', 'company', 'tags', 'assigned to', 'next action', 'next action date'], [contactDefs, leadDefs]), leads.map((l) => [l.contact.name, l.contact.email, l.contact.phone, l.service, l.source, l.status, l.qualification, l.priority, l.createdAt.toISOString(), l.lastInteractionAt?.toISOString(), l.contact.companies[0]?.company.name, tagsOf(l.contact.tags), l.assigneeId ? who.get(l.assigneeId) : '', l.nextAction, l.nextActionAt?.toISOString(), ...customCells(contactDefs, l.contact.custom), ...customCells(leadDefs, l.custom)]));
 }
 
 // ── Summary (the first dashboard: counts only, straight from the tables) ─────────────────────────────────────────────

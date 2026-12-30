@@ -17,6 +17,7 @@
 .crm-ok { background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; }
 
 .crm-form label { display: grid; gap: 4px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.crm-form label:has(> input[type='checkbox']) { display: block; }
 .crm-form select.acq-input, .crm-bar select.acq-input { height: 36px; padding-top: 0; padding-bottom: 0; }
 
 /* Overview, profile and tasks */
@@ -125,14 +126,27 @@
 }
 
 /* ───────────── Contact profile ───────────── */
-.crm-quick, .crm-switch, .crm-phone-only { display: none; }
+.crm-switch, .crm-phone-only { display: none; }
+.crm-quick { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.crm-reach { display: flex; gap: 4px; }
+.crm-reach:not(:last-child) { margin-bottom: 6px; }
+.crm-table td[data-actions] { white-space: nowrap; }
+.crm-saved .app-subtab { cursor: pointer; }
+.crm-saved .app-subtab[aria-pressed='true'] { background: var(--brand-soft); border-color: var(--brand-line); }
+.crm-note { margin: 0 0 10px; padding: 8px 12px; border-radius: 10px; background: #fffbeb; color: #92400e; font-size: 13px; }
+.crm-map { display: grid; gap: 6px; max-height: 320px; overflow-y: auto; margin-top: 8px; }
+.crm-map label { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: center; font-size: 13px; }
+.crm-map label > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crm-map .acq-input { height: 36px; padding-top: 0; padding-bottom: 0; }
 
 @media (max-width: 767px) {
   .crm input.acq-input, .crm select.acq-input { height: 46px !important; font-size: 16px !important; }
   .crm textarea.acq-input { font-size: 16px; }
   .crm-phone-only { display: block; flex: 1 0 100%; font-size: 12.5px; font-weight: 600; color: var(--sub); margin-bottom: -4px; }
 
-  .crm-quick { display: flex; gap: 8px; margin-bottom: 12px; }
+  .crm-quick { flex-wrap: nowrap; margin-bottom: 12px; }
+  /* The whole card opens the person, where these are full-size buttons. */
+  .crm-reach, .crm-table td.crm-reach-cell { display: none; }
   .crm-quick .acq-btn { flex: 1; flex-direction: column; justify-content: center; gap: 3px; height: 58px; padding: 0 4px; font-size: 12px; }
   .crm-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 12px; padding: 4px; border-radius: 14px; background: #eef1f7; }
   .crm-switch button { min-height: 44px; border: 0; border-radius: 11px; background: transparent; font: inherit; font-size: 14px; font-weight: 600; color: var(--sub); }

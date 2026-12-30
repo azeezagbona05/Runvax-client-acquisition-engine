@@ -197,7 +197,7 @@ export async function recordEnquiry(orgId: string, a: EnquiryInput & { actorId?:
   else await logInteraction(prisma, {
     ...(chatRef ? { refType: 'enquiry', refId: chatRef } : {}),
     orgId, contactId: contact.id, leadId, kind: createdLead ? 'system' : 'chat', actorId: a.actorId,
-    summary: createdLead ? `New enquiry from ${SOURCE_NAME[source] ?? source}${cleanText(a.service, 160) ? `: ${cleanText(a.service, 160)}` : ''}` : (cleanText(a.message, 300) ?? `Enquired again via ${SOURCE_NAME[source] ?? source}${cleanText(a.service, 160) ? `: ${cleanText(a.service, 160)}` : ''}`),
+    summary: createdLead && source === 'prospecting' ? `Added as a lead from prospecting${cleanText(a.service, 160) ? `: ${cleanText(a.service, 160)}` : ''}` : createdLead ? `New enquiry from ${SOURCE_NAME[source] ?? source}${cleanText(a.service, 160) ? `: ${cleanText(a.service, 160)}` : ''}` : (cleanText(a.message, 300) ?? `Enquired again via ${SOURCE_NAME[source] ?? source}${cleanText(a.service, 160) ? `: ${cleanText(a.service, 160)}` : ''}`),
   });
   await prisma.crmLead.update({ where: { id: leadId }, data: { lastInteractionAt: new Date() } });
   // Only enquiries that arrive by themselves: what a person types or imports stays as they left it.
@@ -264,14 +264,25 @@ export async function addNote(a: Actor, contactId: string, body: unknown, kind: 
 
 // ── Companies ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export async function linkCompany(orgId: string, contactId: string, c: { name: string; website?: unknown; industry?: unknown; role?: unknown }) {
+/** The organization's company of this name or website, made if there is none. A name that was merged into another company leads to that one. */
+export async function ensureCompany(orgId: string, c: { name: string; website?: unknown; industry?: unknown }) {
   const domain = domainOf(c.website);
   let company = domain ? await prisma.crmCompany.findFirst({ where: { orgId, domain, deletedAt: null } }) : null;
   if (!company) company = await prisma.crmCompany.findFirst({ where: { orgId, nameNorm: normName(c.name), deletedAt: null } });
+  for (let id = company ? null : (await prisma.crmCompany.findFirst({ where: { orgId, mergedIntoId: { not: null }, nameNorm: normName(c.name) }, orderBy: { deletedAt: 'desc' }, select: { mergedIntoId: true } }))?.mergedIntoId ?? null, n = 0; id && !company && n < 5; n++) {
+    const into: { mergedIntoId: string | null; deletedAt: Date | null } | null = await prisma.crmCompany.findFirst({ where: { id, orgId }, select: { mergedIntoId: true, deletedAt: true } });
+    if (into && !into.deletedAt) company = await prisma.crmCompany.findFirst({ where: { id, orgId } });
+    id = into?.mergedIntoId ?? null;
+  }
   if (!company) {
     try { company = await prisma.crmCompany.create({ data: { orgId, name: c.name.slice(0, 200), nameNorm: normName(c.name), domain, website: cleanText(c.website, 300), industry: cleanText(c.industry, 120) } }); }
     catch (e) { if (!isUnique(e)) throw e; company = await prisma.crmCompany.findFirstOrThrow({ where: { orgId, domain } }); }
   }
+  return company;
+}
+
+export async function linkCompany(orgId: string, contactId: string, c: { name: string; website?: unknown; industry?: unknown; role?: unknown }) {
+  const company = await ensureCompany(orgId, c);
   const first = (await prisma.crmContactCompany.count({ where: { contactId } })) === 0;
   await prisma.crmContactCompany.upsert({ where: { contactId_companyId: { contactId, companyId: company.id } }, create: { contactId, companyId: company.id, role: cleanText(c.role, 120), isPrimary: first }, update: {} });
   return company;
@@ -337,6 +348,8 @@ export async function dismissDuplicate(a: Actor, id: string) {
 
 export const LEAD_SORTS = { newest: { createdAt: 'desc' }, oldest: { createdAt: 'asc' }, recent: { lastInteractionAt: { sort: 'desc', nulls: 'last' } } } as const;
 
+export const leadOrder = (sort?: string) => (LEAD_SORTS as Record<string, Prisma.CrmLeadOrderByWithRelationInput>)[sort ?? 'newest'] ?? LEAD_SORTS.newest;
+
 export interface LeadFilter { tag?: string; /** set by listLeads for the follow-up view */ followUpBefore?: Date; q?: string; status?: string; source?: string; priority?: string; qualification?: string; assignee?: string; sort?: string; limit?: number; offset?: number }
 
 /** Phone matches for a search. Only something written like a phone number is compared without its spacing, so the digits in a name do not match numbers. */
@@ -367,7 +380,7 @@ export async function listLeads(a: Actor, f: LeadFilter) {
   const followUpBefore = (await todayBounds(a.orgId)).end;
   const where = leadWhere(a, { ...f, followUpBefore });
   const unfiltered = { ...f, status: undefined, followUpBefore };
-  const orderBy = (LEAD_SORTS as Record<string, Prisma.CrmLeadOrderByWithRelationInput>)[f.sort ?? 'newest'] ?? LEAD_SORTS.newest;
+  const orderBy = leadOrder(f.sort);
   const [byStatus, followUp, total, rows] = await Promise.all([
     prisma.crmLead.groupBy({ by: ['status'], where: leadWhere(a, unfiltered), _count: { _all: true } }),
     prisma.crmLead.count({ where: leadWhere(a, { ...unfiltered, status: 'follow_up' }) }),

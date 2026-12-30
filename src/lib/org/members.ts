@@ -56,6 +56,7 @@ export async function handOverWork(tx: Tx, orgId: string, from: string, to: stri
   // Their own notices about this organization's customers go with their access.
   await tx.crmNotification.deleteMany({ where: { orgId, userId: from } });
   await tx.crmNotificationPref.deleteMany({ where: { orgId, userId: from } });
+  await tx.crmSavedFilter.deleteMany({ where: { orgId, userId: from, shared: false } }); // shared ones stay with the team
   // The campaign contacts screen has its own owners and tasks.
   if (to) await tx.leadAssignment.updateMany({ where: mine, data: { assigneeId: to } }); else await tx.leadAssignment.deleteMany({ where: mine });
   await tx.crmTask.updateMany({ where: { ...mine, doneAt: null }, data });

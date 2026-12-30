@@ -1,6 +1,5 @@
 'use client';
-import { Mail, MessageCircle, Phone } from 'lucide-react';
-import OutreachLink from '@/components/OutreachLink';
+import Reach from '@/components/crm/Reach';
 import Link from 'next/link';
 import { useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
@@ -35,11 +34,7 @@ export default function OpportunityPage() {
       <Err msg={err} />
       {losing && <LostReason title={o.title} onCancel={() => setLosing('')} onSave={(lostReason) => { void save({ stageId: losing, lostReason }); setLosing(''); }} />}
       {(o.contact.phone || o.contact.email) && <div className="crm-quick">
-        {/* Through OutreachLink: the server is asked before anything opens. */}
-        {o.contact.phone && <OutreachLink sameTab className="acq-btn" url={`tel:${o.contact.phone.replace(/[^\d+]/g, '')}`} target={{ phone: o.contact.phone }}><Phone size={18} aria-hidden="true" />Call</OutreachLink>}
-        {o.contact.email && <OutreachLink sameTab className="acq-btn" url={`mailto:${o.contact.email}`} target={{ email: o.contact.email }}><Mail size={18} aria-hidden="true" />Email</OutreachLink>}
-        {/* wa.me needs the country code, so it is only offered for numbers saved with one. */}
-        {o.contact.phone?.startsWith('+') && <OutreachLink className="acq-btn" url={`https://wa.me/${o.contact.phone.replace(/\D/g, '')}`} target={{ phone: o.contact.phone }}><MessageCircle size={18} aria-hidden="true" />WhatsApp</OutreachLink>}
+        <Reach phone={o.contact.phone} email={o.contact.email} />
       </div>}
       <div className="crm-switch" role="group" aria-label="Show">
         {(['details', 'history'] as const).map((x) => <button key={x} type="button" aria-pressed={view === x} onClick={() => setView(x)}>{x === 'details' ? 'Details' : 'Tasks & history'}</button>)}

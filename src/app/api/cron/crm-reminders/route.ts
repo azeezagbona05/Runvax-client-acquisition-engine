@@ -7,6 +7,7 @@ import { prisma } from '@/lib/prisma';
 import { notifyDueTasks } from '@/lib/crm/core/notify';
 import { checkOrgInbox } from '@/lib/acqInboxReader';
 import { notifyOwnerOfReply } from '@/lib/acqNotify';
+import { sweepImports } from '@/lib/crm/core/importer';
 import { syncSweep } from '@/lib/crm/scheduling/gcal';
 import { sweepAttempts } from '@/lib/crm/scheduling/service';
 
@@ -39,8 +40,9 @@ export async function GET(req: NextRequest) {
   const reminders = await sendDueReminders();
   const abandoned = await sweepAttempts();
   const dueTasks = await notifyDueTasks().catch(() => 0);
+  const imports = await sweepImports(8_000).catch(() => 0);
   const google = await syncSweep().catch(() => ({ pushed: 0, failed: 0 }));
   const inboxes = await readReplies().catch(() => 0);
   const automations = await automationTick(new Date(), { until: started + TOTAL_MS }).catch((e) => { console.error('[crm-automation] tick failed:', e instanceof Error ? e.message.slice(0, 160) : 'error'); return null; });
-  return NextResponse.json({ ...reminders, abandoned, dueTasks, google, inboxes, automations });
+  return NextResponse.json({ ...reminders, abandoned, dueTasks, imports, google, inboxes, automations });
 }

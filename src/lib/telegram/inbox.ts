@@ -8,6 +8,7 @@ import { rateLimit } from '@/lib/rateLimiter';
 import { openToken, redactTokens, sanitizeBotConfig } from './bots';
 import { recordAgentAudit } from '@/lib/audit/service';
 import { linkContactToCrm, tgExternalId } from './crm';
+import { asksToStart, asksToStop, setMessageOptOut } from '@/lib/crm/automation/messages';
 
 export const MAX_ATTEMPTS = 5;
 const LOCK_MS = 2 * 60_000;
@@ -79,6 +80,10 @@ export async function processUpdate(id: string): Promise<Outcome> {
       await upsertContact(bot, slim);
       if (slim.kind === 'unsupported') reply = UNSUPPORTED_REPLY;
       else {
+        // Asking for no automatic messages counts even when no agent is there to answer.
+        const said = slim.text ?? '', stop = asksToStop(said);
+        if (stop) await setMessageOptOut('telegram', bot.orgId, bot.id, slim.userId, true);
+        else if (asksToStart(said)) await setMessageOptOut('telegram', bot.orgId, bot.id, slim.userId, false);
         const agent = bot.assignedAgentId ? await prisma.customAgent.findFirst({ where: { id: bot.assignedAgentId, orgId: bot.orgId, kind: 'assistant', status: 'active' } }) : null;
         if (!agent) {
           // The customer gets no answer, so the owner must be able to see why: the bot shows "no active agent" until one is chosen.
@@ -87,7 +92,7 @@ export async function processUpdate(id: string): Promise<Outcome> {
         }
         const cfg = sanitizeConfig('assistant', agent.config) as AssistantConfig; const text = slim.text ?? '';
         if (/^\/start\b/i.test(text)) { const w = sanitizeBotConfig(bot.config).welcomeMessage; reply = `${w || cfg.greeting}\n\n${disclosureText(cfg)}${cfg.privacyUrl ? ` Privacy: ${cfg.privacyUrl}` : ''}`; }
-        else if (/^\/stop\b/i.test(text)) reply = STOP_REPLY;
+        else if (stop) reply = STOP_REPLY;
         else if (!rateLimit(`tgs:${bot.id}:${slim.chatId}`, { maxRequests: 20, windowMs: 60_000 }).ok) { await release({ status: 'skipped', lastError: 'rate limited', processedAt: new Date() }); return 'skipped'; }
         else {
           const ext = tgExternalId(bot.id, slim.chatId);

@@ -2321,6 +2321,8 @@ model Organization {
   crmNotifications CrmNotification[]
   crmNotificationPrefs CrmNotificationPref[]
   crmSuggestionDecisions CrmSuggestionDecision[]
+  crmSavedFilters CrmSavedFilter[]
+  crmImports CrmImport[]
 }
 
 model Membership {
@@ -2491,6 +2493,7 @@ model CrmCompany {
   createdAt   DateTime            @default(now())
   updatedAt   DateTime            @updatedAt
   deletedAt   DateTime?
+  mergedIntoId String?            @db.VarChar(40)
   contacts    CrmContactCompany[]
 
   @@unique([orgId, domain])
@@ -3004,6 +3007,8 @@ model CrmAutomationSend {
   subject      String           @db.VarChar(200)
   body         String           @db.Text
   aiDrafted    Boolean          @default(false)
+  channel      String?          @db.VarChar(8) // whatsapp | telegram; null is email (or a step inside the CRM)
+  payload      Json? // for an approved WhatsApp template: { templateId, params }
   skipReason   String?          @db.VarChar(60)
   attempts     Int              @default(0)
   error        String?          @db.VarChar(300)
@@ -3162,6 +3167,8 @@ model CrmContactTask {
   assigneeId  String?      @db.VarChar(40)
   doneAt      DateTime?
   doneById    String?      @db.VarChar(40)
+  repeatRule  Json? // { unit: day | weekday | week | month, every, day? }: finishing it adds the next one
+  previousId  String?      @unique @db.VarChar(40) // the task this one follows; unique, so the next one appears once
   createdById String?      @db.VarChar(40)
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
@@ -3186,6 +3193,49 @@ model CrmPipeline {
   @@unique([orgId, name])
 }
 
+// A named set of list filters. Private to the person who saved it, or shared with the organization.
+model CrmSavedFilter {
+  id        String       @id @default(cuid())
+  orgId     String
+  org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  userId    String       @db.VarChar(40)
+  entity    String       @db.VarChar(16) // leads | contacts | tasks | opportunities
+  name      String       @db.VarChar(60)
+  query     Json
+  shared    Boolean      @default(false)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  @@unique([orgId, userId, entity, name])
+  @@index([orgId, entity, shared])
+}
+
+// A spreadsheet being brought in, a slice at a time. The file is emptied when it ends.
+model CrmImport {
+  id           String       @id @default(cuid())
+  orgId        String
+  org          Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  userId       String       @db.VarChar(40)
+  status       String       @default("running") @db.VarChar(10) // running | done | cancelled | failed
+  csv          String       @db.LongText
+  options      Json // { mapping, asLeads, source, startFollowUps }
+  total        Int
+  done         Int          @default(0) // rows dealt with so far
+  created      Int          @default(0)
+  matched      Int          @default(0)
+  newLeads     Int          @default(0)
+  problemCount Int          @default(0)
+  problems     Json? // the first few hundred: { row, reason, skipped }
+  error        String?      @db.VarChar(300)
+  lockedAt     DateTime?
+  finishedAt   DateTime?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  @@index([orgId, createdAt])
+  @@index([status, updatedAt])
+}
+
 model CrmStage {
   id            String           @id @default(cuid())
   orgId         String
@@ -3194,6 +3244,7 @@ model CrmStage {
   name          String           @db.VarChar(60)
   kind          String           @default("open") @db.VarChar(5) // open | won | lost
   position      Int              @default(0)
+  probability   Int? // the organization's own chance of winning from here, 0-100; null: not set
   opportunities CrmOpportunity[]
 
   @@index([pipelineId, position])
@@ -3768,6 +3819,7 @@ model TelegramContact {
   languageCode   String?     @db.VarChar(12)
   crmContactId   String?     @db.VarChar(40) // the CRM contact this person is, once an email or phone was given (never matched on a name or username)
   isBlocked      Boolean     @default(false)
+  optedOutAt     DateTime?   // sent /stop: no automatic messages until they send /start
   firstSeenAt    DateTime    @default(now())
   lastSeenAt     DateTime    @default(now())
 
@@ -3933,6 +3985,7 @@ model WhatsAppContact {
   firstSeenAt   DateTime @default(now())
   lastSeenAt    DateTime @default(now())
   lastInboundAt DateTime?
+  optedOutAt    DateTime? // asked for no automatic messages here
 
   @@unique([phoneRowId, waId])
   @@index([orgId, lastSeenAt])

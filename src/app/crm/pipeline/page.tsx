@@ -1,11 +1,13 @@
 'use client';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { api, useApi, useMembers, day, SOURCE_LABEL } from '@/components/crm/api';
-import { Err, Pill, Title, sourceLabel } from '@/components/crm/parts';
+import { api, useApi, useMembers, SOURCE_LABEL } from '@/components/crm/api';
+import { Ago, Err, Pill, Title, sourceLabel } from '@/components/crm/parts';
 import { Card, EmptyState, Skeleton } from '@/components/acq/ui';
 import { FilterBar } from '@/components/crm/Responsive';
 import { money } from '@/components/crm/money';
+import SavedFilters from '@/components/crm/SavedFilters';
+import Forecast from '@/components/crm/Forecast';
 import LostReason from '@/components/crm/LostReason';
 
 interface Stage { id: string; name: string; kind: string }
@@ -14,8 +16,11 @@ interface Opp { id: string; title: string; value: number | null; stageId: string
 interface Data { pipelines: Pipe[]; pipelineId: string; opportunities: Opp[]; summary: { open: { count: number; value: number }; won: { count: number; value: number }; lost: { count: number; value: number }; winRate: number | null; byStage: Record<string, { count: number; value: number }> } }
 const who = (c: Opp['contact']) => c.name || c.email || c.phone || 'Unnamed';
 
+type View = 'board' | 'list' | 'forecast';
+const VIEW: Record<View, string> = { board: 'Board', list: 'List', forecast: 'Forecast' };
+
 export default function PipelinePage() {
-  const [pipelineId, setPipeline] = useState(''), [view, setView] = useState<'board' | 'list'>('board'), [q, setQ] = useState(''), [assignee, setAssignee] = useState(''), [source, setSource] = useState(''), [status, setStatus] = useState('');
+  const [pipelineId, setPipeline] = useState(''), [view, setView] = useState<View>('board'), [q, setQ] = useState(''), [assignee, setAssignee] = useState(''), [source, setSource] = useState(''), [status, setStatus] = useState('');
   const [adding, setAdding] = useState(false), [forContact, setForContact] = useState(''), [err, setErr] = useState(''), [over, setOver] = useState('');
   const { members, name } = useMembers();
   const { data, error, reload } = useApi<Data>(`/api/crm-core/opportunities?pipelineId=${pipelineId}&q=${encodeURIComponent(q)}&assignee=${assignee}&source=${source}&status=${view === 'list' ? status : ''}`);
@@ -28,6 +33,8 @@ export default function PipelinePage() {
     if (!lostReason && pipe?.stages.find((s) => s.id === stageId)?.kind === 'lost') { setLosing({ id, title: o?.title ?? 'this opportunity', stageId }); return; }
     setLosing(null);
     const r = await api(`/api/crm-core/opportunities/${id}`, { method: 'PATCH', body: { stageId, lostReason } }); if (r.ok) { setErr(''); reload(); } else setErr(r.error); };
+  const filters = { q, pipelineId: pipelineId || data?.pipelineId || '', view, assignee, source, status: view === 'list' ? status : '' };
+  const apply = (f: Record<string, string>) => { setQ(f.q ?? ''); setPipeline(f.pipelineId ?? ''); setView(f.view in VIEW ? (f.view as View) : 'board'); setAssignee(f.assignee ?? ''); setSource(f.source ?? ''); setStatus(f.status ?? ''); };
   const cur = pipe?.currency ?? 'USD';
   const stageSelect = (o: Opp) => <select className="acq-input" aria-label={`Stage of ${o.title}`} value={o.stageId} onChange={(e) => void move(o.id, e.target.value)} style={{ height: 32, padding: '0 8px', fontSize: 12.5 }}>{pipe!.stages.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>;
   return (
@@ -45,14 +52,15 @@ export default function PipelinePage() {
       <Card>
         <div className="crm-bar">
           {data && data.pipelines.length > 1 && <select className="acq-input" aria-label="Pipeline" value={data.pipelineId} onChange={(e) => setPipeline(e.target.value)} style={{ width: 'auto' }}>{data.pipelines.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>}
-          <div className="crm-seg" role="group" aria-label="View">{(['board', 'list'] as const).map((v) => <button key={v} type="button" className={`acq-btn acq-btn-sm${view === v ? ' acq-btn-primary' : ''}`} aria-pressed={view === v} onClick={() => setView(v)}>{v === 'board' ? 'Board' : 'List'}</button>)}</div>
+          <div className="crm-seg" role="group" aria-label="View">{(Object.keys(VIEW) as View[]).map((v) => <button key={v} type="button" className={`acq-btn acq-btn-sm${view === v ? ' acq-btn-primary' : ''}`} aria-pressed={view === v} onClick={() => setView(v)}>{VIEW[v]}</button>)}</div>
         </div>
         <FilterBar active={[assignee, source, view === 'list' && status].filter(Boolean).length} search={<input className="acq-input" aria-label="Search opportunities" placeholder="Search opportunity or customer" value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: 1, minWidth: 180 }} />}>
           <select className="acq-input" aria-label="Salesperson" value={assignee} onChange={(e) => setAssignee(e.target.value)} style={{ width: 'auto' }}><option value="">Everyone</option><option value="me">Mine</option><option value="none">Unassigned</option>{members.map((m) => <option key={m.userId} value={m.userId}>{name(m.userId)}</option>)}</select>
           <select className="acq-input" aria-label="Source" value={source} onChange={(e) => setSource(e.target.value)} style={{ width: 'auto' }}><option value="">Any source</option>{Object.entries(SOURCE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
           {view === 'list' && <select className="acq-input" aria-label="Result" value={status} onChange={(e) => setStatus(e.target.value)} style={{ width: 'auto' }}><option value="">Any result</option><option value="open">Open</option><option value="won">Won</option><option value="lost">Lost</option></select>}
         </FilterBar>
-        {!data || !pipe ? (!error && <Skeleton h={160} />) : view === 'board' ? (
+        {data && <SavedFilters entity="opportunities" query={filters} plain={{ view: 'board', pipelineId: data.pipelines[0]?.id ?? '' }} apply={apply} />}
+        {!data || !pipe ? (!error && <Skeleton h={160} />) : view === 'forecast' ? <Forecast query={new URLSearchParams({ pipelineId: data.pipelineId, assignee, source, q }).toString()} /> : view === 'board' ? (
           <div className="crm-board" style={{ display: 'grid', gridAutoFlow: 'column', gap: 10, overflowX: 'auto', paddingBottom: 6 }}>
             {pipe.stages.map((s) => {
               const rows = data.opportunities.filter((o) => o.stageId === s.id), t = data.summary.byStage[s.id];
@@ -65,7 +73,7 @@ export default function PipelinePage() {
                     <article key={o.id} draggable onDragStart={(e) => e.dataTransfer.setData('text/plain', o.id)} className="acq-card" style={{ padding: 8, marginTop: 8, cursor: 'grab' }}>
                       <Link href={`/crm/pipeline/${o.id}`} style={{ fontWeight: 600, fontSize: 13.5, overflowWrap: 'anywhere' }}>{o.title}</Link>
                       <div className="acq-sub" style={{ fontSize: 12.5 }}>{who(o.contact)}{o.companyName ? ` · ${o.companyName}` : ''}</div>
-                      <div style={{ fontSize: 12.5, margin: '2px 0 6px' }}>{money(o.value, cur)}{o.expectedCloseAt ? ` · ${day(o.expectedCloseAt)}` : ''}</div>
+                      <div style={{ fontSize: 12.5, margin: '2px 0 6px' }}>{money(o.value, cur)}{o.expectedCloseAt && <> · <Ago date iso={o.expectedCloseAt} /></>}</div>
                       {stageSelect(o)}
                     </article>))}
                 </section>);
@@ -75,7 +83,7 @@ export default function PipelinePage() {
           <div style={{ overflowX: 'auto' }}><table className="crm-table acq-rt" style={{ minWidth: 760 }}><thead><tr><th>Opportunity</th><th>Customer</th><th>Value</th><th>Stage</th><th>Salesperson</th><th>Expected close</th><th>Source</th></tr></thead>
             <tbody>{data.opportunities.map((o) => (
               <tr key={o.id}><td data-primary><Link href={`/crm/pipeline/${o.id}`} style={{ fontWeight: 600 }}>{o.title}</Link></td><td data-label="Customer"><Link href={`/crm/contacts/${o.contact.id}`}>{who(o.contact)}</Link>{o.companyName && <div className="acq-faint" style={{ fontSize: 12.5 }}>{o.companyName}</div>}</td><td data-label="Value">{money(o.value, cur)}</td>
-                <td data-label="Stage">{stageSelect(o)}{o.status !== 'open' && <> <Pill tone={o.status === 'won' ? 'acq-pill-green' : 'acq-pill-gray'}>{o.status === 'won' ? 'Won' : 'Lost'}</Pill></>}</td><td data-label="Salesperson">{name(o.assigneeId)}</td><td data-label="Expected close">{o.expectedCloseAt ? day(o.expectedCloseAt) : '—'}</td><td data-label="Source">{sourceLabel(o.source)}</td></tr>))}</tbody></table></div>
+                <td data-label="Stage">{stageSelect(o)}{o.status !== 'open' && <> <Pill tone={o.status === 'won' ? 'acq-pill-green' : 'acq-pill-gray'}>{o.status === 'won' ? 'Won' : 'Lost'}</Pill></>}</td><td data-label="Salesperson">{name(o.assigneeId)}</td><td data-label="Expected close"><Ago date iso={o.expectedCloseAt} /></td><td data-label="Source">{sourceLabel(o.source)}</td></tr>))}</tbody></table></div>
         )}
       </Card>
     </>

@@ -9,6 +9,7 @@ import { redactMeta, sendText, WaGraphError } from './graph';
 import { waExternalId } from './crm';
 import { applyTemplateEvent } from './templates';
 import { appendMessages } from '@/lib/crm/core/conversations';
+import { asksToStart, asksToStop, setMessageOptOut } from '@/lib/crm/automation/messages';
 import { APP_HANDLER } from './flag';
 import { INBOUND_KINDS, safeFilename, safeMime, type MediaKind, type MediaRef } from './media';
 import { SERVICE_WINDOW_MS, windowOpen } from './window';
@@ -242,6 +243,9 @@ async function upsertContact(phone: Phone, s: { waId: string; name?: string; ts:
   await prisma.whatsAppContact.updateMany({ where: { phoneRowId: phone.id, waId: s.waId, OR: [{ lastInboundAt: null }, { lastInboundAt: { lt: at } }] }, data: { lastInboundAt: at } });
 }
 
+const STOP_REPLY = 'Understood. You will not get automatic messages from us here. You can still write to us any time, or send START to hear from us again.';
+const START_REPLY = 'Thank you. You may get messages from us here again. Send STOP any time to end them.';
+
 async function answerMessage(row: WhatsAppEvent, phone: Phone, s: Extract<Slim, { kind: 'text' | 'unsupported' }>, release: (d: Prisma.WhatsAppEventUpdateInput) => Promise<unknown>, skip: (why: string) => Promise<Outcome>): Promise<Outcome> {
   const conn = phone.connection; const token = openToken(conn);
   if (conn.status === 'disconnected' || !token) return skip('connection not active');
@@ -252,12 +256,22 @@ async function answerMessage(row: WhatsAppEvent, phone: Phone, s: Extract<Slim, 
   if (!dep) return skip('no active deployment');
 
   let reply = row.reply;
+  // Asking for no automatic messages counts even when no agent is there to answer.
+  const stop = !reply && s.kind === 'text' && asksToStop(s.text);
+  if (stop) { await upsertContact(phone, s); await setMessageOptOut('whatsapp', phone.orgId, phone.id, s.waId, true); }
   if (!reply) {
     const agent = dep.agentId ? await prisma.customAgent.findFirst({ where: { id: dep.agentId, orgId: phone.orgId, kind: 'assistant', status: 'active' } }) : null;
     if (!agent) { await prisma.whatsAppDeployment.update({ where: { id: dep.id }, data: { lastErrorAt: new Date(), lastErrorCode: 'no_active_agent' } }); return skip('no active agent assigned'); }
     await upsertContact(phone, s);
     let chatId: string | null = null;
+    const back = s.kind === 'text' && asksToStart(s.text) && !!(await prisma.whatsAppContact.count({ where: { phoneRowId: phone.id, waId: s.waId, optedOutAt: { not: null } } }));
+    if (back) await setMessageOptOut('whatsapp', phone.orgId, phone.id, s.waId, false);
     if (s.kind === 'unsupported') reply = UNSUPPORTED_REPLY;
+    else if (stop || back) {
+      reply = stop ? STOP_REPLY : START_REPLY;
+      chatId = (await prisma.customAgentChat.findFirst({ where: { channel: 'whatsapp', externalId: waExternalId(phone.id, s.waId), agent: { orgId: phone.orgId } }, orderBy: { updatedAt: 'desc' }, select: { id: true } }))?.id ?? null;
+      if (chatId) await appendMessages(chatId, [{ r: 'v', t: s.text, at: s.ts }, { r: 'a', t: reply, at: Date.now() }]);
+    }
     else if (!rateLimit(`was:${phone.id}:${s.waId}`, { maxRequests: 20, windowMs: 60_000 }).ok) return skip('rate limited');
     else {
       const ext = waExternalId(phone.id, s.waId);

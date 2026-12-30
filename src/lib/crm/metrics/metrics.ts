@@ -45,7 +45,7 @@ async function periodCounts(a: Actor, from: Date, to: Date) {
     prisma.crmConversation.count({ where: { orgId: o, handoffAt: between(from, to), ...ev } }),
     prisma.crmConversation.count({ where: { orgId: o, createdAt: between(from, to), contactId: { not: null }, ...ev } }),
     prisma.crmLead.count({ where: { ...aiLead(a), createdAt: between(from, to) } }),
-    prisma.crmAutomationSend.count({ where: { orgId: o, status: 'sent', sentAt: between(from, to) } }),
+    prisma.crmAutomationSend.count({ where: { orgId: o, status: 'sent', toEmail: { not: '' }, sentAt: between(from, to) } }),
     prisma.crmAutomationRun.count({ where: { orgId: o, enrolledAt: between(from, to) } }),
     prisma.crmAutomationRun.count({ where: { orgId: o, stopReason: 'replied', endedAt: between(from, to) } }),
     prisma.crmContact.count({ where: { orgId: o, emailOptOutAt: between(from, to) } }),
@@ -127,7 +127,7 @@ export async function dashboard(a: Actor, q: { preset?: unknown; from?: unknown;
         prisma.crmAppointment.count({ where: { orgId: o, status: 'pending_confirmation', startsAt: { gte: now } } }),
         prisma.crmAppointment.count({ where: { orgId: o, status: 'cancelled', updatedAt: between(f, t) } }),
         prisma.crmAppointment.count({ where: { orgId: o, status: 'no_show', startsAt: between(f, t) } }),
-        prisma.crmAutomationSend.count({ where: { orgId: o, status: 'sent', sentAt: between(f, t) } }),
+        prisma.crmAutomationSend.count({ where: { orgId: o, status: 'sent', toEmail: { not: '' }, sentAt: between(f, t) } }),
         prisma.crmAutomationSend.count({ where: { orgId: o, status: 'pending_approval' } }),
       ]);
       return { newLeads, newContacts, convs, handoffs, appts, pending, cancelled, noShow, emails, approvals };
@@ -137,7 +137,7 @@ export async function dashboard(a: Actor, q: { preset?: unknown; from?: unknown;
     prisma.crmLead.findMany({ where: lw({ createdAt: between(r.from, r.to) }), select: { createdAt: true }, take: CAP }),
     prisma.crmAppointment.findMany({ where: { orgId: o, startsAt: between(r.from, r.to), status: { not: 'requested' } }, select: { startsAt: true, endsAt: true, status: true, staffId: true, serviceName: true, source: true }, take: CAP }),
     prisma.crmConversation.findMany({ where: { orgId: o, createdAt: between(r.from, r.to), ...ev }, select: { createdAt: true }, take: CAP }),
-    prisma.crmAutomationSend.findMany({ where: { orgId: o, status: 'sent', sentAt: between(r.from, r.to) }, select: { sentAt: true }, take: CAP }),
+    prisma.crmAutomationSend.findMany({ where: { orgId: o, status: 'sent', toEmail: { not: '' }, sentAt: between(r.from, r.to) }, select: { sentAt: true }, take: CAP }),
     prisma.crmLead.groupBy({ by: ['source'], where: lw({ createdAt: between(r.from, r.to) }), _count: { _all: true } }),
     prisma.crmLead.groupBy({ by: ['status'], where: lw({ createdAt: between(r.from, r.to) }), _count: { _all: true } }),
     prisma.crmLead.count({ where: lw() }),

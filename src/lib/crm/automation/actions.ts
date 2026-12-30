@@ -6,12 +6,12 @@
 import { prisma } from '@/lib/prisma';
 import { logInteraction } from '../core/service';
 import { notify, notifyAssigned, whoFor } from '../core/notify';
-import { ACTION_MODES, type ActionConfig } from './constants';
+import { ACTION_MODES, MESSAGE_MODES, type ActionConfig } from './constants';
 import type { Prisma } from '@prisma/client';
 
 export const isAction = (mode: string): boolean => (ACTION_MODES as readonly string[]).includes(mode);
 /** Does this automation email anybody? If not, it needs no mailbox and no email address. */
-export const sendsEmail = (steps: { mode: string }[]) => steps.some((s) => !isAction(s.mode));
+export const sendsEmail = (steps: { mode: string }[]) => steps.some((s) => !isAction(s.mode) && !(MESSAGE_MODES as readonly string[]).includes(s.mode));
 
 type Run = Prisma.CrmAutomationRunGetPayload<object>;
 type Step = Prisma.CrmAutomationStepGetPayload<object>;
