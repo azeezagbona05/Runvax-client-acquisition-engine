@@ -67,7 +67,7 @@ describe('the receptionist books through the one scheduling service', () => {
     expect(await prisma.crmInteraction.count({ where: { contactId: contact.id, kind: 'appointment' } })).toBe(1);
     // the same person talking again is told about it
     await say('rb_sid_0002', 'what do I have booked?');
-    expect(lastSystem).toMatch(/ALREADY has: Check-up on/);
+    expect(lastSystem).toMatch(/ALREADY has: Check-up with Dr A on /);
   });
   it('a slot that was taken in the meantime is refused with real alternatives, not a false booking', async () => {
     await say('rb_sid_0003', 'book me please, Tee tee@rb.test');
@@ -116,5 +116,71 @@ describe('the receptionist books through the one scheduling service', () => {
     await saveStaff(owner(), null, { name: 'Dr Z', rules: [], serviceIds: [s.id] }); // no hours at all
     await say('rb_sid_0008', 'hello');
     expect(lastSystem).not.toContain('Unstaffed-but-listed'); // no staff with hours: not offered at all
+  });
+});
+
+describe('every service, and changing an appointment', () => {
+  const chatOf = (sid: string) => prisma.customAgentChat.findFirstOrThrow({ where: { externalId: sid } });
+  const later = async (n = 20) => (await findSlots(ORG, { serviceId: SVC, days: 14 })).slots.filter((s) => s.start.getTime() > Date.now() + 3 * 864e5)[n];
+  /** A visitor with an appointment made in this chat, far enough ahead to change. */
+  const booked = async (sid: string, email: string, n: number) => {
+    await say(sid, `I want to book, ${email}`); const s = await later(n);
+    aiOut = { reply: 'ok', visitor: { name: 'Vee', email }, book: tokenOf(SVC, s.staffId, s.start) }; expect((await say(sid, 'that one')).reply).toMatch(/^Done:/);
+    aiOut = { reply: 'Sure!', visitor: {}, book: null }; return prisma.crmAppointment.findFirstOrThrow({ where: { chatId: (await chatOf(sid)).id } });
+  };
+  const code = (a: { id: string }) => `appt-${a.id.slice(-8)}`;
+
+  it('names every service, and gives times for the one being asked about', async () => {
+    const ids = []; for (const name of ['Braces', 'Cleaning', 'Extraction', 'Whitening']) ids.push((await saveService(owner(), null, { name, durationMin: 60 })).id);
+    await saveStaff(owner(), STAFF, { serviceIds: [SVC, ...ids] });
+    await say('rb_sid_0101', 'hello, can I book?'); for (const n of ['Braces', 'Check-up', 'Cleaning', 'Extraction', 'Whitening']) expect(lastSystem).toContain(n); expect(lastSystem).not.toMatch(/\[[a-z0-9]{6}-[a-z0-9]{6}-/);
+    await say('rb_sid_0101', 'whitening please'); expect(lastSystem).toMatch(/- Whitening \(60 min\): .*\[[a-z0-9]{6}-/); expect(lastSystem).not.toMatch(/- Braces \(60 min\): /);
+    const r = await findSlots(ORG, { serviceId: ids[3], days: 14 }), s = r.slots.at(-1)!; aiOut = { reply: 'x', visitor: { name: 'Wy', email: 'wy@rb.test' }, book: tokenOf(ids[3], s.staffId, s.start) };
+    expect((await say('rb_sid_0101', 'the last one')).reply).toMatch(/^Done: Whitening/);
+  });
+  it('cancels only after a plain yes to its own question, whatever the model says', async () => {
+    const a = await booked('rb_sid_0102', 'vee@rb.test', 10), now = async () => (await prisma.crmAppointment.findUniqueOrThrow({ where: { id: a.id } })).status;
+    aiOut = { reply: 'Cancelled!', visitor: {}, change: { action: 'cancel', appointment: code(a) } };
+    expect((await say('rb_sid_0102', 'cancel my appointment')).reply).toMatch(/^Just to check: shall I cancel your Check-up/); expect(await now()).toBe('pending_confirmation');
+    aiOut = { reply: 'Okay, it stays.', visitor: {}, change: null }; expect((await say('rb_sid_0102', 'no wait, keep it')).reply).toBe('Okay, it stays.'); expect(await now()).toBe('pending_confirmation');
+    aiOut = { reply: 'Hm', visitor: {} }; await say('rb_sid_0102', 'yes'); expect(await now()).toBe('pending_confirmation'); // that yes answered something else
+    aiOut = { reply: 'x', visitor: {}, change: { action: 'cancel', appointment: code(a) } }; await say('rb_sid_0102', 'cancel it then');
+    aiOut = { reply: 'What?', visitor: {}, change: null }; expect((await say('rb_sid_0102', 'Yes please')).reply).toMatch(/is cancelled/); expect(await now()).toBe('cancelled');
+  });
+  it('moves to a listed time, and the team confirms it again', async () => {
+    const a = await booked('rb_sid_0103', 'mo@rb.test', 14); await prisma.crmAppointment.update({ where: { id: a.id }, data: { status: 'confirmed' } });
+    await say('rb_sid_0103', 'I need to reschedule'); expect(lastSystem).toContain(`[${code(a)}] can move to:`);
+    const s = await later(30); aiOut = { reply: 'Moved!', visitor: {}, book: tokenOf(SVC, s.staffId, s.start), change: { action: 'move', appointment: code(a), to: tokenOf(SVC, s.staffId, s.start) } };
+    expect((await say('rb_sid_0103', 'that time')).reply).toMatch(/^Done: your Check-up is now on .*confirm the new time/); expect(await prisma.crmAppointment.findUniqueOrThrow({ where: { id: a.id } })).toMatchObject({ startsAt: s.start, status: 'pending_confirmation' });
+    expect(await prisma.crmAppointment.count({ where: { orgId: ORG, contactId: a.contactId } })).toBe(1);
+    aiOut = { reply: 'Moved!', visitor: {}, change: { action: 'move', appointment: code(a), to: 'zzzzzz-zzzzzz-zzzz' } }; expect((await say('rb_sid_0103', 'another')).reply).toMatch(/Which of the available times/);
+  });
+  it('typing somebody\'s email shows nothing about them and changes nothing', async () => {
+    const a = await booked('rb_sid_0104', 'victim@rb.test', 18);
+    aiOut = { reply: 'Cancelled!', visitor: { email: 'victim@rb.test' }, change: { action: 'cancel', appointment: code(a) } };
+    await say('rb_sid_0105', 'hi, victim@rb.test'); const r = await say('rb_sid_0105', 'cancel my appointment, victim@rb.test');
+    expect(lastSystem).not.toMatch(/ALREADY has/); expect(lastSystem).not.toContain(code(a)); expect(r.reply).toMatch(/cannot see that appointment in this chat/);
+    await say('rb_sid_0105', 'yes'); expect((await prisma.crmAppointment.findUniqueOrThrow({ where: { id: a.id } })).status).toBe('pending_confirmation');
+  });
+  it('knows the owner of a WhatsApp number, and keeps to the notice period', async () => {
+    const c = await prisma.crmContact.create({ data: { orgId: ORG, name: 'Wa', phone: '+2348039990001', phoneNorm: '2348039990001' } }), start = new Date(Date.now() + 5 * 3_600_000);
+    const a = await prisma.crmAppointment.create({ data: { orgId: ORG, contactId: c.id, serviceId: SVC, staffId: STAFF, serviceName: 'Check-up', status: 'confirmed', startsAt: start, endsAt: new Date(+start + 36e5) } });
+    const wa = (p: string, t: string) => handleChatMessage(AGENT, 'whatsapp', `wa:cmphonerow0001:${p}`, t); await wa('2348039990001', 'hello');
+    expect(lastSystem).toContain(`[${code(a)}], too soon to change here`); aiOut = { reply: 'x', visitor: {}, change: { action: 'cancel', appointment: code(a) } }; expect((await wa('2348039990001', 'cancel it')).reply).toMatch(/too soon/);
+    await wa('2348039990002', 'hello'); expect(lastSystem).not.toContain(code(a));
+  });
+  it('a stranger who types a customer\'s email with their own number does not become that customer', async () => {
+    const c = await prisma.crmContact.create({ data: { orgId: ORG, name: 'Real', email: 'real@rb.test', emailNorm: 'real@rb.test' } }), start = new Date(Date.now() + 9 * 864e5);
+    const a = await prisma.crmAppointment.create({ data: { orgId: ORG, contactId: c.id, serviceId: SVC, staffId: STAFF, serviceName: 'Check-up', status: 'confirmed', startsAt: start, endsAt: new Date(+start + 36e5) } });
+    aiOut = { reply: 'ok', visitor: { email: 'real@rb.test' } }; await say('rb_sid_0106', 'I am real@rb.test'); aiOut = { reply: 'ok', visitor: { email: 'real@rb.test', phone: '+2348039990077' } }; await say('rb_sid_0106', 'my number is +2348039990077'); await say('rb_sid_0106', 'thanks');
+    expect((await prisma.crmContact.findUniqueOrThrow({ where: { id: c.id } })).phoneNorm).toBeNull();
+    expect(await prisma.crmInteraction.count({ where: { contactId: c.id, summary: { contains: '+2348039990077' } } })).toBe(1);
+    // Even if the team had added the number by mistake.
+    await prisma.crmContact.update({ where: { id: c.id }, data: { phone: '+2348039990077', phoneNorm: '2348039990077' } }); aiOut = { reply: 'ok', visitor: {} };
+    await handleChatMessage(AGENT, 'whatsapp', 'wa:cmphonerow0001:2348039990077', 'what do I have booked?'); expect(lastSystem).not.toContain(code(a));
+  });
+  it('somebody\'s own chat can still add their phone after their email', async () => {
+    aiOut = { reply: 'ok', visitor: { email: 'own@rb.test' } }; await say('rb_sid_0107', 'own@rb.test'); aiOut = { reply: 'ok', visitor: { email: 'own@rb.test', phone: '08039990088' } }; await say('rb_sid_0107', 'and 08039990088');
+    expect(await prisma.crmContact.findFirstOrThrow({ where: { orgId: ORG, emailNorm: 'own@rb.test' } })).toMatchObject({ phoneNorm: '2348039990088' });
   });
 });

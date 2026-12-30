@@ -37,7 +37,10 @@ describe('identity: one person, one contact', () => {
   it('the same person via email, then phone written differently, is one contact', async () => {
     const a = await resolveContact(ORG, { name: 'Ada Obi', email: 'Ada@Clinic.test' });
     const b = await resolveContact(ORG, { email: ' ada@clinic.test ' });
-    const c = await resolveContact(ORG, { name: 'Ada Obi', email: 'ada@clinic.test', phone: '0803 123 4567' });
+    // Typed by the public, a further phone is shown to the team but does not become hers; added by a team member, it does.
+    await resolveContact(ORG, { email: 'ada@clinic.test', phone: '0803 123 4567' });
+    expect((await prisma.crmContact.findUniqueOrThrow({ where: { id: a.contact.id } })).phoneNorm).toBeNull(); expect(await prisma.crmInteraction.count({ where: { contactId: a.contact.id, summary: { contains: '2348031234567' } } })).toBe(1);
+    const c = await resolveContact(ORG, { name: 'Ada Obi', email: 'ada@clinic.test', phone: '0803 123 4567', actorId: 'cc_owner' });
     const d = await resolveContact(ORG, { phone: '+234 803 123 4567' });
     expect(a.created).toBe(true);
     expect([b.created, c.created, d.created]).toEqual([false, false, false]);

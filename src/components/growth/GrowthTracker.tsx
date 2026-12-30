@@ -9,7 +9,7 @@ export default function GrowthTracker() {
   const last = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!pathname || last.current === pathname) return;
+    if (!pathname || last.current === pathname || pathname.startsWith('/book/')) return; // a customer's own link is private
     const load = last.current === null; // only the first one after a full page load is an arrival
     last.current = pathname;
     const q = new URLSearchParams(window.location.search);

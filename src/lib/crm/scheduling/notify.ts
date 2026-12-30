@@ -3,6 +3,7 @@ import { createTransporter } from '@/lib/email';
 import { escapeHtml } from '@/lib/agents/html';
 import { getAppName } from '@/lib/url';
 import { getSettings } from './service';
+import { manageUrl } from './manage';
 import { checkRecipient } from '@/lib/acquisition/recipientGuard';
 import { loadOrgMailbox } from '@/lib/org/integrations';
 
@@ -39,19 +40,19 @@ const send = async (to: string | null | undefined, subject: string, html: string
   if (!to || !canSend()) return false;
   try { await createTransporter().sendMail({ from: from(), to, subject, html, ...(replyTo ? { replyTo } : {}) }); return true; } catch { return false; }
 };
-const wrap = (title: string, lines: string[]) => `<div style="font-family:system-ui,sans-serif;max-width:520px"><h2 style="margin:0 0 10px">${escapeHtml(title)}</h2>${lines.map((l) => `<p style="margin:6px 0">${escapeHtml(l)}</p>`).join('')}</div>`;
+const wrap = (title: string, lines: string[], link?: string) => `<div style="font-family:system-ui,sans-serif;max-width:520px"><h2 style="margin:0 0 10px">${escapeHtml(title)}</h2>${lines.map((l) => `<p style="margin:6px 0">${escapeHtml(l)}</p>`).join('')}${link ? `<p style="margin:14px 0 6px"><a href="${escapeHtml(link)}">Change or cancel this appointment</a></p>` : ''}</div>`;
 
 /** Customer confirmation or "we received your request", plus a heads-up to the staff member. Best effort: a mail failure never affects the booking. */
 export async function notifyBooked(id: string) {
   const c = await ctx(id); if (!c) return;
   const biz = c.org?.name ?? 'the team', t = when(c.startsAt, c.tz), svc = c.a.serviceName ?? 'appointment';
   const confirmed = c.a.status === 'confirmed';
-  await sendCustomer(c.org?.createdById, c.contact?.email, confirmed ? `Your appointment is confirmed: ${t}` : `We received your appointment request: ${t}`, wrap(confirmed ? 'Your appointment is confirmed' : 'We received your request', [`${svc}${c.staff ? ` with ${c.staff.name}` : ''}`, t, confirmed ? `See you then. ${c.replyTo ? `If you need to change it, just reply to this email or contact ${biz}.` : `If you need to change it, contact ${biz}.`}` : `${biz} will confirm shortly. You will get another email once it is confirmed.`]), c.replyTo);
+  await sendCustomer(c.org?.createdById, c.contact?.email, confirmed ? `Your appointment is confirmed: ${t}` : `We received your appointment request: ${t}`, wrap(confirmed ? 'Your appointment is confirmed' : 'We received your request', [`${svc}${c.staff ? ` with ${c.staff.name}` : ''}`, t, confirmed ? `See you then. ${c.replyTo ? `If you need to change it, just reply to this email or contact ${biz}.` : `If you need to change it, contact ${biz}.`}` : `${biz} will confirm shortly. You will get another email once it is confirmed.`], manageUrl(c.a)), c.replyTo);
   await send(c.staffEmail, `${confirmed ? 'New appointment' : 'Appointment to confirm'}: ${c.contact?.name ?? 'a customer'}, ${t}`, wrap(confirmed ? 'New appointment booked' : 'Please confirm this appointment', [`${c.contact?.name ?? 'A customer'} · ${svc}`, t, c.a.source === 'ai_receptionist' ? 'Booked by the AI Receptionist.' : '']));
 }
 export async function notifyConfirmed(id: string) {
   const c = await ctx(id); if (!c) return;
-  await sendCustomer(c.org?.createdById, c.contact?.email, `Your appointment is confirmed: ${when(c.startsAt, c.tz)}`, wrap('Your appointment is confirmed', [`${c.a.serviceName ?? 'Appointment'}${c.staff ? ` with ${c.staff.name}` : ''}`, when(c.startsAt, c.tz)]), c.replyTo);
+  await sendCustomer(c.org?.createdById, c.contact?.email, `Your appointment is confirmed: ${when(c.startsAt, c.tz)}`, wrap('Your appointment is confirmed', [`${c.a.serviceName ?? 'Appointment'}${c.staff ? ` with ${c.staff.name}` : ''}`, when(c.startsAt, c.tz)], manageUrl(c.a)), c.replyTo);
 }
 export async function notifyCancelled(id: string) {
   const c = await ctx(id); if (!c) return;
@@ -62,8 +63,9 @@ export async function notifyCancelled(id: string) {
 export async function notifyRescheduled(id: string) {
   const c = await ctx(id); if (!c) return;
   const t = when(c.startsAt, c.tz);
-  await sendCustomer(c.org?.createdById, c.contact?.email, `Your appointment moved to ${t}`, wrap('Appointment rescheduled', [`${c.a.serviceName ?? 'Appointment'}${c.staff ? ` with ${c.staff.name}` : ''}`, `New time: ${t}`]), c.replyTo);
-  await send(c.staffEmail, `Rescheduled: ${c.contact?.name ?? 'customer'}, now ${t}`, wrap('Appointment rescheduled', [`${c.contact?.name ?? 'A customer'} · ${c.a.serviceName ?? ''}`, `New time: ${t}`]));
+  const sure = c.a.status === 'confirmed';
+  await sendCustomer(c.org?.createdById, c.contact?.email, sure ? `Your appointment moved to ${t}` : `We received your new time: ${t}`, wrap(sure ? 'Appointment rescheduled' : 'We received your new time', [`${c.a.serviceName ?? 'Appointment'}${c.staff ? ` with ${c.staff.name}` : ''}`, `New time: ${t}`, sure ? '' : `${c.org?.name ?? 'The team'} will confirm it shortly.`].filter(Boolean), manageUrl(c.a)), c.replyTo);
+  await send(c.staffEmail, `Rescheduled: ${c.contact?.name ?? 'customer'}, now ${t}`, wrap(sure ? 'Appointment rescheduled' : 'Please confirm this new time', [`${c.contact?.name ?? 'A customer'} · ${c.a.serviceName ?? ''}`, `New time: ${t}`]));
 }
 
 /** Reminders for confirmed appointments that start within each organization's reminder window and have not been reminded. Marks each as sent only when an email went out. */
@@ -76,7 +78,7 @@ export async function sendDueReminders(now = new Date(), cap = 200): Promise<{ s
     if (!cache.has(a.orgId)) cache.set(a.orgId, (await getSettings(a.orgId)).reminderHoursBefore);
     if (a.startsAt!.getTime() - now.getTime() > cache.get(a.orgId)! * 3_600_000) { skipped++; continue; }
     const c = await ctx(a.id);
-    const ok = await sendCustomer(c?.org?.createdById, c?.contact?.email, `Reminder: your appointment on ${c ? when(c.startsAt, c.tz) : ''}`, wrap('Appointment reminder', [`${a.serviceName ?? 'Appointment'}${c?.staff ? ` with ${c.staff.name}` : ''}`, c ? when(c.startsAt, c.tz) : '', c?.replyTo ? 'Reply to this email if you need to change it.' : `Contact ${c?.org?.name ?? 'us'} if you need to change it.`]), c?.replyTo);
+    const ok = await sendCustomer(c?.org?.createdById, c?.contact?.email, `Reminder: your appointment on ${c ? when(c.startsAt, c.tz) : ''}`, wrap('Appointment reminder', [`${a.serviceName ?? 'Appointment'}${c?.staff ? ` with ${c.staff.name}` : ''}`, c ? when(c.startsAt, c.tz) : '', c?.replyTo ? 'Reply to this email if you need to change it.' : `Contact ${c?.org?.name ?? 'us'} if you need to change it.`], manageUrl(a)), c?.replyTo);
     if (ok) { await prisma.crmAppointment.update({ where: { id: a.id }, data: { reminderSentAt: new Date() } }); sent++; } else skipped++;
   }
   return { sent, skipped };

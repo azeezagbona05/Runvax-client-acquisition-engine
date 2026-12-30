@@ -21,8 +21,15 @@ export const CHANNEL_NAME: Record<Channel, string> = { whatsapp: 'WhatsApp', tel
 export interface Route { chatId: string; externalId: string; phone: string | null; connectionId: string | null }
 export type Reach = { route: Route; why?: undefined } | { route?: undefined; why: 'no_chat' | 'opted_out' | 'blocked' | 'team_handling' | 'window_closed' | 'not_connected' };
 
+/** Has the team recorded that this customer wants no automatic messages there? */
+const chatOff = async (orgId: string, contactId: string, channel: Channel) => {
+  const c = await prisma.crmContact.findFirst({ where: { id: contactId, orgId }, select: { whatsappOptOutAt: true, telegramOptOutAt: true } });
+  return !!(channel === 'whatsapp' ? c?.whatsappOptOutAt : c?.telegramOptOutAt);
+};
+
 /** Can this customer be messaged there now, and through which conversation? Asked before a message is drafted and again before it is sent. */
 export async function findRoute(orgId: string, contactId: string, channel: Channel, o: { template?: boolean; now?: Date } = {}): Promise<Reach> {
+  if (await chatOff(orgId, contactId, channel)) return { why: 'opted_out' };
   const convs = await prisma.crmConversation.findMany({ where: { orgId, contactId, channel }, orderBy: [{ lastVisitorAt: 'desc' }, { createdAt: 'desc' }], take: 20, select: { chatId: true, status: true, takeoverBy: true } });
   if (!convs.length) return { why: 'no_chat' };
   const ext = new Map((await prisma.customAgentChat.findMany({ where: { id: { in: convs.map((c) => c.chatId) }, agent: { orgId } }, select: { id: true, externalId: true } })).map((c) => [c.id, c.externalId]));
@@ -88,6 +95,49 @@ export async function channelReady(orgId: string, channel: Channel): Promise<boo
 export const asksToStop = (text: string) => /^\s*(\/stop\b[^]*|(stop|unsubscribe|opt[\s-]?out)\s*[.!]*\s*)$/i.test(text);
 export const asksToStart = (text: string) => /^\s*(\/start\b[^]*|start\s*[.!]*\s*)$/i.test(text);
 
+/** End the open automations that would reach this customer there, and drop what is still waiting to go. Automations that do not use that channel carry on. */
+export async function stopChannelRuns(orgId: string, contactId: string, channel: Channel | 'email'): Promise<void> {
+  const uses = channel === 'email' ? { in: ['template', 'ai'] } : channel;
+  const runs = (await prisma.crmAutomationRun.findMany({ where: { orgId, contactId, status: { in: ['active', 'paused'] }, automation: { steps: { some: { mode: uses } } } }, select: { id: true } })).map((r) => r.id);
+  await prisma.crmAutomationRun.updateMany({ where: { id: { in: runs }, status: { in: ['active', 'paused'] } }, data: { status: 'stopped', stopReason: 'opted_out', endedAt: new Date(), nextAt: null } });
+  // An email has no channel on its row.
+  await prisma.crmAutomationSend.updateMany({ where: { orgId, contactId, status: { in: ['pending_approval', 'scheduled'] }, OR: [{ runId: { in: runs } }, { channel: channel === 'email' ? null : channel }] }, data: { status: 'skipped', skipReason: 'opted_out' } });
+}
+
+/** The numbers or bots of this organization a contact has written to on that channel. */
+async function chatPeople(orgId: string, contactId: string, channel: Channel) {
+  const convs = await prisma.crmConversation.findMany({ where: { orgId, contactId, channel }, select: { chatId: true } });
+  const chats = await prisma.customAgentChat.findMany({ where: { id: { in: convs.map((c) => c.chatId) }, channel, agent: { orgId } }, select: { externalId: true } });
+  return chats.flatMap((c) => {
+    const wa = channel === 'whatsapp' ? parseWaExternalId(c.externalId) : null, tg = channel === 'telegram' ? parseTgExternalId(c.externalId) : null;
+    return wa ? [{ row: wa.phoneRowId, person: wa.waId }] : tg ? [{ row: tg.botId, person: tg.chatId }] : [];
+  });
+}
+
+export interface ChatChoice { off: boolean; since: Date | null; /** The customer sent STOP there. */ byCustomer: boolean; /** They have written to the business there, so it could reach them. */ known: boolean }
+export async function chatChoice(orgId: string, contactId: string, channel: Channel): Promise<ChatChoice> {
+  const [c, people] = await Promise.all([prisma.crmContact.findFirst({ where: { id: contactId, orgId }, select: { whatsappOptOutAt: true, telegramOptOutAt: true } }), chatPeople(orgId, contactId, channel)]);
+  const stopped = !people.length ? null : channel === 'whatsapp'
+    ? await prisma.whatsAppContact.findFirst({ where: { orgId, optedOutAt: { not: null }, OR: people.map((p) => ({ phoneRowId: p.row, waId: p.person })) }, select: { optedOutAt: true } })
+    : await prisma.telegramContact.findFirst({ where: { orgId, optedOutAt: { not: null }, OR: people.map((p) => ({ botId: p.row, telegramUserId: p.person })) }, select: { optedOutAt: true } });
+  const mine = (channel === 'whatsapp' ? c?.whatsappOptOutAt : c?.telegramOptOutAt) ?? null;
+  return { off: !!mine || !!stopped, since: stopped?.optedOutAt ?? mine, byCustomer: !!stopped, known: people.length > 0 };
+}
+
+/** The team records a customer's choice for one chat channel. Switching it back on also lifts their earlier STOP, so it is only for when they have asked. */
+export async function setChatChoice(orgId: string, contactId: string, channel: Channel, optedOut: boolean, actorId: string | null): Promise<void> {
+  const before = await chatChoice(orgId, contactId, channel), col = `${channel}OptOutAt` as const;
+  if (before.off !== optedOut) {
+    await prisma.crmContact.updateMany({ where: { id: contactId, orgId }, data: { [col]: optedOut ? new Date() : null } });
+    if (!optedOut) for (const p of await chatPeople(orgId, contactId, channel)) {
+      if (channel === 'whatsapp') await prisma.whatsAppContact.updateMany({ where: { orgId, phoneRowId: p.row, waId: p.person }, data: { optedOutAt: null } });
+      else await prisma.telegramContact.updateMany({ where: { orgId, botId: p.row, telegramUserId: p.person }, data: { optedOutAt: null } });
+    }
+    await logInteraction(prisma, { orgId, contactId, kind: 'optout', summary: optedOut ? `Automatic ${CHANNEL_NAME[channel]} messages were switched off by your team.` : `Automatic ${CHANNEL_NAME[channel]} messages were switched back on by your team (the customer asked to hear from you again).`, actorId });
+  }
+  if (optedOut) await stopChannelRuns(orgId, contactId, channel);
+}
+
 /** Remember it for this person on this number or bot, and end the automations that would message them there. Answering their own messages is not affected. */
 export async function setMessageOptOut(channel: Channel, orgId: string, row: string, person: string, optedOut: boolean): Promise<void> {
   const data = { optedOutAt: optedOut ? new Date() : null }, was = optedOut ? { optedOutAt: null } : { optedOutAt: { not: null } };
@@ -97,11 +147,9 @@ export async function setMessageOptOut(channel: Channel, orgId: string, row: str
   const chats = await prisma.customAgentChat.findMany({ where: { channel, externalId: `${channel === 'whatsapp' ? 'wa' : 'tg'}:${row}:${person}`, agent: { orgId } }, select: { id: true } });
   const convs = await prisma.crmConversation.findMany({ where: { orgId, chatId: { in: chats.map((c) => c.id) }, contactId: { not: null } }, select: { contactId: true } });
   for (const contactId of Array.from(new Set(convs.map((c) => c.contactId!)))) {
-    if (optedOut) {
-      const runs = (await prisma.crmAutomationRun.findMany({ where: { orgId, contactId, status: { in: ['active', 'paused'] }, automation: { steps: { some: { mode: channel } } } }, select: { id: true } })).map((r) => r.id);
-      await prisma.crmAutomationRun.updateMany({ where: { id: { in: runs }, status: { in: ['active', 'paused'] } }, data: { status: 'stopped', stopReason: 'opted_out', endedAt: new Date(), nextAt: null } });
-      await prisma.crmAutomationSend.updateMany({ where: { orgId, contactId, status: { in: ['pending_approval', 'scheduled'] }, OR: [{ runId: { in: runs } }, { channel }] }, data: { status: 'skipped', skipReason: 'opted_out' } });
-    }
+    if (optedOut) await stopChannelRuns(orgId, contactId, channel);
+    // Asking to hear from the business again lifts what the team had recorded too.
+    else await prisma.crmContact.updateMany({ where: { id: contactId, orgId }, data: { [`${channel}OptOutAt`]: null } });
     if (changed.count) await logInteraction(prisma, { orgId, contactId, kind: 'optout', summary: optedOut ? `Asked on ${CHANNEL_NAME[channel]} for no more automatic messages. They have stopped.` : `Asked on ${CHANNEL_NAME[channel]} to hear from you again.` });
   }
   if (changed.count) await recordAuditSafe(prisma, { orgId, actorType: 'system', action: optedOut ? 'crm.messages.opted_out' : 'crm.messages.opted_in', targetType: `${channel}_contact`, targetId: row, meta: { channel } });

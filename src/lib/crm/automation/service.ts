@@ -5,7 +5,7 @@ import { atLeast } from '@/lib/org/roles';
 import { visibleContacts, type Actor, CrmError, canSeeAll, logInteraction } from '../core/service';
 import { cleanText } from '../core/normalize';
 import { isAction, sendsEmail } from './actions';
-import { channelReady, channelsOf, CHANNEL_NAME, findRoute, isMessage, usableTemplate, type Channel } from './messages';
+import { channelReady, channelsOf, chatChoice, setChatChoice, CHANNEL_NAME, findRoute, isMessage, usableTemplate, type Channel } from './messages';
 import { listOrgTemplates } from '@/lib/whatsapp/templates';
 import { isPriority } from '../core/normalize';
 import { type ActionConfig, type MessageConfig, KINDS, TRIGGERS, STOP_RULES, PRESET_STOP, LIMITS, isTrigger, type Kind } from './constants';
@@ -215,8 +215,8 @@ export async function enrolManually(a: Actor, automationId: string, contactId: s
   const c = await prisma.crmContact.findFirst({ where: { id: contactId, orgId: a.orgId, deletedAt: null }, select: { email: true, emailOptOutAt: true } });
   if (!c) throw new CrmError(404, 'Contact not found');
   const channels = channelsOf(au.steps);
-  if (channels.length && (c.emailOptOutAt || (c.email && await isOptedOut({ orgId: a.orgId }, c.email)))) throw new CrmError(409, 'This contact asked not to be contacted automatically.');
-  if (channels.length && !(sendsEmail(au.steps) && c.email)) {
+  const noEmail = !!c.emailOptOutAt || (!!c.email && await isOptedOut({ orgId: a.orgId }, c.email));
+  if (channels.length && !(sendsEmail(au.steps) && c.email && !noEmail)) {
     const ways = await Promise.all(channels.map((ch) => findRoute(a.orgId, contactId, ch, { template: true })));
     if (ways.every((w) => w.why === 'no_chat' || w.why === 'opted_out' || w.why === 'blocked')) throw new CrmError(409, ways.some((w) => w.why !== 'no_chat') ? 'This contact asked for no automatic messages there.' : `This contact has not written to you on ${channels.map((ch) => CHANNEL_NAME[ch]).join(' or ')}.`);
   }
@@ -253,11 +253,21 @@ export async function decideSend(a: Actor, sendId: string, d: { action: 'approve
   return { status: r === 'sent' ? ('sent' as const) : ('scheduled' as const) };
 }
 
-export async function setContactOptOut(a: Actor, contactId: string, optedOut: boolean) {
+/** What a customer has agreed to on each channel. */
+export async function contactChoices(orgId: string, contactId: string) {
+  const c = await prisma.crmContact.findFirst({ where: { id: contactId, orgId }, select: { email: true, emailOptOutAt: true } });
+  const elsewhere = !!c?.email && !c.emailOptOutAt && (await isOptedOut({ orgId }, c.email)); // unsubscribed from a campaign
+  const [whatsapp, telegram] = await Promise.all([chatChoice(orgId, contactId, 'whatsapp'), chatChoice(orgId, contactId, 'telegram')]);
+  return { email: { off: !!c?.emailOptOutAt || elsewhere, since: c?.emailOptOutAt ?? null, byCustomer: elsewhere, known: !!c?.email }, whatsapp, telegram };
+}
+
+export async function setContactOptOut(a: Actor, contactId: string, optedOut: boolean, channel: Channel | 'email' = 'email') {
   agentUp(a);
-  if (!optedOut && !atLeast(a.role, 'manager')) throw new CrmError(403, 'Only managers and above can switch automated email back on for someone who unsubscribed.');
+  if (!optedOut && !atLeast(a.role, 'manager')) throw new CrmError(403, 'Only managers and above can switch automatic messages back on for someone who said no.');
   const vis = await visibleContactIds(a); if (vis && !vis.includes(contactId)) throw new CrmError(404, 'Contact not found');
-  if (!(await setEmailOptOut(a.orgId, contactId, optedOut, a.userId, 'staff'))) throw new CrmError(404, 'Contact not found');
+  if (!(await prisma.crmContact.count({ where: { id: contactId, orgId: a.orgId, deletedAt: null } }))) throw new CrmError(404, 'Contact not found');
+  if (channel === 'email') await setEmailOptOut(a.orgId, contactId, optedOut, a.userId, 'staff');
+  else await setChatChoice(a.orgId, contactId, channel, optedOut, a.userId);
 }
 
 export async function automationSummary(orgId: string) {

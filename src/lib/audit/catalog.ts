@@ -98,7 +98,7 @@ export const ACTIONS_CATALOG: Record<string, Def> = {
   'agent.task.completed': d('agents', 'Agent completed a task'), 'agent.task.failed': d('agents', 'Agent task failed'),
   'agent.lead.qualified': d('agents', 'Lead qualified'), 'agent.conversation.handled': d('agents', 'Customer conversation handled'), 'agent.handover': d('agents', 'Handed the conversation to a person'),
   'agent.enquiry.received': d('agents', 'New enquiry received'), 'agent.lead.captured': d('agents', 'Lead information captured'),
-  'agent.appointment.requested': d('agents', 'Appointment requested'), 'agent.appointment.booked': d('agents', 'Appointment booked'),
+  'agent.appointment.requested': d('agents', 'Appointment requested'), 'agent.appointment.booked': d('agents', 'Appointment booked'), 'agent.appointment.moved': d('agents', 'Appointment moved'), 'agent.appointment.cancelled': d('agents', 'Appointment cancelled'),
   'agent.followup.scheduled': d('agents', 'Follow-up scheduled'), 'agent.followup.sent': d('agents', 'Follow-up sent'), 'agent.followup.stopped': d('agents', 'Follow-up stopped'), 'agent.customer.replied': d('agents', 'Customer replied'),
   'agent.search.started': d('agents', 'Prospect search started'), 'agent.companies.discovered': d('agents', 'Companies discovered'), 'agent.decision_makers.found': d('agents', 'Decision-makers identified'),
   'agent.enrichment.completed': d('agents', 'Email enrichment completed'), 'agent.verification.completed': d('agents', 'Email verification completed'), 'agent.prospects.saved': d('agents', 'Prospects saved'),

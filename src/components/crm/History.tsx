@@ -7,7 +7,7 @@ export interface Appt { id: string; contactId?: string; serviceName: string | nu
 export interface Conv { id: string; contactId?: string | null; channel: string; agentName: string | null; status: string; lastMessageAt: string; handoffAt: string | null }
 export interface Event { id: string; kind: string; summary: string; body?: string | null; occurredAt: string; actorId: string | null; contactId?: string }
 export const words = (k: string) => (k.charAt(0).toUpperCase() + k.slice(1)).replace(/_/g, ' ');
-const KIND: Record<string, string> = { note: 'Note', call: 'Call', email: 'Email', chat: 'Conversation', appointment: 'Appointment', follow_up: 'Follow-up', automation: 'Automated email', reply: 'Reply', optout: 'Email preference', task: 'Task', status_change: 'Change', merge: 'Merge', system: 'Activity', enquiry: 'Enquiry' };
+const KIND: Record<string, string> = { note: 'Note', call: 'Call', email: 'Email', chat: 'Conversation', appointment: 'Appointment', follow_up: 'Follow-up', automation: 'Automated email', reply: 'Reply', optout: 'Message preference', task: 'Task', status_change: 'Change', merge: 'Merge', system: 'Activity', enquiry: 'Enquiry' };
 /** `who` names the person each row is about, on screens that cover several people. */
 type Who = (contactId: string | null | undefined) => string;
 

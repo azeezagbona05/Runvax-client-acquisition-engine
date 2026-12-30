@@ -87,7 +87,7 @@ export async function syncChatToCrm(agent: CustomAgent, chat: Pick<CustomAgentCh
     // An Internal Knowledge Agent talks to the team, so an address typed to it is not a customer's.
     const internal = (agent.config as { template?: unknown } | null)?.template === 'internal';
     if (!internal && (v.email || v.phone || wa)) {
-      const r = await recordEnquiry(orgId, { name: v.name || tg?.name || wa?.name || undefined, email: v.email, phone: v.phone || wa?.phone, company: v.company, service: v.need, summary: v.need, source: wa ? 'whatsapp' : studio ? 'telegram' : 'ai_receptionist', sourceRef: chat.id, continuing: true, quiet: ev.quiet }).catch(() => null);
+      const r = await recordEnquiry(orgId, { name: v.name || tg?.name || wa?.name || undefined, email: v.email, phone: v.phone || wa?.phone, verifiedPhone: wa?.phone, company: v.company, service: v.need, summary: v.need, source: wa ? 'whatsapp' : studio ? 'telegram' : 'ai_receptionist', sourceRef: chat.id, continuing: true, quiet: ev.quiet }).catch(() => null);
       if (r) { contactId = r.contactId; leadId = r.leadId; await keepAnswers(orgId, leadId, answersIn(v.answers)); }
     }
     const now = new Date();

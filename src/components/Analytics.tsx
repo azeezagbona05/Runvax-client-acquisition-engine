@@ -11,7 +11,7 @@ import { usePathname } from 'next/navigation';
 export default function Analytics() {
   const gaId = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
   const pathname = usePathname();
-  if (!gaId || pathname?.startsWith('/c/')) return null;
+  if (!gaId || pathname?.startsWith('/c/') || pathname?.startsWith('/book/')) return null;
 
   return (
     <>

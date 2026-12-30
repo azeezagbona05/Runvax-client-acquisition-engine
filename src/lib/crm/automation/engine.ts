@@ -12,7 +12,7 @@ import { renderTemplate, buildEmail, draftWithAi, type Vars } from './compose';
 import { unsubUrl } from './optout';
 import { recordAuditSafe } from '@/lib/audit/service';
 import { isAction, performAction, sendsEmail } from './actions';
-import { channelsOf, CHANNEL_NAME, fillTemplate, findRoute, isMessage, sendMessage, usableTemplate, type Channel } from './messages';
+import { channelsOf, chatChoice, CHANNEL_NAME, fillTemplate, findRoute, isMessage, sendMessage, usableTemplate, type Channel } from './messages';
 import { appendMessages } from '../core/conversations';
 
 /** An automation did something. The workflow is the actor (not the person who built it); one event per fact, safe to repeat. Never throws. */
@@ -42,8 +42,12 @@ const bounced = async (orgId: string, email: string) => !!(await prisma.crmAutom
 async function emailable(orgId: string, c: { email: string | null; emailOptOutAt: Date | null }) {
   return !!c.email && !c.emailOptOutAt && !(await isOptedOut({ orgId }, c.email)) && !(await bounced(orgId, c.email));
 }
-/** Someone who unsubscribed is left alone on every channel. */
-const saidNo = async (orgId: string, c: { email: string | null; emailOptOutAt: Date | null }) => !!c.emailOptOutAt || (!!c.email && (await isOptedOut({ orgId }, c.email)));
+/** The customer turned off every channel this automation would use. Each step still checks its own. */
+async function allOff(orgId: string, contactId: string, steps: { mode: string }[], c: { email: string | null; emailOptOutAt: Date | null }) {
+  if (sendsEmail(steps) && !(c.emailOptOutAt || (c.email && (await isOptedOut({ orgId }, c.email))))) return false;
+  for (const ch of channelsOf(steps)) if (!(await chatChoice(orgId, contactId, ch)).off) return false;
+  return true;
+}
 
 /**
  * Can this automation run for this person? One that only emails needs somebody who can be emailed. With WhatsApp or Telegram steps each step checks for itself,
@@ -52,7 +56,7 @@ const saidNo = async (orgId: string, c: { email: string | null; emailOptOutAt: D
 async function eligible(orgId: string, contactId: string, steps: { mode: string }[]) {
   const c = await prisma.crmContact.findFirst({ where: { id: contactId, orgId, deletedAt: null, mergedIntoId: null }, select: { id: true, email: true, emailOptOutAt: true } });
   if (!c) return false;
-  if (channelsOf(steps).length) return !(await saidNo(orgId, c));
+  if (channelsOf(steps).length) return !(await allOff(orgId, c.id, steps, c));
   return !sendsEmail(steps) || emailable(orgId, c);
 }
 
@@ -99,7 +103,7 @@ export async function stopReason(run: Run, auto: Pick<Auto, 'stopOn' | 'trigger'
   const c = await prisma.crmContact.findFirst({ where: { id: run.contactId, orgId: run.orgId }, select: { email: true, emailOptOutAt: true, deletedAt: true, mergedIntoId: true, status: true, convertedAt: true } });
   if (!c || c.deletedAt || c.mergedIntoId) return 'contact_gone';
   // Work inside the CRM goes ahead whether or not the customer can be emailed.
-  if (auto.steps && channelsOf(auto.steps).length) { if (await saidNo(run.orgId, c)) return 'opted_out'; }
+  if (auto.steps && channelsOf(auto.steps).length) { if (await allOff(run.orgId, run.contactId, auto.steps, c)) return 'opted_out'; }
   else if (!auto.steps || sendsEmail(auto.steps)) {
     if (c.emailOptOutAt) return 'opted_out';
     if (!c.email) return 'no_email';
@@ -184,7 +188,7 @@ async function prepareStep(run: Run, auto: Auto): Promise<'drafted' | 'ended' | 
   if (await prisma.crmAutomationSend.findUnique({ where: { runId_stepPosition: { runId: run.id, stepPosition: step.position } }, select: { id: true } })) return 'waiting';
 
   const [contact, org, lead, appt, settings] = await Promise.all([
-    prisma.crmContact.findFirst({ where: { id: run.contactId, orgId: run.orgId }, select: { name: true, email: true } }),
+    prisma.crmContact.findFirst({ where: { id: run.contactId, orgId: run.orgId }, select: { name: true, email: true, emailOptOutAt: true } }),
     prisma.organization.findUnique({ where: { id: run.orgId }, select: { name: true } }),
     run.leadId ? prisma.crmLead.findFirst({ where: { id: run.leadId, orgId: run.orgId }, select: { service: true, summary: true } }) : null,
     run.appointmentId ? prisma.crmAppointment.findFirst({ where: { id: run.appointmentId, orgId: run.orgId } }) : null,
@@ -193,6 +197,7 @@ async function prepareStep(run: Run, auto: Auto): Promise<'drafted' | 'ended' | 
   const channel = isMessage(step.mode) ? step.mode : null, mixed = channelsOf(auto.steps).length > 0;
   if (!contact) { await endRun(run, 'stopped', 'contact_gone'); return 'ended'; }
   if (!channel && !contact.email) { if (mixed) return passOver(run, auto, step.position, { subject: step.subject, reason: 'no_email' }); await endRun(run, 'stopped', 'no_email'); return 'ended'; }
+  if (!channel && mixed && (contact.emailOptOutAt || (await isOptedOut({ orgId: run.orgId }, contact.email!)))) return passOver(run, auto, step.position, { subject: step.subject, reason: 'opted_out' });
   if (!channel && mixed && (await bounced(run.orgId, contact.email!))) return passOver(run, auto, step.position, { subject: step.subject, reason: 'bounced' });
   const staff = appt?.staffId ? await prisma.crmStaff.findFirst({ where: { id: appt.staffId, orgId: run.orgId }, select: { name: true } }) : null;
   const business = org?.name ?? 'our team';
@@ -277,6 +282,8 @@ export async function deliverSend(sendId: string, deps: DeliverDeps = {}): Promi
   const owner = await ownerOf(run.orgId);
   if (!owner) { await release('scheduled', { error: 'The organization has no owner to check recipients against.' }); return 'held'; }
   if (send.channel && isMessage(send.channel)) return deliverMessage(send, send.channel, run, auto, owner, now);
+  // In an automation that also uses chat, an unsubscribe since this was written ends the emails, not the rest.
+  if (channelsOf(auto.steps).length && (await isOptedOut({ orgId: run.orgId }, send.toEmail))) { await release('skipped', { skipReason: 'opted_out' }); await advance(run, auto.steps); return 'skipped'; }
   const verdict = await checkRecipient(owner, { email: send.toEmail, orgId: run.orgId });
   if (!verdict.allowed) return skipAndStop('recipient_blocked');
   const mb = await loadOrgMailbox(run.orgId);
@@ -355,7 +362,7 @@ async function scanInactive(now: Date, cap = 100): Promise<number> {
     const channels = channelsOf(a.steps), emailOnly = !channels.length && sendsEmail(a.steps);
     // Somebody who has never written there cannot be messaged, so only people with a chat (or, when it also emails, an address) are taken in.
     const chatted = channels.length ? (await prisma.crmConversation.findMany({ where: { orgId: a.orgId, channel: { in: channels }, contactId: { not: null } }, distinct: ['contactId'], orderBy: { lastVisitorAt: 'desc' }, take: 5000, select: { contactId: true } })).map((c) => c.contactId!) : [];
-    const reachable = !channels.length ? {} : { emailOptOutAt: null, AND: [{ OR: [{ id: { in: chatted } }, ...(sendsEmail(a.steps) ? [{ emailNorm: { not: null } }] : [])] }] };
+    const reachable = !channels.length ? {} : { AND: [{ OR: [...channels.map((ch) => ({ id: { in: chatted }, [`${ch}OptOutAt`]: null })), ...(sendsEmail(a.steps) ? [{ emailNorm: { not: null }, emailOptOutAt: null }] : [])] }] };
     let n = 0, after: string | undefined;
     for (let page = 0; page < 10 && n < share; page++) {
       const leads: { id: string; contactId: string }[] = await prisma.crmLead.findMany({
