@@ -28,6 +28,8 @@ jobs:
       - run: npm ci
       - run: npx prisma generate
       - run: npm run typecheck
+      - name: Browser for the form-executor tests
+        run: npx playwright install --with-deps chromium
       - run: npm test
       - run: npx prisma db push --skip-generate
       - name: Seed the billing plans (they live in migration 65)
