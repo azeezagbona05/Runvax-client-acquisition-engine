@@ -28,14 +28,28 @@ const mailbox = (out: string[]) => ({ fromAddress: 'me@x.test', sender: { name: 
 const mkCampaign = (userId: string, orgId: string | null, extra: object = {}) => prisma.outreachCampaign.create({ data: { userId, orgId, name: 'C', subject: 's', body: 'b', status: 'running', startedAt: new Date(), ...extra } });
 const mkLead = (campaignId: string, userId: string, email: string) => prisma.outreachLead.create({ data: { campaignId, userId, email, token: `tok_${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`.slice(0, 32) } });
 
-beforeEach(async () => {
+/** Removes only what this file made: the database is shared with the other suites. The cron test needs no other campaigns. */
+async function clean() {
+  const mine = { in: [A, B] };
   await prisma.outreachCampaign.deleteMany({});
-  for (const t of ['BillingEvent', 'BillingInvoice', 'BusinessSubscription', 'BusinessAccountMember', 'BusinessAccount', 'PaymentEvent', 'OrgAuditLog', 'Membership', 'Organization']) await prisma.$executeRawUnsafe(`DELETE FROM \`${t}\``);
-  await prisma.user.deleteMany({ where: { id: { in: [A, B] } } });
+  const accounts = (await prisma.businessAccount.findMany({ where: { ownerUserId: mine }, select: { id: true } })).map((a) => a.id);
+  await prisma.billingEvent.deleteMany({ where: { accountId: { in: accounts } } });
+  await prisma.billingInvoice.deleteMany({ where: { accountId: { in: accounts } } });
+  await prisma.businessSubscription.deleteMany({ where: { accountId: { in: accounts } } });
+  const orgs = (await prisma.organization.findMany({ where: { OR: [{ createdById: mine }, { legacyOwnerUserId: mine }] }, select: { id: true } })).map((o) => o.id);
+  await prisma.crmContact.deleteMany({ where: { orgId: { in: orgs } } });
+  await prisma.membership.deleteMany({ where: { orgId: { in: orgs } } });
+  await prisma.organization.deleteMany({ where: { id: { in: orgs } } });
+  await prisma.businessAccount.deleteMany({ where: { id: { in: accounts } } });
+  await prisma.user.deleteMany({ where: { id: mine } });
+}
+
+beforeEach(async () => {
+  await clean();
   for (const id of [A, B]) { await prisma.user.create({ data: { id, email: `${id}@aud.test`, name: id, emailVerified: new Date(), plan: 'pro' } }); await ensurePersonalOrg(id); }
   paystack.disabled.length = 0;
 });
-afterAll(async () => { delete process.env.BUSINESS_BILLING; delete process.env.CRON_SECRET; await prisma.$disconnect(); });
+afterAll(async () => { delete process.env.BUSINESS_BILLING; delete process.env.CRON_SECRET; await clean(); await prisma.$disconnect(); });
 
 describe('opt-out reaches every sender', () => {
   it('an outreach unsubscribe also opts the CRM contact out of automated email', async () => {
