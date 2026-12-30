@@ -46,6 +46,7 @@ const ALL_FEATURE_IDS: FeatureId[] = ['emailBlast', 'proposals', 'marketBrief', 
 export async function getAccountSnapshot(
   userId: string | undefined,
   planId: string,
+  prospectWhere?: Record<string, unknown>,
 ): Promise<AccountSnapshot> {
   const empty: AccountSnapshot = {
     signedIn: false,
@@ -75,7 +76,7 @@ export async function getAccountSnapshot(
         select: { searchCount: true, aiCalls: true },
       }),
       prisma.userSettings.findUnique({ where: { userId } }),
-      prisma.prospect.groupBy({ by: ['stage'], where: { userId }, _count: { _all: true } }),
+      prisma.prospect.groupBy({ by: ['stage'], where: prospectWhere ?? { userId }, _count: { _all: true } }),
     ]);
 
     const byStage: Record<string, number> = {};

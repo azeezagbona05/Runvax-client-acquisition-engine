@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { checkAndIncrementSearchForUser } from '@/lib/usage';
 import { runAutoProspectSearch } from '@/lib/autoProspect';
+import { ownerScope, readOnly } from '@/lib/org/scope';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,6 +25,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Industry and location are required' }, { status: 400 });
     }
 
+    const scope = await ownerScope(req, session.user.id);
+    if (readOnly(scope)) return NextResponse.json({ error: 'Your role is read-only.' }, { status: 403 });
+
     const plan = (session.user as { plan?: string }).plan ?? 'free';
     const usage = await checkAndIncrementSearchForUser(session.user.id, plan);
     if (!usage.ok) {
@@ -34,7 +38,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error, code: usage.code }, { status });
     }
 
-    const result = await runAutoProspectSearch({ userId: session.user.id, industry, location, noWebsiteOnly, minRating });
+    const result = await runAutoProspectSearch({ userId: session.user.id, orgId: scope.orgId, industry, location, noWebsiteOnly, minRating });
     return NextResponse.json(result);
 
   } catch (err: unknown) {

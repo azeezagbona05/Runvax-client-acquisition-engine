@@ -45,6 +45,7 @@ export async function GET(req: NextRequest) {
 
       const { found, prospectIds } = await runAutoProspectSearch({
         userId: c.user.id,
+        orgId: c.orgId,
         industry: c.industry,
         location: c.location,
         minRating: c.minRating,
@@ -66,6 +67,7 @@ export async function GET(req: NextRequest) {
       if (found > 0) {
         await logAgentActivity({
           userId: c.user.id,
+          orgId: c.orgId,
           agentKey: 'research',
           action: 'campaign_imported',
           title: `Campaign "${c.name}" imported ${found} new prospect${found === 1 ? '' : 's'}`,

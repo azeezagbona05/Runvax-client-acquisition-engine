@@ -1,3 +1,4 @@
+import { ownerScope } from '@/lib/org/scope';
 import { useUserKeys } from '@/lib/integrations/keys';
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
@@ -24,7 +25,7 @@ export async function POST(req: NextRequest) {
   if (!prospectId) return NextResponse.json({ error: 'prospectId required' }, { status: 400 });
 
   const [prospect, user] = await Promise.all([
-    prisma.prospect.findFirst({ where: { id: prospectId, userId } }),
+    prisma.prospect.findFirst({ where: { id: prospectId, userId, AND: [(await ownerScope(req, userId)).where] } }),
     prisma.user.findUnique({ where: { id: userId }, select: { plan: true } }),
   ]);
   if (!prospect) return NextResponse.json({ error: 'Not found' }, { status: 404 });

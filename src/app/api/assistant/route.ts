@@ -1,3 +1,4 @@
+import { ownerScope } from '@/lib/org/scope';
 // Runvax support agent — answers product questions from the knowledge base and
 // diagnoses account-specific problems from a live account snapshot.
 //
@@ -99,7 +100,7 @@ export async function POST(req: NextRequest) {
   }
 
   const hits = retrieveForConversation(userMessages, 4);
-  const snapshot = await getAccountSnapshot(userId, planId);
+  const snapshot = await getAccountSnapshot(userId, planId, userId ? (await ownerScope(req, userId)).where : undefined);
   const prompt = buildPrompt(history, hits, snapshot);
 
   try {

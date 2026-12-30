@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
+import { ownerScope } from '@/lib/org/scope';
 import type { AgentKey } from '@/lib/agentActivity';
 
 export const dynamic = 'force-dynamic';
@@ -17,16 +18,18 @@ export async function GET(req: NextRequest) {
 
   const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
+  const mine = { userId: session.user.id, AND: [(await ownerScope(req, session.user.id)).where] };
+
   const [activities, weeklyGrouped] = await Promise.all([
     prisma.agentActivity.findMany({
-      where: { userId: session.user.id },
+      where: mine,
       orderBy: { createdAt: 'desc' },
       take: limit,
       select: { id: true, agentKey: true, action: true, title: true, detail: true, createdAt: true },
     }),
     prisma.agentActivity.groupBy({
       by: ['agentKey'],
-      where: { userId: session.user.id, createdAt: { gte: sevenDaysAgo } },
+      where: { ...mine, createdAt: { gte: sevenDaysAgo } },
       _count: { _all: true },
     }),
   ]);

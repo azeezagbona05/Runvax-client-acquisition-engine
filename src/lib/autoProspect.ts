@@ -1,9 +1,12 @@
 import { crmFromProspects } from '@/lib/crm/core/feeds';
 import { searchPlaces } from '@/lib/google-places';
 import { prisma } from '@/lib/prisma';
+import { orgScopedReads, personalOrgIdOf } from '@/lib/org/scope';
 
 export interface AutoProspectCriteria {
   userId: string;
+  /** The business the prospects are saved to; the personal workspace when left out. */
+  orgId?: string | null;
   industry: string;
   location: string;
   noWebsiteOnly?: boolean;
@@ -27,7 +30,7 @@ export interface AutoProspectResult {
  * both take the exact same path.
  */
 export async function runAutoProspectSearch({
-  userId, industry, location, noWebsiteOnly = true, minRating = 0, campaignId, limit,
+  userId, orgId, industry, location, noWebsiteOnly = true, minRating = 0, campaignId, limit,
 }: AutoProspectCriteria): Promise<AutoProspectResult> {
   const query = `${industry.trim()} in ${location.trim()}`;
   const data = await searchPlaces({ query, radius: 10, maxPages: 1 });
@@ -60,9 +63,13 @@ export async function runAutoProspectSearch({
 
   if (filtered.length === 0) return { found: 0, prospectIds: [] };
 
+  const org = orgId ?? (await personalOrgIdOf(userId));
+  // "Already saved" is per business once reads are scoped, so one business's list never hides a lead from another.
+  const saved = orgScopedReads() && org ? (org === (await personalOrgIdOf(userId)) ? { OR: [{ orgId: org }, { orgId: null, userId }] } : { orgId: org }) : { userId };
+
   const existingIds = new Set(
     (await prisma.prospect.findMany({
-      where: { userId, businessId: { in: filtered.map((b) => b.id) } },
+      where: { ...saved, businessId: { in: filtered.map((b) => b.id) } },
       select: { businessId: true },
     })).map((p) => p.businessId),
   );
@@ -73,6 +80,7 @@ export async function runAutoProspectSearch({
   await prisma.prospect.createMany({
     data: newOnes.map((b) => ({
       userId,
+      orgId:        org,
       businessId:   b.id,
       businessName: b.name,
       businessData: b as object,
@@ -84,10 +92,10 @@ export async function runAutoProspectSearch({
   });
 
   const created = await prisma.prospect.findMany({
-    where: { userId, businessId: { in: newOnes.map((b) => b.id) } },
+    where: { userId, orgId: org, businessId: { in: newOnes.map((b) => b.id) } },
     select: { id: true },
   });
 
-  await crmFromProspects(null, userId, newOnes);
+  await crmFromProspects(org, userId, newOnes);
   return { found: newOnes.length, prospectIds: created.map((p) => p.id) };
 }

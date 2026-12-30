@@ -3,15 +3,17 @@ import { getServerSession } from 'next-auth';
 import { Prisma } from '@prisma/client';
 import { authOptions } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
+import { historyKey, ownerScope, orgScopedReads } from '@/lib/org/scope';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
+  const scope = await ownerScope(req, session.user.id);
   const rows = await prisma.searchHistory.findMany({
-    where: { userId: session.user.id },
+    where: { userId: session.user.id, ...(orgScopedReads() ? { orgId: historyKey(scope) } : {}) },
     orderBy: { searchedAt: 'desc' },
     take: 15,
   });
@@ -42,16 +44,19 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'industry and location are required' }, { status: 400 });
   }
 
+  const orgId = historyKey(await ownerScope(req, session.user.id));
   const upsertArgs = {
     where: {
-      userId_industry_location: {
+      userId_orgId_industry_location: {
         userId: session.user.id,
+        orgId,
         industry,
         location,
       },
     },
     create: {
       userId: session.user.id,
+      orgId,
       industry,
       location,
       totalCount,

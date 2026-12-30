@@ -213,6 +213,7 @@ model OutreachSignal {
 model AgentActivity {
   id        String   @id @default(cuid())
   userId    String
+  orgId     String?  @db.VarChar(191) // business it belongs to; NULL = personal workspace
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   agentKey  String // research | outreach | seo | support | atlas
   action    String // e.g. opportunity_flagged, message_sent, content_generated, question_answered
@@ -488,6 +489,7 @@ model EmailVerificationToken {
 model SearchHistory {
   id             String   @id @default(cuid())
   userId         String
+  orgId          String   @default("") @db.VarChar(191) // business org id; empty = personal workspace
   user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   industry       String
   location       String
@@ -495,7 +497,7 @@ model SearchHistory {
   noWebsiteCount Int      @default(0)
   searchedAt     DateTime @default(now()) @updatedAt
 
-  @@unique([userId, industry, location])
+  @@unique([userId, orgId, industry, location])
   @@index([userId])
 }
 
@@ -628,6 +630,7 @@ model AgentTask {
 model Campaign {
   id            String    @id @default(cuid())
   userId        String
+  orgId         String?   @db.VarChar(191) // business it belongs to; NULL = personal workspace
   user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   name          String
   industry      String

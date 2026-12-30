@@ -8,6 +8,8 @@ export type AgentKey = 'research' | 'outreach' | 'seo' | 'support' | 'atlas' | '
  */
 export async function logAgentActivity(params: {
   userId: string;
+  /** The business this happened in; leave out for account-level work (it shows in the personal workspace). */
+  orgId?: string | null;
   agentKey: AgentKey;
   action: string;
   title: string;
@@ -17,6 +19,7 @@ export async function logAgentActivity(params: {
     await prisma.agentActivity.create({
       data: {
         userId: params.userId,
+        orgId: params.orgId ?? null,
         agentKey: params.agentKey,
         action: params.action,
         title: params.title.slice(0, 200),

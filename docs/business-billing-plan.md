@@ -40,7 +40,8 @@ campaigns. Set it (after the existing backfill) before selling multiple organisa
 
 ## Rollout
 1. Back up production, then apply migration 65 (before deploying this code).
-2. Set `ORG_SCOPED_READS=1` (after the backfill).
+2. Back up, apply migration `66_org_account_records` (before deploying the code that uses it), deploy, then set `ORG_SCOPED_READS=1` and redeploy.
+   Unsetting the variable returns to account-wide reads. Plan usage, email credits, settings and MCP access stay per account.
 3. In Paystack (test mode first) create NGN plans and paste their codes into Admin → Billing → Plans. Without codes there is no auto-renewal.
 4. Confirm `/api/cron/expire-plans` is scheduled: it also retries failed payment events.
 5. Set `BUSINESS_BILLING=1`, make one real test payment.

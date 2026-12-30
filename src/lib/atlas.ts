@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { checkAndIncrementAIForUser, checkAndIncrementSearchForUser } from '@/lib/usage';
 import { composeOutreach } from '@/lib/outreach/compose';
 import { runAutoProspectSearch } from '@/lib/autoProspect';
+import { personalWhere } from '@/lib/org/scope';
 import { logAgentActivity } from '@/lib/agentActivity';
 import type { Business } from '@/types';
 
@@ -72,14 +73,17 @@ async function staleInterestedProspects(userId: string, base: Record<string, unk
  */
 export async function buildBrief(userId: string, prospectWhere?: Record<string, unknown>): Promise<AtlasBriefData> {
   const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+  const where = prospectWhere ?? (await personalWhere(userId));
+  // Drafts and queued tasks have no business of their own: they count when their prospect is in this one.
+  const prospectIds = (await prisma.prospect.findMany({ where, select: { id: true } })).map((p) => p.id);
   const [settings, stageGroups, coldCount, pendingDrafts, dailyLog, queuedTasks, failedTasks] = await Promise.all([
     prisma.userSettings.findUnique({ where: { userId } }),
-    prisma.prospect.groupBy({ by: ['stage'], where: prospectWhere ?? { userId }, _count: { _all: true } }),
-    prisma.prospect.count({ where: coldLeadWhere(userId, prospectWhere) }),
-    prisma.outreachDraft.count({ where: { userId, status: 'pending' } }),
+    prisma.prospect.groupBy({ by: ['stage'], where, _count: { _all: true } }),
+    prisma.prospect.count({ where: coldLeadWhere(userId, where) }),
+    prisma.outreachDraft.count({ where: { userId, status: 'pending', prospectId: { in: prospectIds } } }),
     prisma.dailyLog.findUnique({ where: { userId_date: { userId, date: todayStr() } } }),
-    prisma.agentTask.count({ where: { userId, status: { in: ['pending', 'running'] } } }),
-    prisma.agentTask.count({ where: { userId, status: 'failed', createdAt: { gte: weekAgo } } }),
+    prisma.agentTask.count({ where: { userId, prospectId: { in: prospectIds }, status: { in: ['pending', 'running'] } } }),
+    prisma.agentTask.count({ where: { userId, prospectId: { in: prospectIds }, status: 'failed', createdAt: { gte: weekAgo } } }),
   ]);
 
   const stages: Record<string, number> = {};
@@ -115,7 +119,7 @@ export async function buildBrief(userId: string, prospectWhere?: Record<string, 
     lines.push(`You've hit your daily goal of ${dailyGoal} already — nice work.`);
   }
 
-  const staleInterested = await staleInterestedProspects(userId, prospectWhere);
+  const staleInterested = await staleInterestedProspects(userId, where);
 
   const recommendations: AtlasRecommendation[] = [];
   if (staleInterested.length > 0) {
@@ -195,7 +199,7 @@ export interface DelegateResult {
 async function draftMessagesFor(
   userId: string,
   userPlan: string,
-  prospects: Array<{ id: string; businessName: string; businessData: unknown }>,
+  prospects: Array<{ id: string; orgId?: string | null; businessName: string; businessData: unknown }>,
   activityAction: string,
 ): Promise<number> {
   let drafted = 0;
@@ -204,7 +208,7 @@ async function draftMessagesFor(
     if (!usage.ok) break;
 
     const business = prospect.businessData as unknown as Business;
-    const result = await composeOutreach({ business, userId });
+    const result = await composeOutreach({ business, userId, orgId: prospect.orgId, prospectWhere: { orgId: prospect.orgId ?? null } });
 
     await prisma.outreachDraft.create({
       data: {
@@ -216,7 +220,7 @@ async function draftMessagesFor(
       },
     });
     await logAgentActivity({
-      userId, agentKey: 'outreach', action: activityAction,
+      userId, orgId: prospect.orgId, agentKey: 'outreach', action: activityAction,
       title: `Prepared a message for ${prospect.businessName}`,
     });
     drafted++;
@@ -235,7 +239,7 @@ export async function runDelegatedAction(userId: string, type: AtlasRecommendati
 
   if (type === 'reactivate_cold_leads') {
     const prospects = await prisma.prospect.findMany({
-      where: { ...coldLeadWhere(userId, org?.prospectWhere), outreachDrafts: { none: { status: 'pending' } } },
+      where: { ...coldLeadWhere(userId, org?.prospectWhere ?? (await personalWhere(userId))), outreachDrafts: { none: { status: 'pending' } } },
       orderBy: { updatedAt: 'asc' },
       take: REACTIVATE_BATCH,
     });
@@ -245,20 +249,20 @@ export async function runDelegatedAction(userId: string, type: AtlasRecommendati
     await markRecommendationDone(userId, type, org);
     if (drafted === 0) return { ok: false, message: 'Daily AI limit reached — try again tomorrow.' };
     await logAgentActivity({
-      userId, agentKey: 'atlas', action: 'delegated',
+      userId, orgId: org?.orgId, agentKey: 'atlas', action: 'delegated',
       title: `Delegated ${drafted} cold lead${drafted === 1 ? '' : 's'} to Rex for drafting`,
     });
     return { ok: true, message: `Rex drafted ${drafted} message${drafted === 1 ? '' : 's'} — review them below.` };
   }
 
   if (type === 'follow_up_interested') {
-    const prospects = await staleInterestedProspects(userId, org?.prospectWhere);
+    const prospects = await staleInterestedProspects(userId, org?.prospectWhere ?? (await personalWhere(userId)));
     const drafted = await draftMessagesFor(userId, user.plan, prospects, 'follow_up_drafted');
 
     await markRecommendationDone(userId, type, org);
     if (drafted === 0) return { ok: false, message: 'Daily AI limit reached — try again tomorrow.' };
     await logAgentActivity({
-      userId, agentKey: 'atlas', action: 'delegated',
+      userId, orgId: org?.orgId, agentKey: 'atlas', action: 'delegated',
       title: `Delegated ${drafted} follow-up${drafted === 1 ? '' : 's'} to Rex for drafting`,
     });
     return { ok: true, message: `Rex drafted ${drafted} follow-up${drafted === 1 ? '' : 's'} — review them below.` };
@@ -278,6 +282,7 @@ export async function runDelegatedAction(userId: string, type: AtlasRecommendati
 
     const { found } = await runAutoProspectSearch({
       userId,
+      orgId: org?.orgId,
       industry: settings.autoProspectIndustry,
       location: settings.autoProspectLocation,
       minRating: settings.autoProspectMinRating,
@@ -287,11 +292,11 @@ export async function runDelegatedAction(userId: string, type: AtlasRecommendati
     await markRecommendationDone(userId, type, org);
     if (found > 0) {
       await logAgentActivity({
-        userId, agentKey: 'research', action: 'auto_scan_completed',
+        userId, orgId: org?.orgId, agentKey: 'research', action: 'auto_scan_completed',
         title: `Scanned ${settings.autoProspectLocation} for ${settings.autoProspectIndustry} — found ${found} new prospect${found === 1 ? '' : 's'}`,
       });
       await logAgentActivity({
-        userId, agentKey: 'atlas', action: 'delegated',
+        userId, orgId: org?.orgId, agentKey: 'atlas', action: 'delegated',
         title: `Delegated a fresh scan to Ava — found ${found} new prospect${found === 1 ? '' : 's'}`,
       });
     }

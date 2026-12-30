@@ -27,6 +27,7 @@ const detectOpportunity: TaskHandler = async ({ userId, prospectId }) => {
 
   await logAgentActivity({
     userId,
+    orgId: prospect.orgId,
     agentKey: 'research',
     action: 'opportunity_flagged',
     title: `Found an opportunity at ${prospect.businessName}: ${primary.title}`,
@@ -68,7 +69,7 @@ const draftOutreach: TaskHandler = async ({ userId, prospectId }) => {
   const usage = await checkAndIncrementAIForUser(userId, user.plan);
   if (!usage.ok) return { status: 'skipped', output: { reason: 'ai_quota_reached' } };
 
-  const result = await composeOutreach({ business: prospect.businessData as unknown as Business, userId });
+  const result = await composeOutreach({ business: prospect.businessData as unknown as Business, userId, orgId: prospect.orgId, prospectWhere: { orgId: prospect.orgId } });
 
   const draft = await prisma.outreachDraft.create({
     data: {
@@ -88,6 +89,7 @@ const draftOutreach: TaskHandler = async ({ userId, prospectId }) => {
 
   await logAgentActivity({
     userId,
+    orgId: prospect.orgId,
     agentKey: 'outreach',
     action: 'draft_prepared',
     title: `Prepared a message for ${prospect.businessName}`,

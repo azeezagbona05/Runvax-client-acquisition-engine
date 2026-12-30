@@ -1,3 +1,4 @@
+import { ownerScope } from '@/lib/org/scope';
 import { useUserKeys } from '@/lib/integrations/keys';
 import { NextRequest, NextResponse } from 'next/server';
 import { requireUser } from '@/lib/requireUser';
@@ -24,9 +25,9 @@ function cityOf(address?: string): string {
 }
 
 /** Finds the saved prospect row this request refers to, if the user has saved it. */
-async function findProspect(userId: string, ref: { prospectId?: string; businessId?: string }) {
-  if (ref.prospectId) return prisma.prospect.findFirst({ where: { id: ref.prospectId, userId } });
-  if (ref.businessId) return prisma.prospect.findFirst({ where: { userId, businessId: ref.businessId }, orderBy: { savedAt: 'asc' } });
+async function findProspect(userId: string, where: Record<string, unknown>, ref: { prospectId?: string; businessId?: string }) {
+  if (ref.prospectId) return prisma.prospect.findFirst({ where: { id: ref.prospectId, userId, AND: [where] } });
+  if (ref.businessId) return prisma.prospect.findFirst({ where: { userId, businessId: ref.businessId, AND: [where] }, orderBy: { savedAt: 'asc' } });
   return null;
 }
 
@@ -63,7 +64,7 @@ export async function POST(req: NextRequest) {
     prospectId?: string; businessId?: string; name?: string; address?: string; website?: string; deep?: boolean;
     category?: string; categoryTypes?: string[];
   };
-  const prospect = await findProspect(user.userId, body);
+  const prospect = await findProspect(user.userId, (await ownerScope(req, user.userId)).where, body);
   const saved = prospect ? (prospect.businessData as unknown as Business) : null;
 
   const businessName = saved?.name ?? body.name;
@@ -155,7 +156,7 @@ export async function PUT(req: NextRequest) {
   const name = (body.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 60);
   const title = (body.title ?? '').replace(/\s+/g, ' ').trim().slice(0, 60);
 
-  const prospect = await findProspect(user.userId, body);
+  const prospect = await findProspect(user.userId, (await ownerScope(req, user.userId)).where, body);
 
   if (!name) {
     if (prospect) {
