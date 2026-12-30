@@ -5,8 +5,10 @@ import { atLeast } from '@/lib/org/roles';
 import { visibleContacts, type Actor, CrmError, canSeeAll, logInteraction } from '../core/service';
 import { cleanText } from '../core/normalize';
 import { isAction, sendsEmail } from './actions';
+import { channelReady, channelsOf, CHANNEL_NAME, findRoute, isMessage, usableTemplate, type Channel } from './messages';
+import { listOrgTemplates } from '@/lib/whatsapp/templates';
 import { isPriority } from '../core/normalize';
-import { type ActionConfig, KINDS, TRIGGERS, STOP_RULES, PRESET_STOP, LIMITS, isTrigger, type Kind } from './constants';
+import { type ActionConfig, type MessageConfig, KINDS, TRIGGERS, STOP_RULES, PRESET_STOP, LIMITS, isTrigger, type Kind } from './constants';
 import { unknownVars } from './compose';
 import { enrol, deliverSend } from './engine';
 import { setEmailOptOut } from './optout';
@@ -26,8 +28,9 @@ async function parseSteps(orgId: string, raw: unknown) {
   if (!Array.isArray(raw) || raw.length < 1) throw new CrmError(400, 'Add at least one step.');
   if (raw.length > LIMITS.maxSteps) throw new CrmError(400, `At most ${LIMITS.maxSteps} steps.`);
   const team = new Set((await prisma.membership.findMany({ where: { orgId, status: 'active', role: { not: 'viewer' } }, select: { userId: true } })).map((m) => m.userId));
-  return raw.map((r, i) => {
+  return Promise.all(raw.map(async (r, i) => {
     const x = r as StepInput;
+    if (isMessage(String(x?.mode))) return messageStep(orgId, x, i);
     if (isAction(String(x?.mode))) return actionStep(x, i, team);
     const mode = x.mode === 'ai' ? 'ai' : 'template';
     const subject = cleanText(x.subject, LIMITS.subject) ?? '', body = typeof x.body === 'string' ? x.body.replace(/\r\n/g, '\n').trim().slice(0, LIMITS.body) : '';
@@ -36,7 +39,27 @@ async function parseSteps(orgId: string, raw: unknown) {
     if (mode === 'ai' && !instructions) throw new CrmError(400, `Message ${i + 1} needs instructions saying what it should achieve.`);
     const bad = unknownVars(`${subject}\n${body}`); if (bad.length) throw new CrmError(400, `Message ${i + 1} uses {{${bad[0]}}}, which does not exist. Use firstName, name, business, service, staffName or appointmentTime.`);
     return { position: i, delayMinutes: int(x.delayMinutes, 0, LIMITS.maxDelayDays * 1440, `The wait before message ${i + 1}`, 0), mode, subject: subject || '(drafted by AI)', body, instructions, config: undefined as object | undefined };
-  });
+  }));
+}
+
+/** A WhatsApp or Telegram message: the business's own words, or on WhatsApp a template Meta approved. */
+async function messageStep(orgId: string, x: StepInput, i: number) {
+  const mode = String(x.mode) as Channel, n = i + 1, c = (x.config && typeof x.config === 'object' ? x.config : {}) as MessageConfig;
+  const base = { position: i, delayMinutes: int(x.delayMinutes, 0, LIMITS.maxDelayDays * 1440, `The wait before step ${n}`, 0), mode: mode as string, instructions: null as string | null };
+  const check = (text: string) => { const bad = unknownVars(text); if (bad.length) throw new CrmError(400, `Step ${n} uses {{${bad[0]}}}, which does not exist. Use firstName, name, business, service, staffName or appointmentTime.`); };
+  if (mode === 'whatsapp' && c.templateId) {
+    const params = (Array.isArray(c.params) ? c.params : []).map((p) => (typeof p === 'string' ? p.trim().slice(0, 300) : ''));
+    const t = await usableTemplate(orgId, { templateId: String(c.templateId), params });
+    if (!t) throw new CrmError(400, `Step ${n}: choose a template Meta has approved, and fill in every blank.`);
+    if (params.some((p) => !p)) throw new CrmError(400, `Step ${n}: fill in every blank of the template.`);
+    params.forEach(check);
+    return { ...base, subject: `WhatsApp template: ${t.name}`.slice(0, LIMITS.subject), body: '', config: { templateId: t.id, params } as object | undefined };
+  }
+  const body = typeof x.body === 'string' ? x.body.replace(/\r\n/g, '\n').trim() : '';
+  if (!body) throw new CrmError(400, `Step ${n}: write the message.`);
+  if (body.length > LIMITS.message) throw new CrmError(400, `Step ${n}: keep the message under ${LIMITS.message} characters.`);
+  check(body);
+  return { ...base, subject: `${CHANNEL_NAME[mode]} message`, body, config: undefined as object | undefined };
 }
 
 /** Add a task, assign, or tell a colleague. */
@@ -78,12 +101,23 @@ export async function saveAutomation(a: Actor, id: string | null, p: Record<stri
   const steps = p.steps !== undefined ? await parseSteps(a.orgId, p.steps) : null;
   if (!existing && !steps) throw new CrmError(400, 'Add at least one step.');
   // An automation that is already on must not start emailing without a mailbox to send from.
-  if (existing?.status === 'active' && steps && sendsEmail(steps)) await needMailbox(a.orgId);
+  if (existing?.status === 'active' && steps) await needWaysOut(a.orgId, steps);
   return prisma.$transaction(async (tx) => {
     const row = existing ? await tx.crmAutomation.update({ where: { id: existing.id }, data }) : await tx.crmAutomation.create({ data: { ...data, orgId: a.orgId, kind, status: 'draft', createdById: a.userId } });
     if (steps) { await tx.crmAutomationStep.deleteMany({ where: { automationId: row.id } }); await tx.crmAutomationStep.createMany({ data: steps.map((s) => ({ ...s, orgId: a.orgId, automationId: row.id })) }); }
     return tx.crmAutomation.findUniqueOrThrow({ where: { id: row.id }, include: { steps: { orderBy: { position: 'asc' } } } });
   });
+}
+
+/** Everything the steps send through must be connected before it is switched on. */
+async function needWaysOut(orgId: string, steps: { mode: string }[]) {
+  if (sendsEmail(steps)) await needMailbox(orgId);
+  for (const c of channelsOf(steps)) if (!(await channelReady(orgId, c))) throw new CrmError(409, `Connect ${CHANNEL_NAME[c]} first: an owner or admin can do this in Integrations.`);
+}
+/** What the screen offers for message steps. */
+export async function messageOptions(orgId: string) {
+  const [whatsapp, telegram, templates] = await Promise.all([channelReady(orgId, 'whatsapp'), channelReady(orgId, 'telegram'), listOrgTemplates(orgId)]);
+  return { whatsapp, telegram, templates: templates.filter((t) => t.sendable).map((t) => ({ id: t.id, name: t.name, language: t.language, body: t.body, variableCount: t.variableCount })) };
 }
 
 async function needMailbox(orgId: string) {
@@ -97,7 +131,7 @@ export async function setAutomationStatus(a: Actor, id: string, action: 'activat
   if (!au) throw new CrmError(404, 'Automation not found');
   if (action === 'activate') {
     if (!au.steps.length) throw new CrmError(400, 'Add at least one step first.');
-    if (sendsEmail(au.steps)) await needMailbox(a.orgId);
+    await needWaysOut(a.orgId, au.steps);
     await prisma.crmAutomation.update({ where: { id }, data: { status: 'active', activatedAt: au.activatedAt ?? new Date() } });
   } else if (action === 'pause') {
     await prisma.crmAutomation.update({ where: { id }, data: { status: 'paused' } });
@@ -150,7 +184,7 @@ export async function listApprovals(a: Actor, kind?: string) {
   const vis = await visibleContactIds(a);
   const rows = await prisma.crmAutomationSend.findMany({ where: { orgId: a.orgId, status: 'pending_approval', ...(kind ? { run: { automation: { kind } } } : {}), ...(vis ? { contactId: { in: vis } } : {}) }, orderBy: { createdAt: 'asc' }, take: 100, include: { run: { select: { automation: { select: { name: true, kind: true } } } } } });
   const names = await nameMap(a.orgId, rows.map((r) => r.contactId));
-  return rows.map((r) => ({ id: r.id, runId: r.runId, contactId: r.contactId, contact: names.get(r.contactId) ?? null, automation: r.run.automation.name, kind: r.run.automation.kind, toEmail: r.toEmail, subject: r.subject, body: r.body, aiDrafted: r.aiDrafted, stepPosition: r.stepPosition, warning: r.error, createdAt: r.createdAt }));
+  return rows.map((r) => ({ id: r.id, runId: r.runId, contactId: r.contactId, contact: names.get(r.contactId) ?? null, automation: r.run.automation.name, kind: r.run.automation.kind, toEmail: r.toEmail, channel: r.channel, template: !!r.payload, subject: r.subject, body: r.body, aiDrafted: r.aiDrafted, stepPosition: r.stepPosition, warning: r.error, createdAt: r.createdAt }));
 }
 
 async function loadRun(a: Actor, id: string) {
@@ -180,8 +214,14 @@ export async function enrolManually(a: Actor, automationId: string, contactId: s
   const vis = await visibleContactIds(a); if (vis && !vis.includes(contactId)) throw new CrmError(404, 'Contact not found');
   const c = await prisma.crmContact.findFirst({ where: { id: contactId, orgId: a.orgId, deletedAt: null }, select: { email: true, emailOptOutAt: true } });
   if (!c) throw new CrmError(404, 'Contact not found');
-  if (sendsEmail(au.steps) && !c.email) throw new CrmError(409, 'This contact has no email address.');
-  if (sendsEmail(au.steps) && (c.emailOptOutAt || await isOptedOut({ orgId: a.orgId }, c.email!))) throw new CrmError(409, 'This contact unsubscribed from automated email.');
+  const channels = channelsOf(au.steps);
+  if (channels.length && (c.emailOptOutAt || (c.email && await isOptedOut({ orgId: a.orgId }, c.email)))) throw new CrmError(409, 'This contact asked not to be contacted automatically.');
+  if (channels.length && !(sendsEmail(au.steps) && c.email)) {
+    const ways = await Promise.all(channels.map((ch) => findRoute(a.orgId, contactId, ch, { template: true })));
+    if (ways.every((w) => w.why === 'no_chat' || w.why === 'opted_out' || w.why === 'blocked')) throw new CrmError(409, ways.some((w) => w.why !== 'no_chat') ? 'This contact asked for no automatic messages there.' : `This contact has not written to you on ${channels.map((ch) => CHANNEL_NAME[ch]).join(' or ')}.`);
+  }
+  if (!channels.length && sendsEmail(au.steps) && !c.email) throw new CrmError(409, 'This contact has no email address.');
+  if (!channels.length && sendsEmail(au.steps) && (c.emailOptOutAt || await isOptedOut({ orgId: a.orgId }, c.email!))) throw new CrmError(409, 'This contact unsubscribed from automated email.');
   const lead = await prisma.crmLead.findFirst({ where: { orgId: a.orgId, contactId, deletedAt: null, status: { in: ['new', 'contacted', 'qualified'] } }, orderBy: { createdAt: 'desc' }, select: { id: true } });
   const run = await enrol(au, { contactId, leadId: lead?.id ?? null }, { refKey: `manual:${Date.now().toString(36)}`, enrolledById: a.userId });
   if (!run) throw new CrmError(409, 'They are already in this automation.');
@@ -203,7 +243,8 @@ export async function decideSend(a: Actor, sendId: string, d: { action: 'approve
     if (au && (run.status === 'active' || run.status === 'paused') && au.steps.length) { const next = [...au.steps].sort((x, y) => x.position - y.position).find((x) => x.position > run.currentStep); if (next) await prisma.crmAutomationRun.update({ where: { id: run.id }, data: { currentStep: next.position, nextAt: new Date(Date.now() + next.delayMinutes * 60_000) } }); else await prisma.crmAutomationRun.update({ where: { id: run.id }, data: { status: 'completed', endedAt: new Date(), nextAt: null } }); }
     return { status: 'skipped' as const };
   }
-  const subject = d.subject !== undefined ? cleanText(d.subject, LIMITS.subject) : s.subject, body = d.body !== undefined ? String(d.body).replace(/\r\n/g, '\n').trim().slice(0, LIMITS.body) : s.body;
+  // An approved template goes out word for word, so it cannot be edited here. A chat message has no subject.
+  const subject = d.subject !== undefined && !s.channel ? cleanText(d.subject, LIMITS.subject) : s.subject, body = d.body !== undefined && !s.payload ? String(d.body).replace(/\r\n/g, '\n').trim().slice(0, s.channel ? LIMITS.message : LIMITS.body) : s.body;
   if (!subject || !body) throw new CrmError(400, 'A message needs a subject and a body.');
   if (/\{\{/.test(subject + body)) throw new CrmError(400, 'Replace the {{placeholders}} before approving.');
   const upd = await prisma.crmAutomationSend.updateMany({ where: { id: s.id, status: 'pending_approval' }, data: { status: 'scheduled', subject, body, approvedById: a.userId, approvedAt: new Date() } });

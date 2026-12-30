@@ -5,8 +5,7 @@
 import { it, vi, expect, beforeAll } from 'vitest';
 import { createHash } from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
-const st = vi.hoisted(() => ({ uid: '' as string }));
-const guard = async () => (st.uid ? { ok: true, userId: st.uid } : { ok: false, response: new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 }) });
+const { st, guard } = vi.hoisted(() => { const st = { uid: '' as string }; return { st, guard: async () => (st.uid ? { ok: true, userId: st.uid } : { ok: false, response: new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 }) }) }; });
 vi.mock('@/lib/requireUser', () => ({ requireVerifiedUser: guard, requireUser: guard }));
 vi.mock('@/lib/email', async (o) => ({ ...(await o<any>()), createTransporter: () => ({ sendMail: async () => ({}) }) }));
 vi.mock('@/lib/usage', async (o) => ({ ...(await o<any>()), checkAndIncrementAIForUser: async () => ({ ok: false }) }));
@@ -43,13 +42,15 @@ async function seed(slug: string, mark: string, pre: string): Promise<Ids> {
   a.dup = (await prisma.crmDuplicate.create({ data: { orgId: org, aId: a.contact, bId: a.contact2, reason: 'name' } })).id; a.member = `${pre}_h`;
   a.identity = (await prisma.crmContactIdentity.create({ data: { orgId: org, contactId: a.contact, kind: 'email', value: `${mark}.also@x.test`, norm: `${mark}.also@x.test`.toLowerCase() } })).id;
   a.notice = (await prisma.crmNotification.create({ data: { orgId: org, userId: `${pre}_h`, kind: 'assigned', title: `${mark} notice`, href: '/crm', dedupeKey: 'seed' } })).id;
+  a.filter = (await prisma.crmSavedFilter.create({ data: { orgId: org, userId: O, entity: 'leads', name: `${mark} filter`, query: { q: mark }, shared: true } })).id;
+  a.import = (await prisma.crmImport.create({ data: { orgId: org, userId: O, status: 'running', csv: `email\n${mark}3@x.test`, options: { mapping: ['email'] }, total: 1, problems: [{ row: 2, reason: mark }] } })).id;
   await prisma.crmNotificationPref.create({ data: { orgId: org, userId: `${pre}_h`, muted: ['assigned'], email: [] } });
   await prisma.crmConversation.update({ where: { id: a.conv }, data: { handoffAt: new Date(1_700_000_000_000) } });
   a.suggestion = `handoff:${a.conv}:1700000000000`; return a;
 }
-const TABLES = ['CrmContact', 'CrmLead', 'CrmCompany', 'CrmContactCompany', 'CrmInteraction', 'CrmDuplicate', 'CrmCustomField', 'CrmConversation', 'CrmConversationNote', 'CrmAppointment', 'CrmService', 'CrmStaff', 'CrmAutomation', 'CrmAutomationRun', 'CrmAutomationSend', 'CrmContactTask', 'CrmPipeline', 'CrmStage', 'CrmOpportunity', 'CrmSchedulingSettings', 'CrmProfile', 'CrmStageChange', 'CrmContactIdentity', 'CrmNotification', 'CrmNotificationPref', 'CrmSuggestionDecision'];
+const TABLES = ['CrmContact', 'CrmLead', 'CrmCompany', 'CrmContactCompany', 'CrmInteraction', 'CrmDuplicate', 'CrmCustomField', 'CrmConversation', 'CrmConversationNote', 'CrmAppointment', 'CrmService', 'CrmStaff', 'CrmAutomation', 'CrmAutomationRun', 'CrmAutomationSend', 'CrmContactTask', 'CrmPipeline', 'CrmStage', 'CrmOpportunity', 'CrmSchedulingSettings', 'CrmProfile', 'CrmStageChange', 'CrmContactIdentity', 'CrmNotification', 'CrmNotificationPref', 'CrmSuggestionDecision', 'CrmSavedFilter', 'CrmImport'];
 async function snap(org: string) { const out: Record<string, string> = {}; for (const t of TABLES) { const rows = t === 'CrmContactCompany' ? await prisma.$queryRawUnsafe(`SELECT cc.* FROM CrmContactCompany cc JOIN CrmContact c ON c.id=cc.contactId WHERE c.orgId=? ORDER BY 1,2`, org) : await prisma.$queryRawUnsafe(`SELECT * FROM ${t} WHERE orgId=? ORDER BY id`, org); out[t] = createHash('md5').update(JSON.stringify(rows, (_, v) => (typeof v === 'bigint' ? String(v) : v))).digest('hex'); } return out; }
-const PARAM = (path: string, a: Ids) => path.includes('/runs/[id]') ? a.run : path.includes('/sends/') ? a.send : path.includes('/automations/') ? a.auto : path.includes('/companies/[id]') ? a.company : path.includes('/contacts/') ? a.contact : path.includes('/conversations/') ? a.conv : path.includes('/leads/') ? a.lead : path.includes('/opportunities/') ? a.opp : path.includes('/pipelines/') ? a.pipeline : path.includes('/appointments/') ? a.appt : path.includes('/tasks/') ? a.task : '';
+const PARAM = (path: string, a: Ids) => path.includes('/import/[id]') ? a.import : path.includes('/runs/[id]') ? a.run : path.includes('/sends/') ? a.send : path.includes('/automations/') ? a.auto : path.includes('/companies/[id]') ? a.company : path.includes('/contacts/') ? a.contact : path.includes('/conversations/') ? a.conv : path.includes('/leads/') ? a.lead : path.includes('/opportunities/') ? a.opp : path.includes('/pipelines/') ? a.pipeline : path.includes('/appointments/') ? a.appt : path.includes('/tasks/') ? a.task : '';
 const start = () => new Date(Date.now() + 2 * 864e5).toISOString();
 function bodies(path: string, m: string, a: Ids, own: Ids): any[] {
   if (m === 'GET') return [undefined]; const s = (...x: string[]) => x.map((action) => ({ action }));
@@ -59,7 +60,8 @@ function bodies(path: string, m: string, a: Ids, own: Ids): any[] {
   if (path.includes('/appointments/route')) return [{ contactId: a.contact, serviceId: a.service, staffId: a.staff, start: start() }, { contactId: own.contact, serviceId: a.service, staffId: a.staff, start: start() }, { contactId: a.contact, request: true, serviceId: own.service }];
   if (path.includes('/runs/[id]')) return s('pause', 'resume', 'cancel', 'replied'); if (path.includes('/sends/')) return s('approve', 'reject'); if (path.includes('/enrol')) return [{ contactId: a.contact }, { contactId: own.contact }];
   if (path.includes('/automations/[id]')) return [...s('activate', 'pause', 'archive'), { name: 'hacked' }]; if (path.includes('/pipelines/[id]')) return [{ action: 'rename', name: 'hacked' }, { action: 'archive' }, { action: 'stage', name: 'hacked', kind: 'open' }, { action: 'delete_stage', stageId: a.stage }, { action: 'move_stage', stageId: a.stage, direction: 'down' }];
-  if (path.includes('/duplicates')) return [{ action: 'merge', keepId: own.contact, dropId: a.contact }, { action: 'dismiss', id: a.dup }]; if (path.includes('/contacts/[id]/companies')) return [{ companyId: a.company }, { companyId: own.company }];
+  if (path.includes('/import/[id]')) return s('continue', 'cancel'); if (path.includes('/companies/[id]/lead')) return [{ name: 'hacked', email: 'hacked@x.test' }]; if (path.includes('/saved-filters')) return m === 'DELETE' ? [{ id: a.filter }] : [{ entity: 'leads', name: 'hacked', query: { q: 'x' } }, { entity: 'leads', name: 'hacked', query: { q: 'x' }, shared: true }];
+  if (path.includes('/duplicates')) return [{ action: 'merge_company', keepId: own.company, dropId: a.company }, { action: 'merge_company', keepId: a.company, dropId: own.company }, { action: 'merge', keepId: own.contact, dropId: a.contact }, { action: 'dismiss', id: a.dup }]; if (path.includes('/contacts/[id]/companies')) return [{ companyId: a.company }, { companyId: own.company }];
   if (path.includes('/contacts/[id]/suggestions')) return [{ key: a.suggestion, decision: 'accept' }, { key: a.suggestion, decision: 'dismiss' }];
   if (path.includes('/contacts/[id]/identities')) return [{ kind: 'email', value: 'hacked@x.test', id: a.identity }];
   if (path.includes('/notifications')) return [{ action: 'read', ids: [a.notice] }, { action: 'read' }, { action: 'settings', muted: [], email: ['assigned'] }];
@@ -70,7 +72,7 @@ function bodies(path: string, m: string, a: Ids, own: Ids): any[] {
   return [{ name: 'hacked', title: 'hacked', status: 'lost', done: true, stageId: a.stage, website: '', csv: 'name,email\nz,z@x.test', commit: true, tag: 'none', to: 'x', businessType: 'general' }];
 }
 async function call(path: string, m: string, uid: string, org: string, a: Ids, own: Ids, b: any) {
-  st.uid = uid; const mod: any = await mods[path](); const qs = m === 'GET' ? `?contactId=${a.contact}&serviceId=${a.service}&metric=leads&key=leads&entity=contacts&kind=contacts&limit=100&q=` : '';
+  st.uid = uid; const mod: any = await mods[path](); const qs = m === 'GET' ? `?contactId=${a.contact}&serviceId=${a.service}&metric=leads&key=leads&entity=${path.includes('saved-filters') ? 'leads' : 'contacts'}&pipelineId=${a.pipeline}&kind=contacts&limit=100&q=` : '';
   const r = await mod[m](new NextRequest(`http://x/api${qs}`, { method: m, headers: { 'content-type': 'application/json', 'x-org-id': org, cookie: `rvx_org=${org}` }, ...(b ? { body: JSON.stringify(b) } : {}) }), { params: { id: PARAM(path, a), messageId: 'm' } });
   return { status: r.status, text: await r.text() };
 }

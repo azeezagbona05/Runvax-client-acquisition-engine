@@ -9,7 +9,9 @@ import { recordAuditSafe } from '@/lib/audit/service';
 import { WaError } from './connections';
 import { windowClosesAt, windowOpen } from './window';
 
-export class WaStaffSendError extends Error { constructor(public status: number, message: string) { super(message); } }
+/** unsure: the request may have reached Meta before it failed, so the message may have been sent. */
+export class WaStaffSendError extends Error { constructor(public status: number, message: string, public unsure = false) { super(message); } }
+const mayHaveGone = (e: WaGraphError) => e.kind !== 'config' && (e.status === 0 || e.status >= 500);
 
 const loadNumber = (orgId: string, phoneRowId: string) => prisma.whatsAppPhoneNumber.findFirst({ where: { id: phoneRowId, orgId, liveKey: { not: null } }, include: { connection: true } });
 
@@ -35,7 +37,7 @@ export async function sendStaffReply(orgId: string, externalId: string, text: st
     if (e.code === 131026) throw new WaStaffSendError(409, 'WhatsApp could not deliver to this number (it may not be on WhatsApp). Nothing was sent.');
     if (e.kind === 'auth') throw new WaStaffSendError(409, 'Meta rejected the saved authorization. Reconnect WhatsApp, then send again. Nothing was sent.');
     console.error('[whatsapp-staff] send failed:', redactMeta(e.message).slice(0, 160));
-    throw new WaStaffSendError(502, 'WhatsApp did not accept the message. Nothing was sent.');
+    throw new WaStaffSendError(502, 'WhatsApp did not accept the message. Nothing was sent.', mayHaveGone(e));
   }
 }
 
@@ -43,7 +45,7 @@ export async function sendStaffReply(orgId: string, externalId: string, text: st
  * A staff member sends an approved template (allowed at any time, including after the 24-hour window). Returns the text the customer sees, for the transcript.
  * The template must belong to the same WhatsApp account as the number the customer wrote to, be approved by Meta, and use only plain text blanks.
  */
-export async function sendStaffTemplate(orgId: string, userId: string, externalId: string, templateId: unknown, rawParams: unknown, chatId: string): Promise<string> {
+export async function sendStaffTemplate(orgId: string, /** Null when an automation sends it. */ userId: string | null, externalId: string, templateId: unknown, rawParams: unknown, chatId: string): Promise<string> {
   const p = parseWaExternalId(externalId); if (!p) throw new WaStaffSendError(409, 'This WhatsApp conversation is not linked to a number.');
   const phone = await loadNumber(orgId, p.phoneRowId);
   const token = phone ? openToken(phone.connection) : null;
@@ -64,9 +66,9 @@ export async function sendStaffTemplate(orgId: string, userId: string, externalI
     if (e.code === 132001 || e.code === 132000 || e.code === 132012) throw new WaStaffSendError(409, 'Meta refused the template (it may have changed). Sync templates and try again. Nothing was sent.');
     if (e.code === 131026) throw new WaStaffSendError(409, 'WhatsApp could not deliver to this number (it may not be on WhatsApp). Nothing was sent.');
     console.error('[whatsapp-staff] template send failed:', redactMeta(e.message).slice(0, 160));
-    throw new WaStaffSendError(502, 'WhatsApp did not accept the message. Nothing was sent.');
+    throw new WaStaffSendError(502, 'WhatsApp did not accept the message. Nothing was sent.', mayHaveGone(e));
   }
-  await recordAuditSafe(prisma, { orgId, actorType: 'user', actorId: userId, action: 'whatsapp.template.sent', targetType: 'whatsapp_number', targetId: phone.id, targetName: t.name, meta: { language: t.language, category: t.category } });
+  if (userId) await recordAuditSafe(prisma, { orgId, actorType: 'user', actorId: userId, action: 'whatsapp.template.sent', targetType: 'whatsapp_number', targetId: phone.id, targetName: t.name, meta: { language: t.language, category: t.category } });
   return render(a.body, params);
 }
 

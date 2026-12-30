@@ -9,6 +9,8 @@ import { atLeast } from '@/lib/org/roles';
 import { visibleContacts, type Actor, CrmError, canSeeAll, canWrite, logInteraction } from './service';
 import { cleanText, isSource, OPEN_LEAD_STATUSES } from './normalize';
 import { notifyAssigned } from './notify';
+import { todayBounds } from './today';
+import { dateKey, wallOf } from '../scheduling/time';
 
 export const STAGE_KINDS = ['open', 'won', 'lost'] as const;
 const DEFAULT_STAGES: [string, string][] = [['New', 'open'], ['Contacted', 'open'], ['Proposal', 'open'], ['Negotiation', 'open'], ['Won', 'won'], ['Lost', 'lost']];
@@ -70,12 +72,17 @@ export async function archivePipeline(a: Actor, id: string) {
   await prisma.crmPipeline.update({ where: { id }, data: { archivedAt: new Date() } });
 }
 
-export async function saveStage(a: Actor, pipelineId: string, stageId: string | null, p: { name?: unknown; kind?: unknown }) {
+export async function saveStage(a: Actor, pipelineId: string, stageId: string | null, p: { name?: unknown; kind?: unknown; probability?: unknown }) {
   manage(a);
   const pipe = await loadPipeline(a, pipelineId);
   const name = cleanText(p.name, 60);
   const kind = STAGE_KINDS.find((k) => k === p.kind);
   if (p.kind !== undefined && !kind) throw new CrmError(400, 'Unknown stage type.');
+  let probability: number | null | undefined;
+  if (p.probability !== undefined) {
+    probability = p.probability === null || p.probability === '' ? null : Number(p.probability);
+    if (probability !== null && (!Number.isInteger(probability) || probability < 0 || probability > 100)) throw new CrmError(400, 'The chance of winning is a whole number from 0 to 100.');
+  }
   if (stageId) {
     const s = pipe.stages.find((x) => x.id === stageId);
     if (!s) throw new CrmError(404, 'Stage not found');
@@ -83,11 +90,11 @@ export async function saveStage(a: Actor, pipelineId: string, stageId: string | 
       if (pipe.stages.filter((x) => x.kind === s.kind).length <= 1) throw new CrmError(409, `A pipeline needs at least one "${s.kind}" stage.`);
       if (await prisma.crmOpportunity.count({ where: { stageId, deletedAt: null } })) throw new CrmError(409, 'Move the opportunities out of this stage before changing its type.');
     }
-    return prisma.crmStage.update({ where: { id: stageId }, data: { ...(name ? { name } : {}), ...(kind ? { kind } : {}) } });
+    return prisma.crmStage.update({ where: { id: stageId }, data: { ...(name ? { name } : {}), ...(kind ? { kind } : {}), ...(probability !== undefined ? { probability } : {}) } });
   }
   if (!name) throw new CrmError(400, 'Give the stage a name.');
   if (pipe.stages.length >= MAX_STAGES) throw new CrmError(409, `A pipeline can have up to ${MAX_STAGES} stages.`);
-  return prisma.crmStage.create({ data: { orgId: a.orgId, pipelineId, name, kind: kind ?? 'open', position: (pipe.stages[pipe.stages.length - 1]?.position ?? -1) + 1 } });
+  return prisma.crmStage.create({ data: { orgId: a.orgId, pipelineId, name, kind: kind ?? 'open', probability: probability ?? null, position: (pipe.stages[pipe.stages.length - 1]?.position ?? -1) + 1 } });
 }
 
 export async function moveStage(a: Actor, pipelineId: string, stageId: string, direction: unknown) {
@@ -125,18 +132,50 @@ export async function present(orgId: string, rows: Row[]) {
   return rows.map((r) => ({ ...r, value: r.value === null ? null : Number(r.value), companyName: r.companyId ? names.get(r.companyId) ?? null : null }));
 }
 
+const MONTHS_AHEAD = 6;
+export interface ForecastRow { key: string; count: number; value: number; /** Null when none of these stages has a chance of winning set. */ weighted: number | null; noChance: number; noValue: number }
+/**
+ * Open opportunities by the month they are expected to close, each counted at its stage's own chance of winning. Only the percentages the
+ * organization set are used: an opportunity in a stage without one is counted, but left out of the estimate and reported as such.
+ */
+export async function forecast(a: Actor, f: OppFilter) {
+  const pipelines = await listPipelines(a), pipeline = pipelines.find((p) => p.id === f.pipelineId) ?? pipelines[0];
+  const chance = new Map(pipeline.stages.map((s) => [s.id, s.probability]));
+  const opps = await prisma.crmOpportunity.findMany({ where: { AND: [...oppFilters(a, f, pipeline.id), { status: 'open' }] }, select: { value: true, stageId: true, expectedCloseAt: true }, take: 50_000 });
+  const { tz } = await todayBounds(a.orgId), w = wallOf(new Date(), tz), today = dateKey(w.y, w.m, w.d);
+  const months = Array.from({ length: MONTHS_AHEAD }, (_, i) => { const k = w.m - 1 + i; return `${w.y + Math.floor(k / 12)}-${String((k % 12) + 1).padStart(2, '0')}`; });
+  const rows = new Map<string, ForecastRow>(['overdue', ...months, 'later', 'undated'].map((key) => [key, { key, count: 0, value: 0, weighted: null, noChance: 0, noValue: 0 }]));
+  const unset = new Set<string>(); // stages that hold open deals but have no chance of winning set
+  for (const o of opps) {
+    const day = o.expectedCloseAt?.toISOString().slice(0, 10); // a calendar date, kept at noon UTC
+    const r = rows.get(!day ? 'undated' : day < today ? 'overdue' : months.includes(day.slice(0, 7)) ? day.slice(0, 7) : 'later')!, p = chance.get(o.stageId) ?? null;
+    r.count++;
+    if (p === null) { r.noChance++; unset.add(o.stageId); }
+    if (o.value === null) { r.noValue++; continue; }
+    r.value += Number(o.value);
+    if (p !== null) r.weighted = (r.weighted ?? 0) + (Number(o.value) * p) / 100;
+  }
+  const list = Array.from(rows.values()).map((r) => ({ ...r, value: Math.round(r.value * 100) / 100, weighted: r.weighted === null ? null : Math.round(r.weighted * 100) / 100 }));
+  const sum = (k: 'count' | 'value' | 'noChance' | 'noValue') => list.reduce((t, r) => t + r[k], 0), est = list.filter((r) => r.weighted !== null);
+  return { pipelineId: pipeline.id, currency: pipeline.currency, rows: list, total: { count: sum('count'), value: sum('value'), noChance: sum('noChance'), noValue: sum('noValue'), weighted: est.length ? est.reduce((t, r) => t + r.weighted!, 0) : null }, unset: pipeline.stages.filter((s) => unset.has(s.id)).map((s) => s.name) };
+}
+
 export interface OppFilter { pipelineId?: string; q?: string; assignee?: string; status?: string; source?: string; contactId?: string }
+
+function oppFilters(a: Actor, f: OppFilter, pipelineId: string): Prisma.CrmOpportunityWhereInput[] {
+  const q = f.q?.trim(), and: Prisma.CrmOpportunityWhereInput[] = [opportunityScope(a), { pipelineId }];
+  if (f.assignee === 'me') and.push({ assigneeId: a.userId }); else if (f.assignee === 'none') and.push({ assigneeId: null }); else if (f.assignee) and.push({ assigneeId: f.assignee });
+  if (f.source && isSource(f.source)) and.push({ source: f.source });
+  if (f.contactId) and.push({ contactId: f.contactId });
+  if (q) and.push({ OR: [{ title: { contains: q } }, { contact: { OR: [{ name: { contains: q } }, { email: { contains: q } }] } }] });
+  return and;
+}
 
 /** The board and list for one pipeline, with totals that follow the same filters (except status, so won and lost stay countable). */
 export async function listOpportunities(a: Actor, f: OppFilter) {
   const pipelines = await listPipelines(a);
   const pipeline = pipelines.find((p) => p.id === f.pipelineId) ?? pipelines[0];
-  const q = f.q?.trim();
-  const and: Prisma.CrmOpportunityWhereInput[] = [opportunityScope(a), { pipelineId: pipeline.id }];
-  if (f.assignee === 'me') and.push({ assigneeId: a.userId }); else if (f.assignee === 'none') and.push({ assigneeId: null }); else if (f.assignee) and.push({ assigneeId: f.assignee });
-  if (f.source && isSource(f.source)) and.push({ source: f.source });
-  if (f.contactId) and.push({ contactId: f.contactId });
-  if (q) and.push({ OR: [{ title: { contains: q } }, { contact: { OR: [{ name: { contains: q } }, { email: { contains: q } }] } }] });
+  const and = oppFilters(a, f, pipeline.id);
   const status = STAGE_KINDS.find((k) => k === f.status);
   const [rows, grouped] = await Promise.all([
     prisma.crmOpportunity.findMany({ where: { AND: [...and, ...(status ? [{ status }] : [])] }, include: withContact, orderBy: [{ expectedCloseAt: { sort: 'asc', nulls: 'last' } }, { createdAt: 'desc' }], take: 500 }),

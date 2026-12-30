@@ -48,7 +48,7 @@ export const ACTIONS_CATALOG: Record<string, Def> = {
   // CRM
   'crm.lead.created': d('crm', 'Created a lead'), 'crm.lead.updated': d('crm', 'Updated a lead'), 'crm.lead.assigned': d('crm', 'Assigned a lead'),
   'crm.contact.created': d('crm', 'Created a contact'), 'crm.contact.updated': d('crm', 'Updated a contact'),
-  'crm.company.created': d('crm', 'Created a company'), 'crm.company.updated': d('crm', 'Updated a company'),
+  'crm.company.created': d('crm', 'Created a company'), 'crm.company.updated': d('crm', 'Updated a company'), 'crm.company.merged': d('crm', 'Merged two companies'), 'crm.filter.shared': d('crm', 'Shared a saved filter'),
   'crm.conversation.assigned': d('crm', 'Assigned a conversation'), 'crm.appointment.created': d('crm', 'Created an appointment'), 'crm.appointment.updated': d('crm', 'Changed an appointment'),
   'crm.task.created': d('crm', 'Created a task'), 'crm.task.completed': d('crm', 'Completed a task'), 'crm.task.updated': d('crm', 'Updated a task'), 'crm.exported': d('crm', 'Exported customer records'),
   'crm.contact.merged': d('crm', 'Merged duplicate contacts'), 'crm.contact.identity_added': d('crm', 'Added an email or phone to a contact'), 'crm.contact.identity_removed': d('crm', 'Removed an email or phone from a contact'),
@@ -105,7 +105,7 @@ export const ACTIONS_CATALOG: Record<string, Def> = {
   'seo.issue.found': d('visibility', 'SEO issue discovered'),
   // Automations (actorType automation; actorId = workflow or job id)
   'automation.executed': d('crm', 'Workflow executed'), 'automation.completed': d('crm', 'Automation completed'), 'automation.failed': d('crm', 'Automation failed'),
-  'automation.email_sent': d('crm', 'Scheduled email sent'), 'automation.followup_triggered': d('crm', 'Follow-up triggered'), 'automation.retry': d('crm', 'Retry initiated'),
+  'automation.email_sent': d('crm', 'Scheduled email sent'), 'automation.message_sent': d('crm', 'Automatic WhatsApp or Telegram message sent'), 'crm.messages.opted_out': d('crm', 'Customer asked for no automatic messages'), 'crm.messages.opted_in': d('crm', 'Customer asked to get messages again'), 'automation.followup_triggered': d('crm', 'Follow-up triggered'), 'automation.retry': d('crm', 'Retry initiated'),
   // External applications (actorType api; actorId = the API key record id)
   'api.key.used': d('developer', 'API key used'), 'api.lead.submitted': d('developer', 'Lead submitted through the API'), 'api.content.retrieved': d('developer', 'Content retrieved through the API'),
   'webhook.delivered': d('developer', 'Webhook delivered'), 'webhook.failed': d('developer', 'Webhook delivery failed'),

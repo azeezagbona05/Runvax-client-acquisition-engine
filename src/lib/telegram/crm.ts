@@ -55,7 +55,8 @@ export async function telegramInfo(orgId: string, externalId: string | null | un
   return { bot: { name: bot.name, username: bot.username, connected: !bot.deletedAt && bot.status !== 'disconnected' }, person: contact ? { username: contact.username, name: display(contact), blocked: contact.isBlocked, firstSeenAt: contact.firstSeenAt } : null, undelivered: failed.map((f) => ({ at: f.receivedAt, reason: f.lastError })) };
 }
 
-export class StaffSendError extends Error { constructor(public status: number, message: string) { super(message); } }
+/** unsure: Telegram could not be reached or answered badly, so the message may have been sent. */
+export class StaffSendError extends Error { constructor(public status: number, message: string, public unsure = false) { super(message); } }
 
 /** A staff member's reply, sent through the bot the customer wrote to. Throws (and so saves nothing) if Telegram does not accept it. */
 export async function sendStaffReply(orgId: string, externalId: string, text: string): Promise<void> {
@@ -66,5 +67,5 @@ export async function sendStaffReply(orgId: string, externalId: string, text: st
   const r = await sendMessageFull(token, p.chatId, text);
   if (r.ok) return;
   if (r.error_code === 403) { await prisma.telegramContact.updateMany({ where: { botId: bot.id, telegramUserId: p.chatId }, data: { isBlocked: true } }); throw new StaffSendError(409, 'This person has blocked the bot, so nothing was sent.'); }
-  throw new StaffSendError(502, 'Telegram did not accept the message. Nothing was sent.');
+  throw new StaffSendError(502, 'Telegram did not accept the message. Nothing was sent.', !r.error_code || r.error_code >= 500);
 }

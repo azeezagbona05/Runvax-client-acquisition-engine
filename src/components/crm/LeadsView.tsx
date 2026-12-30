@@ -2,10 +2,13 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { api, useApi, useMembers, day, when, SOURCE_LABEL, STATUS_LABEL, type Member } from '@/components/crm/api';
+import { api, useApi, useMembers, SOURCE_LABEL, STATUS_LABEL, type Member } from '@/components/crm/api';
 import { useTerms } from '@/components/crm/Labels';
 import { useOrg } from '@/context/OrgContext';
-import { Err, ImportExport, Pill, Title, statusTone } from '@/components/crm/parts';
+import { Ago, Err, Pill, Title, statusTone } from '@/components/crm/parts';
+import ImportExport from '@/components/crm/ImportExport';
+import SavedFilters from '@/components/crm/SavedFilters';
+import Reach from '@/components/crm/Reach';
 import { Card, EmptyState, Skeleton } from '@/components/acq/ui';
 import { FilterBar, SelectAllOnPhone } from '@/components/crm/Responsive';
 
@@ -31,6 +34,8 @@ export default function LeadsView({ initial }: { initial?: LeadsInitial }) {
   const [picked, setPicked] = useState<string[]>([]); const [adding, setAdding] = useState(false); const [msg, setMsg] = useState('');
   const { members, name } = useMembers(server && { data: { members: server.members }, stamp: `${server.stamp}:members` });
   const { data, error, reload } = useApi<LeadList>(`/api/crm-core/leads?q=${encodeURIComponent(q)}&tag=${encodeURIComponent(tag)}&priority=${priority}&status=${status}&source=${source}&assignee=${assignee}&sort=${sort}&limit=100`, server && { data: server.data, stamp: server.stamp });
+  const filters = { q, status, source, assignee, priority, tag, sort };
+  const apply = (f: Record<string, string>) => { setQ(f.q ?? ''); setStatus(f.status ?? ''); setSource(f.source ?? ''); setAssignee(f.assignee ?? ''); setPriority(f.priority ?? ''); setTag(f.tag ?? ''); setSort(f.sort || 'newest'); setPicked([]); };
   const bulk = async (patch: Record<string, unknown>) => { const r = await api<{ updated: number; skipped: number }>('/api/crm-core/leads', { method: 'PATCH', body: { ids: picked, ...patch } }); setMsg(r.ok ? `Updated ${r.j.updated}${r.j.skipped ? `, skipped ${r.j.skipped}` : ''}.` : r.error); setPicked([]); reload(); };
   const convert = async (l: Lead) => {
     if (!confirm(`Mark ${l.contact.name ?? l.contact.email ?? 'this person'} as a customer? Their history stays with them.`)) return;
@@ -42,7 +47,7 @@ export default function LeadsView({ initial }: { initial?: LeadsInitial }) {
   const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
   return (
     <>
-      <Title title="Leads" sub="Every enquiry from every channel. One person is one contact, however often they get in touch." right={<div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><ImportExport entity="leads" onDone={reload} /><button className="acq-btn acq-btn-primary" onClick={() => setAdding((v) => !v)}>Add lead</button></div>} />
+      <Title title="Leads" sub="Every enquiry from every channel. One person is one contact, however often they get in touch." right={<div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><ImportExport entity="leads" filters={filters} onDone={reload} /><button className="acq-btn acq-btn-primary" onClick={() => setAdding((v) => !v)}>Add lead</button></div>} />
       {adding && <AddLead sources={sources} done={() => { setAdding(false); reload(); }} />}
       <div className="crm-views" role="group" aria-label="Which leads">
         {VIEWS.map(([v, l]) => <button key={v} type="button" className="app-subtab" aria-pressed={status === v} onClick={() => { setStatus(v); setPicked([]); }}>{l}{data ? <span> {data.counts[v || 'all'] ?? 0}</span> : null}</button>)}
@@ -55,6 +60,7 @@ export default function LeadsView({ initial }: { initial?: LeadsInitial }) {
           <input className="acq-input" aria-label="Tag" placeholder="Tag" value={tag} onChange={(e) => setTag(e.target.value)} style={{ width: 120 }} />
           <select className="acq-input" aria-label="Sort" value={sort} onChange={(e) => setSort(e.target.value)} style={{ width: 'auto' }}><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="recent">Recent activity</option></select>
         </FilterBar>
+        <SavedFilters entity="leads" query={filters} plain={{ sort: 'newest' }} apply={apply} />
         {picked.length > 0 && (
           <div className="crm-bar" style={{ background: 'var(--brand-faint)', padding: 8, borderRadius: 10 }}>
             <b>{picked.length} selected</b>
@@ -78,8 +84,8 @@ export default function LeadsView({ initial }: { initial?: LeadsInitial }) {
                   <td data-primary><Link href={`/crm/contacts/${l.contact.id}`} style={{ fontWeight: 600 }}>{l.contact.name || l.contact.email || l.contact.phone || 'Unnamed'}</Link><div className="acq-faint" style={{ fontSize: 12.5 }}>{[l.contact.email, l.contact.phone, l.contact.companies[0]?.company.name].filter(Boolean).join(' · ')}</div>{(l.contact.tags ?? []).map((t) => <Pill key={t} tone="acq-pill-gray">{t}</Pill>)}</td>
                   <td data-label="Service">{l.service ?? '—'}</td><td data-label="Source">{sources[l.source] ?? l.source}</td>
                   <td data-label="Status"><Pill tone={statusTone(l.status)}>{statuses[l.status] ?? l.status}</Pill>{l.priority === 'high' && <Pill tone="acq-pill-red">High</Pill>}{l.qualification !== 'unknown' && <Pill tone={l.qualification === 'hot' ? 'acq-pill-amber' : 'acq-pill-gray'}>{l.qualification === 'hot' ? 'Hot' : l.qualification === 'warm' ? 'Warm' : 'Cold'}</Pill>}</td>
-                  <td data-label="Assigned">{name(l.assigneeId)}</td><td data-label="Next action">{l.nextAction ?? '—'}{l.nextActionAt && <div className="acq-faint" style={{ fontSize: 12.5 }}>{local && day(l.nextActionAt)}</div>}</td><td data-label="Last activity">{local && when(l.lastInteractionAt ?? l.createdAt)}<div className="acq-faint" style={{ fontSize: 12.5 }}>Added {local && day(l.createdAt)}</div></td>
-                  <td data-actions>{l.status === 'qualified' && <><button className="acq-btn acq-btn-sm" onClick={() => void sell(l)}>Opportunity</button>{' '}</>}{['new', 'contacted', 'qualified'].includes(l.status) && <button className="acq-btn acq-btn-sm" onClick={() => void convert(l)}>Make customer</button>}</td>
+                  <td data-label="Assigned">{name(l.assigneeId)}</td><td data-label="Next action">{l.nextAction ?? '—'}{l.nextActionAt && <div className="acq-faint" style={{ fontSize: 12.5 }}>{local && <Ago date iso={l.nextActionAt} />}</div>}</td><td data-label="Last activity">{local && <Ago iso={l.lastInteractionAt ?? l.createdAt} />}<div className="acq-faint" style={{ fontSize: 12.5, whiteSpace: 'nowrap' }}>Added {local && <Ago iso={l.createdAt} />}</div></td>
+                  <td data-actions><span className="crm-reach"><Reach icons phone={l.contact.phone} email={l.contact.email} name={l.contact.name ?? ''} /></span>{l.status === 'qualified' && <><button className="acq-btn acq-btn-sm" onClick={() => void sell(l)}>Opportunity</button>{' '}</>}{['new', 'contacted', 'qualified'].includes(l.status) && <button className="acq-btn acq-btn-sm" onClick={() => void convert(l)}>Make customer</button>}</td>
                 </tr>))}</tbody>
             </table>
             <p className="acq-faint" style={{ fontSize: 12.5, marginTop: 8 }}>Showing {data.leads.length} of {data.total}</p>

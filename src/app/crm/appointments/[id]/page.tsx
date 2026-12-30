@@ -1,8 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useState } from 'react';
-import { Mail, MessageCircle, Phone } from 'lucide-react';
-import OutreachLink from '@/components/OutreachLink';
+import Reach from '@/components/crm/Reach';
 import { useParams } from 'next/navigation';
 import { api, useApi, useMembers, useSchedConfig, fmtIn, when, APPT_LABEL, apptTone, type Appt } from '@/components/crm/api';
 import { Err, Pill, Title, sourceLabel } from '@/components/crm/parts';
@@ -43,9 +42,7 @@ export default function AppointmentPage() {
       <Err msg={err} />
       {(a.contact?.phone || a.contact?.email) && (
         <div className="crm-quick">
-          {a.contact.phone && <OutreachLink sameTab className="acq-btn" url={`tel:${a.contact.phone.replace(/[^\d+]/g, '')}`} target={{ phone: a.contact.phone }}><Phone size={18} aria-hidden="true" />Call</OutreachLink>}
-          {a.contact.email && <OutreachLink sameTab className="acq-btn" url={`mailto:${a.contact.email}`} target={{ email: a.contact.email }}><Mail size={18} aria-hidden="true" />Email</OutreachLink>}
-          {a.contact.phone?.startsWith('+') && <OutreachLink className="acq-btn" url={`https://wa.me/${a.contact.phone.replace(/\D/g, '')}`} target={{ phone: a.contact.phone }}><MessageCircle size={18} aria-hidden="true" />WhatsApp</OutreachLink>}
+        <Reach phone={a.contact.phone} email={a.contact.email} />
         </div>
       )}
       <div className="crm-cols">

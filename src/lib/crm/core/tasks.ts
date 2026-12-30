@@ -4,6 +4,8 @@ import { visibleContacts, type Actor, canSeeAll, canWrite, CrmError, logInteract
 import { cleanText, isPriority } from './normalize';
 import { todayBounds } from './today';
 import { notifyAssigned } from './notify';
+import { asRule, nextDue, type RepeatRule } from './repeat';
+import { wallOf } from '../scheduling/time';
 import { listRuns } from '../automation/service';
 import { OPEN_LEAD_STATUSES } from './normalize';
 export { todayBounds };
@@ -54,13 +56,35 @@ function due(value: unknown): Date | null {
   return d;
 }
 
+/** A repeating task needs a date to count from. For "every month" the day it was first due is kept with the rule. */
+async function repeat(orgId: string, value: unknown, dueAt: Date | null): Promise<RepeatRule | null> {
+  if (!value) return null;
+  const r = asRule(value);
+  if (!r) throw new CrmError(400, 'Choose how often it repeats.');
+  if (!dueAt) throw new CrmError(400, 'Choose a due date first, so it is clear when it repeats from.');
+  return r.unit === 'month' ? { ...r, day: wallOf(dueAt, (await todayBounds(orgId)).tz).d } : r;
+}
+const jsonRule = (r: RepeatRule | null) => (r ? (r as unknown as Prisma.InputJsonObject) : Prisma.DbNull);
+
+/** Finishing a repeating task adds the next one. The unique link to this one means it appears once, however often the box is ticked. */
+async function addNext(a: Actor, t: Prisma.CrmContactTaskGetPayload<object>) {
+  const rule = asRule(t.repeatRule);
+  if (!rule || !t.dueAt) return;
+  const dueAt = nextDue(rule, t.dueAt, new Date(), (await todayBounds(a.orgId)).tz);
+  const assigneeId = t.assigneeId && (await member(a.orgId, t.assigneeId)) ? t.assigneeId : null;
+  try {
+    const next = await prisma.crmContactTask.create({ data: { orgId: t.orgId, contactId: t.contactId, title: t.title, description: t.description, priority: t.priority, leadId: t.leadId, opportunityId: t.opportunityId, source: t.source, dueAt, assigneeId, createdById: t.createdById, repeatRule: jsonRule(rule), previousId: t.id } });
+    await notifyAssigned(a.orgId, next.assigneeId, a.userId, { id: `task:${next.id}`, label: next.title, href: `/crm/contacts/${next.contactId}`, at: next.createdAt });
+  } catch (e) { if ((e as { code?: string }).code !== 'P2002') throw e; }
+}
+
 const longText = (v: unknown) => (typeof v === 'string' ? v.replace(/\0/g, '').replace(/\r\n/g, '\n').trim().slice(0, 4000) || null : null);
 function priority(v: unknown): string {
   if (!isPriority(v)) throw new CrmError(400, 'Unknown priority');
   return v as string;
 }
 
-export async function createTask(a: Actor, p: { contactId?: unknown; title?: unknown; dueAt?: unknown; assigneeId?: unknown; description?: unknown; priority?: unknown; leadId?: unknown; source?: unknown; opportunityId?: unknown }) {
+export async function createTask(a: Actor, p: { contactId?: unknown; title?: unknown; dueAt?: unknown; assigneeId?: unknown; description?: unknown; priority?: unknown; leadId?: unknown; source?: unknown; opportunityId?: unknown; repeat?: unknown }) {
   if (!canWrite(a)) throw new CrmError(403, 'Your role is read-only.');
   const title = cleanText(p.title, 300);
   if (!title) throw new CrmError(400, 'Say what needs doing.');
@@ -79,13 +103,14 @@ export async function createTask(a: Actor, p: { contactId?: unknown; title?: unk
     opportunityId = opp.id;
   }
   const source = TASK_SOURCES.find((x) => x === p.source) ?? 'manual';
-  const task = await prisma.crmContactTask.create({ data: { orgId: a.orgId, contactId: contact.id, leadId, opportunityId, source, title, description: longText(p.description), priority: p.priority ? priority(p.priority) : 'normal', dueAt: due(p.dueAt), assigneeId: await assignee(a, p.assigneeId), createdById: a.userId } });
+  const dueAt = due(p.dueAt);
+  const task = await prisma.crmContactTask.create({ data: { orgId: a.orgId, contactId: contact.id, leadId, opportunityId, source, title, description: longText(p.description), priority: p.priority ? priority(p.priority) : 'normal', dueAt, assigneeId: await assignee(a, p.assigneeId), createdById: a.userId, repeatRule: jsonRule(await repeat(a.orgId, p.repeat, dueAt)) } });
   await logInteraction(prisma, { orgId: a.orgId, contactId: contact.id, leadId, kind: 'task', summary: `Task added: ${title}`, actorId: a.userId, refType: 'task', refId: task.id });
   await notifyAssigned(a.orgId, task.assigneeId, a.userId, { id: `task:${task.id}`, label: title, href: `/crm/contacts/${contact.id}`, at: task.createdAt });
   return task;
 }
 
-export async function updateTask(a: Actor, id: string, p: { done?: unknown; title?: unknown; dueAt?: unknown; assigneeId?: unknown; description?: unknown; notes?: unknown; priority?: unknown }) {
+export async function updateTask(a: Actor, id: string, p: { done?: unknown; title?: unknown; dueAt?: unknown; assigneeId?: unknown; description?: unknown; notes?: unknown; priority?: unknown; repeat?: unknown }) {
   if (!canWrite(a)) throw new CrmError(403, 'Your role is read-only.');
   const task = await prisma.crmContactTask.findFirst({ where: { AND: [{ id }, scope(a)] } });
   if (!task) throw new CrmError(404, 'Task not found');
@@ -96,9 +121,14 @@ export async function updateTask(a: Actor, id: string, p: { done?: unknown; titl
   if (p.notes !== undefined) data.notes = longText(p.notes);
   if (p.priority !== undefined) data.priority = priority(p.priority);
   if (p.assigneeId !== undefined) data.assigneeId = await assignee(a, p.assigneeId);
+  const dueAt = p.dueAt !== undefined ? (data.dueAt as Date | null) : task.dueAt;
+  if (p.repeat !== undefined) data.repeatRule = jsonRule(await repeat(a.orgId, p.repeat, dueAt));
+  // Moving the date moves the day a monthly task falls on; without a date there is nothing to repeat from.
+  else if (p.dueAt !== undefined && task.repeatRule) data.repeatRule = jsonRule(dueAt ? await repeat(a.orgId, task.repeatRule, dueAt) : null);
   if (p.done !== undefined) { data.doneAt = p.done ? (task.doneAt ?? new Date()) : null; data.doneById = p.done ? a.userId : null; }
   const updated = await prisma.crmContactTask.update({ where: { id }, data });
   if (p.done && !task.doneAt) await logInteraction(prisma, { orgId: a.orgId, contactId: task.contactId, kind: 'task', summary: `Task completed: ${task.title}`, actorId: a.userId, refType: 'task', refId: id });
+  if (p.done && !task.doneAt) await addNext(a, updated);
   if (updated.assigneeId !== task.assigneeId && !updated.doneAt) await notifyAssigned(a.orgId, updated.assigneeId, a.userId, { id: `task:${id}`, label: updated.title, href: `/crm/contacts/${task.contactId}`, at: updated.updatedAt });
   return updated;
 }

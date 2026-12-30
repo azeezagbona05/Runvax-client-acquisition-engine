@@ -5,7 +5,7 @@ import { api, useApi } from '@/components/crm/api';
 import { Err, Title } from '@/components/crm/parts';
 import { Card, Skeleton } from '@/components/acq/ui';
 
-interface Pipe { id: string; name: string; currency: string; stages: { id: string; name: string; kind: string }[] }
+interface Pipe { id: string; name: string; currency: string; stages: { id: string; name: string; kind: string; probability: number | null }[] }
 
 export default function Pipelines() {
   const { data, error, reload } = useApi<{ pipelines: Pipe[] }>('/api/crm-core/pipelines');
@@ -29,10 +29,12 @@ export default function Pipelines() {
               <li key={s.id} className="crm-row crm-stage" style={{ flexWrap: 'wrap' }}>
                 <input key={s.name} className="acq-input grow" aria-label={`Name of stage ${i + 1}`} defaultValue={s.name} onBlur={(e) => e.target.value !== s.name && void act(p.id, { action: 'stage', stageId: s.id, name: e.target.value })} />
                 <select className="acq-input" aria-label={`Type of ${s.name}`} value={s.kind} onChange={(e) => void act(p.id, { action: 'stage', stageId: s.id, kind: e.target.value })} style={{ width: 'auto' }}><option value="open">Still open</option><option value="won">Means won</option><option value="lost">Means lost</option></select>
+                {s.kind === 'open' && <label className="acq-faint" style={{ fontSize: 12.5, whiteSpace: 'nowrap' }}>Chance of winning <input key={s.probability ?? ''} className="acq-input" type="number" min={0} max={100} placeholder="—" aria-label={`Chance of winning from ${s.name}, percent`} defaultValue={s.probability ?? ''} onBlur={(e) => e.target.value !== String(s.probability ?? '') && void act(p.id, { action: 'stage', stageId: s.id, probability: e.target.value === '' ? null : Number(e.target.value) })} style={{ width: 70 }} /> %</label>}
                 <button type="button" className="acq-btn acq-btn-sm" aria-label={`Move ${s.name} earlier`} disabled={i === 0} onClick={() => void act(p.id, { action: 'move_stage', stageId: s.id, direction: 'up' })}>↑</button>
                 <button type="button" className="acq-btn acq-btn-sm" aria-label={`Move ${s.name} later`} disabled={i === p.stages.length - 1} onClick={() => void act(p.id, { action: 'move_stage', stageId: s.id, direction: 'down' })}>↓</button>
                 <button type="button" className="acq-btn acq-btn-sm" aria-label={`Delete ${s.name}`} onClick={() => void act(p.id, { action: 'delete_stage', stageId: s.id })}>Delete</button>
               </li>))}</ul>
+            <p className="acq-faint" style={{ fontSize: 12.5, marginTop: 8 }}>The chance of winning is your own judgement, used only for the forecast. Leave it empty and that stage is left out of the estimate.</p>
             <form style={{ display: 'flex', gap: 8, marginTop: 8 }} onSubmit={async (e) => { e.preventDefault(); if (await act(p.id, { action: 'stage', name: stage[p.id] })) setStage({ ...stage, [p.id]: '' }); }}>
               <input className="acq-input" aria-label={`New stage in ${p.name}`} placeholder="New stage name" value={stage[p.id] ?? ''} onChange={(e) => setStage({ ...stage, [p.id]: e.target.value })} />
               <button type="submit" className="acq-btn acq-btn-sm" disabled={!stage[p.id]?.trim()}>Add stage</button>

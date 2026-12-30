@@ -6,6 +6,7 @@ import { Err, Title } from '@/components/crm/parts';
 import { AddTask, TaskRows, type Task } from '@/components/crm/TaskList';
 import Scheduled from '@/components/crm/Scheduled';
 import { Card, EmptyState, Skeleton } from '@/components/acq/ui';
+import SavedFilters from '@/components/crm/SavedFilters';
 import { FilterBar } from '@/components/crm/Responsive';
 
 const VIEWS = [['due', 'Due today'], ['upcoming', 'Upcoming'], ['overdue', 'Overdue'], ['done', 'Completed']] as const;
@@ -18,6 +19,7 @@ function Tasks() {
   const [assignee, setAssignee] = useState(''), [err, setErr] = useState(''), [adding, setAdding] = useState(false);
   const { members, name } = useMembers();
   const { data, error, reload } = useApi<{ view: View; tasks: Task[]; counts: Record<View, number> }>(`/api/crm-core/tasks?view=${view}&assignee=${assignee}&priority=${priority}&q=${encodeURIComponent(q)}`);
+  const apply = (f: Record<string, string>) => { setQ(f.q ?? ''); setView((VIEWS.find(([v]) => v === f.view)?.[0]) ?? 'due'); setAssignee(f.assignee ?? ''); setPriority(f.priority ?? ''); };
   return (
     <>
       <Title title="Tasks & follow-ups" sub="What you promised to do for your customers, and when." right={<button className="acq-btn acq-btn-primary" onClick={() => setAdding((v) => !v)}>New task</button>} />
@@ -32,6 +34,7 @@ function Tasks() {
             <select className="acq-input" aria-label="Priority" value={priority} onChange={(e) => setPriority(e.target.value)} style={{ width: 'auto' }}><option value="">Any priority</option><option value="high">High</option><option value="normal">Normal</option><option value="low">Low</option></select>
           </FilterBar>
         )}
+        {!scheduled && <SavedFilters entity="tasks" query={{ q, view, assignee, priority }} plain={{ view: 'due' }} apply={apply} />}
         {scheduled ? <Scheduled name={name} /> : <>
         <Err msg={error || err} />
         {!data && !error ? <Skeleton h={100} /> : data && data.tasks.length === 0 ? <EmptyState title={view === 'overdue' ? 'Nothing is overdue' : view === 'done' ? 'No completed tasks yet' : 'No tasks here'} body="Add a task here or from a customer's profile." />

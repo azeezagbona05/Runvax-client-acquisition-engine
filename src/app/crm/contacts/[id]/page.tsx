@@ -1,14 +1,14 @@
 'use client';
 import Link from 'next/link';
 import { useState } from 'react';
-import { CalendarPlus, Mail, MessageCircle, Phone } from 'lucide-react';
+import { CalendarPlus } from 'lucide-react';
 import { useParams, useRouter } from 'next/navigation';
 import { api, useApi, useMembers, day, when, STATUS_LABEL } from '@/components/crm/api';
 import { Err, Pill, Title, sourceLabel, statusLabel, statusTone } from '@/components/crm/parts';
 import { AddTask, TaskRows, type Task } from '@/components/crm/TaskList';
 import { ApptRows, ConvRows, Timeline, words, type Appt, type Conv } from '@/components/crm/History';
 import CustomFields from '@/components/crm/CustomFields';
-import OutreachLink from '@/components/OutreachLink';
+import Reach from '@/components/crm/Reach';
 import Deals, { type Deal } from '@/components/crm/Deals';
 import Suggestions, { type Suggestion } from '@/components/crm/Suggestions';
 import Qualification, { type LeadFit } from '@/components/crm/Qualification';
@@ -48,11 +48,7 @@ export default function ContactPage() {
       <Err msg={err} />
       {/* Phones only: reach the person in one tap, then switch between what happened and what we know. */}
       <div className="crm-quick">
-        {/* Through OutreachLink: the server is asked before anything opens, so a protected contact cannot be reached by accident. */}
-        {c.phone && <OutreachLink sameTab className="acq-btn" url={`tel:${c.phone.replace(/[^\d+]/g, '')}`} target={{ phone: c.phone }}><Phone size={18} aria-hidden="true" />Call</OutreachLink>}
-        {c.email && <OutreachLink sameTab className="acq-btn" url={`mailto:${c.email}`} target={{ email: c.email }}><Mail size={18} aria-hidden="true" />Email</OutreachLink>}
-        {/* wa.me needs the country code, so it is only offered for numbers saved with one. */}
-        {c.phone?.startsWith('+') && <OutreachLink className="acq-btn" url={`https://wa.me/${c.phone.replace(/\D/g, '')}`} target={{ phone: c.phone }}><MessageCircle size={18} aria-hidden="true" />WhatsApp</OutreachLink>}
+        <Reach phone={c.phone} email={c.email} />
         <Link className="acq-btn" href={`/crm/appointments?contact=${c.id}`}><CalendarPlus size={18} aria-hidden="true" />Book</Link>
       </div>
       <div className="crm-switch" role="group" aria-label="Show">
