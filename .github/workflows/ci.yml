@@ -1,0 +1,35 @@
+# Type check, unit tests and database tests on every pull request and push to main. No secrets are needed or used.
+name: checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
+          MYSQL_DATABASE: runvax_ci
+        ports: ["3399:3306"]
+        options: --health-cmd="mysqladmin ping -h127.0.0.1" --health-interval=5s --health-retries=20
+    env:
+      TEST_DATABASE_URL: mysql://root@127.0.0.1:3399/runvax_ci
+      DATABASE_URL: mysql://root@127.0.0.1:3399/runvax_ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - run: npm ci
+      - run: npx prisma generate
+      - run: npm run typecheck
+      - run: npm test
+      - run: npx prisma db push --skip-generate
+      - name: Seed the billing plans (they live in migration 65)
+        run: awk '/^INSERT/,/;[[:space:]]*$/' prisma/migrations/65_business_billing/migration.sql | mysql -h127.0.0.1 -P3399 -uroot runvax_ci
+      - run: npm run test:integration

@@ -7,6 +7,7 @@ import { PrismaAdapter } from '@next-auth/prisma-adapter';
 import bcrypt from 'bcryptjs';
 import { prisma } from './prisma';
 import { sharedRateLimit } from './sharedLimit';
+import { sessionEnded } from './session';
 import { onGoogleUserCreated } from './newUserSetup';
 import { adminTokenValid } from './adminSessionShared';
 
@@ -140,6 +141,9 @@ export const authOptions: NextAuthOptions = {
         if (fresh) token.plan = fresh.plan;
       }
 
+      // A password reset ends earlier sessions straight away, not at the next activity stamp.
+      const ended = !!token.id && await sessionEnded(token.id as string, token.authAt);
+
       // Stamp lastActiveAt so the admin dashboard can show when a user was last
       // on the platform. This callback runs on every session refresh, so it is
       // throttled to one write per ACTIVITY_TOUCH_MS per session (the last write
@@ -153,14 +157,15 @@ export const authOptions: NextAuthOptions = {
             const row = await prisma.user.update({
               where: { id: token.id as string },
               data: { lastActiveAt: new Date(now) },
-              select: { plan: true, isSuspended: true, sessionsValidFrom: true },
+              select: { plan: true, isSuspended: true },
             });
             token.plan = row.plan;
-            // Suspended, or signed in before a password reset: either way the session stops working.
-            token.suspended = row.isSuspended || (!!row.sessionsValidFrom && Number(token.authAt ?? 0) < row.sessionsValidFrom.getTime());
+            token.suspended = row.isSuspended;
           } catch { /* a failed refresh keeps the plan we already have */ }
         }
       }
+
+      if (ended) token.suspended = true;
 
       // The admin flag only survives for a session made by the admin sign-in, for 12 hours, for an email still on the admin list.
       if (token.isAdmin && !adminTokenValid(token as never)) token.isAdmin = false;

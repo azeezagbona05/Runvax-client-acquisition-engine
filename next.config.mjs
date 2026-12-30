@@ -7,7 +7,9 @@ const nextConfig = {
   compress: true,
   poweredByHeader: false,
   images: {
-    formats: ['image/avif', 'image/webp'],
+    // No AVIF until Next.js is upgraded past the image-optimizer advisories (GHSA-2xp9-vwfh-vxw4). Do not add remotePatterns
+    // or dangerouslyAllowSVG either: today only the app's own files can be optimized.
+    formats: ['image/webp'],
     minimumCacheTTL: 86400,
   },
   i18n: undefined,
