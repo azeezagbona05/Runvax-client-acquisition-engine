@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { CalendarPlus, Mail, MessageCircle, Phone } from 'lucide-react';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { api, useApi, useMembers, day, when, STATUS_LABEL } from '@/components/crm/api';
 import { Err, Pill, Title, sourceLabel, statusLabel, statusTone } from '@/components/crm/parts';
 import { AddTask, TaskRows, type Task } from '@/components/crm/TaskList';
@@ -10,14 +10,17 @@ import { ApptRows, ConvRows, Timeline, words, type Appt, type Conv } from '@/com
 import CustomFields from '@/components/crm/CustomFields';
 import OutreachLink from '@/components/OutreachLink';
 import Deals, { type Deal } from '@/components/crm/Deals';
+import Suggestions, { type Suggestion } from '@/components/crm/Suggestions';
+import Qualification, { type LeadFit } from '@/components/crm/Qualification';
 import { Card, Skeleton } from '@/components/acq/ui';
 
 interface Detail {
   contact: { emailOptOutAt?: string | null; id: string; name: string | null; email: string | null; phone: string | null; status: string; assigneeId: string | null; address: string | null; tags: string[] | null; source: string | null; createdAt: string; custom: Record<string, string | number | boolean> | null;
-    leads: { id: string; source: string; service: string | null; status: string; qualification: string; priority: string; createdAt: string; nextAction: string | null; nextActionAt: string | null }[];
+    identities: { id: string; kind: string; value: string }[];
+    leads: (LeadFit & { source: string; service: string | null; status: string; priority: string; createdAt: string; nextAction: string | null; nextActionAt: string | null })[];
     companies: { role: string | null; company: { id: string; name: string; website: string | null } }[] };
   timeline: { id: string; kind: string; summary: string; body: string | null; occurredAt: string; actorId: string | null }[];
-  opportunities: Deal[];
+  opportunities: Deal[]; suggestions: Suggestion[];
   appointments: Appt[];
   conversations: Conv[];
   tasks: Task[];
@@ -28,11 +31,13 @@ const TABS = ['Activity', 'Conversations', 'Appointments', 'Tasks', 'Emails'] as
 
 export default function ContactPage() {
   const { id } = useParams<{ id: string }>();
+  const router = useRouter();
   const { data, error, reload } = useApi<Detail>(`/api/crm-core/contacts/${id}`);
   const { members, name } = useMembers();
   const [view, setView] = useState<'history' | 'details'>('history');
   const [note, setNote] = useState(''); const [err, setErr] = useState(''); const [tab, setTab] = useState<(typeof TABS)[number]>('Activity');
   const act = async (url: string, method: string, body: unknown) => { const r = await api(url, { method, body }); if (!r.ok) setErr(r.error); else { setErr(''); reload(); } return r.ok; };
+  const sell = async (leadId: string) => { const r = await api<{ id: string }>('/api/crm-core/opportunities', { method: 'POST', body: { fromLead: leadId } }); if (r.ok) router.push(`/crm/pipeline/${r.j.id}`); else setErr(r.error); };
   if (!data) return error ? <Err msg={error} /> : <Skeleton h={160} />;
   const { contact: c, timeline, appointments, conversations, tasks, emails, followUps } = data;
   const counts: Record<(typeof TABS)[number], number> = { Activity: timeline.length, Conversations: conversations.length, Appointments: appointments.length, Tasks: tasks.filter((t) => !t.doneAt).length, Emails: emails.length + followUps.length };
@@ -66,13 +71,16 @@ export default function ContactPage() {
               <p className="acq-faint" style={{ fontSize: 12.5 }}>First seen {when(c.createdAt)}{c.source ? ` via ${sourceLabel(c.source)}` : ''}</p>
             </div>
           </Card>
+          <Identities contactId={c.id} rows={c.identities} act={act} />
           <Deals rows={data.opportunities} add={`/crm/pipeline?contact=${c.id}`} />
           <Companies contactId={c.id} links={c.companies} done={reload} />
           <Card title={`Enquiries (${c.leads.length})`}>
             {c.leads.length === 0 ? <p className="acq-sub">No enquiries.</p> : c.leads.map((l) => (
               <div key={l.id} style={{ padding: '8px 0', borderBottom: '1px solid var(--line-soft)' }}>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}><b>{l.service ?? 'General enquiry'}</b><Pill tone={statusTone(l.status)}>{statusLabel(l.status)}</Pill><span className="acq-faint" style={{ fontSize: 12.5 }}>{sourceLabel(l.source)} · {when(l.createdAt)}</span></div>
-                <select className="acq-input" aria-label="Lead status" value={l.status} onChange={(e) => void act(`/api/crm-core/leads/${l.id}`, 'PATCH', { status: e.target.value })} style={{ marginTop: 6, width: 'auto', height: 36 }}>{Object.entries(STATUS_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+                <select className="acq-input" aria-label="Lead status" value={l.status} onChange={(e) => void act(`/api/crm-core/leads/${l.id}`, 'PATCH', { status: e.target.value })} style={{ marginTop: 6, width: 'auto', height: 36 }}>{Object.entries(STATUS_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>{' '}
+                {(() => { const d = data.opportunities.find((x) => x.leadId === l.id); return d ? <Link className="acq-btn acq-btn-sm" href={`/crm/pipeline/${d.id}`}>See opportunity</Link> : !['lost', 'unqualified'].includes(l.status) && <button type="button" className="acq-btn acq-btn-sm" onClick={() => void sell(l.id)}>Create opportunity</button>; })()}
+                <Qualification lead={l} save={(qualification) => void act(`/api/crm-core/leads/${l.id}`, 'PATCH', { qualification })} />
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
                   <input className="acq-input" aria-label="Next action" placeholder="Next action, e.g. Send a quote" defaultValue={l.nextAction ?? ''} onBlur={(e) => e.target.value !== (l.nextAction ?? '') && void act(`/api/crm-core/leads/${l.id}`, 'PATCH', { nextAction: e.target.value })} style={{ flex: 1, minWidth: 160, height: 36 }} />
                   <input className="acq-input" type="date" aria-label="Next action date" defaultValue={l.nextActionAt?.slice(0, 10) ?? ''} onChange={(e) => void act(`/api/crm-core/leads/${l.id}`, 'PATCH', { nextActionAt: e.target.value ? new Date(`${e.target.value}T17:00:00`).toISOString() : null })} style={{ width: 'auto', height: 36 }} />
@@ -80,7 +88,8 @@ export default function ContactPage() {
               </div>))}
           </Card>
         </div>
-        <div className="crm-profile-main" style={{ order: 1, minWidth: 0 }}>
+        <div className="crm-profile-main" style={{ order: 1, minWidth: 0, display: 'grid', gap: 16, gridTemplateColumns: 'minmax(0, 1fr)' }}>
+        <Suggestions rows={data.suggestions} contactId={c.id} members={members} name={name} done={reload} />
         <Card>
           <div className="crm-seg crm-tabs" role="group" aria-label="Customer history" style={{ marginBottom: 14 }}>
             {TABS.map((t) => <button key={t} type="button" className={`acq-btn acq-btn-sm${tab === t ? ' acq-btn-primary' : ''}`} aria-pressed={tab === t} onClick={() => setTab(t)}>{t}{t !== 'Activity' && counts[t] ? ` (${counts[t]})` : ''}</button>)}
@@ -115,6 +124,22 @@ export default function ContactPage() {
         </div>
       </div>
     </>
+  );
+}
+
+/** Further addresses and numbers. A message or enquiry from any of them is recognised as this person. */
+function Identities({ contactId, rows, act }: { contactId: string; rows: { id: string; kind: string; value: string }[]; act: (url: string, method: string, body: unknown) => Promise<boolean> }) {
+  const [kind, setKind] = useState('email'), [value, setValue] = useState('');
+  const url = `/api/crm-core/contacts/${contactId}/identities`;
+  return (
+    <Card title="Other emails and phones">
+      {rows.length > 0 && <ul className="crm-list" style={{ marginBottom: 8 }}>{rows.map((r) => <li key={r.id} className="crm-row"><div className="grow" style={{ overflowWrap: 'anywhere' }}>{r.value}</div><button type="button" className="acq-btn acq-btn-sm" aria-label={`Remove ${r.value}`} onClick={() => void act(url, 'DELETE', { id: r.id })}>Remove</button></li>)}</ul>}
+      <form style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }} onSubmit={async (e) => { e.preventDefault(); if (await act(url, 'POST', { kind, value })) setValue(''); }}>
+        <select className="acq-input" aria-label="Email or phone" value={kind} onChange={(e) => setKind(e.target.value)} style={{ width: 'auto' }}><option value="email">Email</option><option value="phone">Phone</option></select>
+        <input className="acq-input" aria-label="Another email or phone" type={kind === 'email' ? 'email' : 'tel'} value={value} onChange={(e) => setValue(e.target.value)} style={{ flex: 1, minWidth: 140 }} />
+        <button type="submit" className="acq-btn" disabled={!value.trim()}>Add</button>
+      </form>
+    </Card>
   );
 }
 

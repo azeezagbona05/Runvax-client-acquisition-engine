@@ -36,6 +36,6 @@ export async function exportReport(a: Actor, report: string, q: { preset?: unkno
     const rows = await prisma.crmConversation.findMany({ where: { orgId: o, createdAt: win }, orderBy: { createdAt: 'asc' }, take: CAP });
     return { filename: `crm-conversations-${stamp}.csv`, csv: toCsv(['started', 'channel', 'assistant', 'visitor', 'status', 'asked_for_person', 'person_took_over', 'assistant_replies', 'staff_replies'], rows.map((c) => [local(c.createdAt), c.channel, c.agentName, c.visitorLabel, c.status, local(c.handoffAt), local(c.takeoverAt), c.aiTurns, c.staffTurns])) };
   }
-  const rows = await prisma.crmAutomationSend.findMany({ where: { orgId: o, createdAt: win }, orderBy: { createdAt: 'asc' }, take: CAP, include: { run: { select: { automation: { select: { name: true } } } } } });
+  const rows = await prisma.crmAutomationSend.findMany({ where: { orgId: o, toEmail: { not: '' }, createdAt: win }, orderBy: { createdAt: 'asc' }, take: CAP, include: { run: { select: { automation: { select: { name: true } } } } } });
   return { filename: `crm-emails-${stamp}.csv`, csv: toCsv(['drafted', 'sent', 'automation', 'to', 'subject', 'status', 'reason_skipped', 'ai_drafted'], rows.map((s) => [local(s.createdAt), local(s.sentAt), s.run.automation.name, s.toEmail, s.subject, s.status, s.skipReason, s.aiDrafted ? 'yes' : 'no'])) };
 }

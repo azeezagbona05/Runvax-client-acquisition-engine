@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { visibleContacts, type Actor, canSeeAll, CrmError } from '../core/service';
 import { opportunityScope } from '../core/pipeline';
 import { getSettings } from '../scheduling/service';
+import { aiLead, aiWonWhere, bookedIn } from './defs';
 import { resolveRange } from './range';
 
 export interface Record_ { id: string; title: string; detail: string; at: Date | null; href: string }
@@ -52,19 +53,22 @@ export async function drillDown(a: Actor, metric: string, q: { preset?: unknown;
   switch (base) {
     case 'leads': return leads('New leads', {});
     case 'converted': return leads('Leads converted', { status: 'converted' });
-    case 'aiLeads': return leads('Leads captured by the AI Receptionist', { source: 'ai_receptionist' });
+    case 'aiLeads': return leads('Leads captured by the AI Receptionist', { AND: [aiLead(a)] });
     case 'leadSource': return leads('Leads by source', { source: key ?? '' });
     case 'leadStatus': return leads('Leads by status', { status: key ?? '' });
     case 'qualification': return leads('Leads by qualification', { qualification: key ?? '' });
     case 'contacts': return contacts('New contacts', { orgId: o, deletedAt: null, mergedIntoId: null, createdAt: win, ...mine }, 'createdAt');
     case 'newCustomers': return contacts('New customers', { orgId: o, deletedAt: null, mergedIntoId: null, convertedAt: win, ...mine }, 'convertedAt');
-    case 'apptBooked': return appointments('Appointments booked', { orgId: o, createdAt: win, status: { not: 'requested' }, startsAt: { not: null } });
+    case 'apptBooked': return appointments('Appointments booked', bookedIn(o, win));
+    case 'aiBooked': return appointments('Appointments booked by the AI Receptionist', { ...bookedIn(o, win), source: 'ai_receptionist' });
+    case 'aiWon': return deals('Sales won from leads the AI Receptionist captured', await aiWonWhere(a, win));
     case 'apptHeld': return appointments('Appointments completed', { orgId: o, startsAt: win, status: 'completed' });
     case 'apptCancelled': return appointments('Cancelled appointments', { orgId: o, startsAt: win, status: 'cancelled' });
     case 'noShow': return appointments('No-shows', { orgId: o, startsAt: win, status: 'no_show' });
     case 'dealsCreated': return deals('Opportunities added', { createdAt: win });
     case 'dealsWon': return deals('Opportunities won', { status: 'won', closedAt: win });
     case 'dealsLost': return deals('Opportunities lost', { status: 'lost', closedAt: win });
+    case 'lostReason': return deals('Opportunities lost, by reason', { status: 'lost', closedAt: win, ...(key === 'No reason recorded' ? { OR: [{ lostReason: null }, { lostReason: '' }] } : { lostReason: { equals: metric.slice(metric.indexOf(':') + 1) } }) });
     case 'dealsOpen': return deals('Open opportunities', { status: 'open' });
     case 'tasksDone': return tasks('Tasks completed', { doneAt: win });
     case 'tasksCreated': return tasks('Tasks added', { createdAt: win });

@@ -8,6 +8,7 @@ import { prisma } from '@/lib/prisma';
 import { atLeast } from '@/lib/org/roles';
 import { visibleContacts, type Actor, CrmError, canSeeAll, canWrite, logInteraction } from './service';
 import { cleanText, isSource, OPEN_LEAD_STATUSES } from './normalize';
+import { notifyAssigned } from './notify';
 
 export const STAGE_KINDS = ['open', 'won', 'lost'] as const;
 const DEFAULT_STAGES: [string, string][] = [['New', 'open'], ['Contacted', 'open'], ['Proposal', 'open'], ['Negotiation', 'open'], ['Won', 'won'], ['Lost', 'lost']];
@@ -161,13 +162,16 @@ async function load(a: Actor, id: string) {
 
 export async function getOpportunity(a: Actor, id: string) {
   const o = await load(a, id);
-  const [[opportunity], history, tasks, companies] = await Promise.all([
+  const [[opportunity], history, tasks, companies, stages] = await Promise.all([
     present(a.orgId, [o]),
     prisma.crmInteraction.findMany({ where: { orgId: a.orgId, refType: 'opportunity', refId: id }, orderBy: { occurredAt: 'desc' }, take: 50, select: { id: true, kind: true, summary: true, occurredAt: true, actorId: true } }),
     prisma.crmContactTask.findMany({ where: { orgId: a.orgId, opportunityId: id }, orderBy: [{ doneAt: 'asc' }, { dueAt: 'asc' }], take: 50 }),
     prisma.crmContactCompany.findMany({ where: { contactId: o.contactId, company: { orgId: a.orgId, deletedAt: null } }, select: { company: { select: { id: true, name: true } } } }),
+    prisma.crmStageChange.findMany({ where: { orgId: a.orgId, opportunityId: id }, orderBy: { at: 'asc' }, take: 200, select: { toName: true, toKind: true, at: true } }),
   ]);
-  return { opportunity, history, tasks, companies: companies.map((c) => c.company) };
+  const now = Date.now();
+  const time = stages.map((s, i) => ({ stage: s.toName, kind: s.toKind, at: s.at, days: s.toKind !== 'open' ? null : Math.round((((stages[i + 1]?.at.getTime() ?? now) - s.at.getTime()) / 86_400_000) * 10) / 10 }));
+  return { opportunity, history, tasks, companies: companies.map((c) => c.company), stageTimes: time };
 }
 
 function money(v: unknown): number | null {
@@ -197,15 +201,43 @@ async function companyOf(a: Actor, contactId: string, v: unknown): Promise<strin
   return link.companyId;
 }
 
-/** A sale makes the person a customer and closes the enquiry it came from. */
-async function onWon(a: Actor, o: { contactId: string; leadId: string | null }) {
-  await prisma.crmContact.updateMany({ where: { id: o.contactId, orgId: a.orgId, status: { not: 'customer' } }, data: { status: 'customer', convertedAt: new Date() } });
-  if (o.leadId) await prisma.crmLead.updateMany({ where: { id: o.leadId, orgId: a.orgId, status: { in: [...OPEN_LEAD_STATUSES] } }, data: { status: 'converted', convertedAt: new Date() } });
+interface WonEffects { contactStatus?: string; leadStatus?: string }
+
+/** A sale makes the person a customer and closes the enquiry it came from. What it changed is kept, so a win recorded by mistake can be undone. */
+async function onWon(a: Actor, o: { id: string; contactId: string; leadId: string | null }) {
+  const [contact, lead] = await Promise.all([
+    prisma.crmContact.findFirst({ where: { id: o.contactId, orgId: a.orgId }, select: { status: true } }),
+    o.leadId ? prisma.crmLead.findFirst({ where: { id: o.leadId, orgId: a.orgId }, select: { status: true } }) : null,
+  ]);
+  const done: WonEffects = {};
+  if (contact && contact.status !== 'customer') { await prisma.crmContact.update({ where: { id: o.contactId }, data: { status: 'customer', convertedAt: new Date() } }); done.contactStatus = contact.status; }
+  if (lead && (OPEN_LEAD_STATUSES as readonly string[]).includes(lead.status)) { await prisma.crmLead.update({ where: { id: o.leadId! }, data: { status: 'converted', convertedAt: new Date() } }); done.leadStatus = lead.status; }
+  await prisma.crmOpportunity.update({ where: { id: o.id }, data: { wonEffects: done as object } });
 }
 
-export interface OppInput { contactId?: unknown; title?: unknown; value?: unknown; pipelineId?: unknown; stageId?: unknown; assigneeId?: unknown; expectedCloseAt?: unknown; companyId?: unknown; leadId?: unknown; source?: unknown; lostReason?: unknown }
+/** The win was a mistake: put back what it changed, unless another sale stands or someone has changed it since. */
+async function undoWon(a: Actor, o: { id: string; contactId: string; leadId: string | null; wonEffects: unknown }) {
+  const did = (o.wonEffects ?? {}) as WonEffects;
+  if (did.contactStatus && !(await prisma.crmOpportunity.count({ where: { orgId: a.orgId, contactId: o.contactId, id: { not: o.id }, status: 'won', deletedAt: null } }))) {
+    const r = await prisma.crmContact.updateMany({ where: { id: o.contactId, orgId: a.orgId, status: 'customer' }, data: { status: did.contactStatus, convertedAt: null } });
+    if (r.count) await logInteraction(prisma, { orgId: a.orgId, contactId: o.contactId, kind: 'system', summary: 'No longer marked as a customer: the sale that made them one was reopened', actorId: a.userId });
+  }
+  if (did.leadStatus && o.leadId) await prisma.crmLead.updateMany({ where: { id: o.leadId, orgId: a.orgId, status: 'converted' }, data: { status: did.leadStatus, convertedAt: null } });
+  await prisma.crmOpportunity.update({ where: { id: o.id }, data: { wonEffects: Prisma.DbNull } });
+}
 
-export async function createOpportunity(a: Actor, p: OppInput) {
+const reasonFor = (kind: string, v: unknown) => { const r = cleanText(v, 300); if (kind === 'lost' && !r) throw new CrmError(400, 'Say why it was lost.'); return kind === 'lost' ? r : null; };
+/** Starts any automation listening for this. Every move has its own key, so moving again later counts again; a win or a loss counts once per opportunity. */
+const automate = (a: Actor, o: { id: string; contactId: string; leadId: string | null }, kind: string, changeId: string) => void import('../automation/engine').then(async (m) => {
+  const ref = { contactId: o.contactId, leadId: o.leadId, opportunityId: o.id };
+  await m.fireTrigger(a.orgId, 'deal_stage_changed', { ...ref, refKey: `move:${changeId}` });
+  if (kind !== 'open') await m.fireTrigger(a.orgId, kind === 'won' ? 'deal_won' : 'deal_lost', { ...ref, refKey: `${kind}:${o.id}` });
+}).catch(() => null);
+
+export interface OppInput { contactId?: unknown; title?: unknown; value?: unknown; pipelineId?: unknown; stageId?: unknown; assigneeId?: unknown; expectedCloseAt?: unknown; companyId?: unknown; leadId?: unknown; source?: unknown; lostReason?: unknown;
+  /** One opportunity per enquiry: when it already has one, that one is returned instead of a second being made. */ once?: boolean }
+
+export async function createOpportunity(a: Actor, p: OppInput): Promise<{ id: string; existed?: boolean }> {
   write(a);
   const title = cleanText(p.title, 160);
   if (!title) throw new CrmError(400, 'Name the opportunity, for example what they want to buy.');
@@ -223,17 +255,46 @@ export async function createOpportunity(a: Actor, p: OppInput) {
   }
   const companyId = p.companyId !== undefined ? await companyOf(a, contact.id, p.companyId) : contact.companies[0]?.companyId ?? null;
   const source = [p.source, lead?.source, contact.source].find((x) => isSource(x)) as string | undefined;
-  const o = await prisma.crmOpportunity.create({
-    data: {
+  const lostReason = reasonFor(stage.kind, p.lostReason);
+  const data = {
       orgId: a.orgId, pipelineId: pipeline.id, stageId: stage.id, contactId: contact.id, companyId, leadId: lead?.id ?? null, title, value: money(p.value),
       // A salesperson's own opportunity is theirs unless they say otherwise.
       assigneeId: p.assigneeId !== undefined ? await owner(a, p.assigneeId) : a.userId,
-      expectedCloseAt: date(p.expectedCloseAt), source: source ?? 'manual', status: stage.kind, closedAt: stage.kind === 'open' ? null : new Date(), createdById: a.userId,
-    },
+      expectedCloseAt: date(p.expectedCloseAt), source: source ?? 'manual', status: stage.kind, closedAt: stage.kind === 'open' ? null : new Date(), createdById: a.userId, lostReason,
+  };
+  const made = await prisma.$transaction(async (tx) => {
+    if (p.once && lead) {
+      // The lock comes first, so two clicks at the same moment take turns and the second sees what the first made.
+      await tx.$queryRaw`SELECT id FROM CrmLead WHERE id = ${lead.id} FOR UPDATE`;
+      const had = await tx.crmOpportunity.findFirst({ where: { orgId: a.orgId, leadId: lead.id, deletedAt: null }, orderBy: { createdAt: 'desc' } });
+      if (had) return { o: had, changeId: null };
+    }
+    const o = await tx.crmOpportunity.create({ data });
+    const c = await tx.crmStageChange.create({ data: { orgId: a.orgId, opportunityId: o.id, pipelineId: pipeline.id, toStageId: stage.id, toName: stage.name, toKind: stage.kind, lostReason, actorId: a.userId, at: o.createdAt } });
+    return { o, changeId: c.id };
   });
+  const o = made.o;
+  if (!made.changeId) {
+    if (!canSeeAll(a) && o.assigneeId && o.assigneeId !== a.userId) throw new CrmError(409, 'A colleague already has an opportunity for this enquiry.');
+    return { id: o.id, existed: true };
+  }
   await logInteraction(prisma, { orgId: a.orgId, contactId: contact.id, leadId: o.leadId, kind: 'status_change', summary: `Opportunity added: ${title} (${stage.name})`, actorId: a.userId, refType: 'opportunity', refId: o.id });
   if (stage.kind === 'won') await onWon(a, o);
+  await notifyAssigned(a.orgId, o.assigneeId, a.userId, { id: `deal:${o.id}`, label: title, href: `/crm/pipeline/${o.id}`, at: o.createdAt });
+  if (stage.kind !== 'open') automate(a, o, stage.kind, made.changeId);
   return o;
+}
+
+/** One click on an enquiry: an opportunity filled in from what is already known about it. Clicking again opens the same one. */
+export async function opportunityFromLead(a: Actor, leadId: string) {
+  write(a);
+  const lead = await prisma.crmLead.findFirst({ where: { id: leadId, orgId: a.orgId, deletedAt: null, contact: { deletedAt: null, ...contactVis(a) } }, include: { contact: { select: { id: true, name: true, email: true, phone: true, assigneeId: true } } } });
+  if (!lead) throw new CrmError(404, 'Lead not found');
+  // Whoever is looking after the enquiry keeps it, if they are still here and the person clicking may give it to them.
+  const keeper = canSeeAll(a) ? lead.assigneeId ?? lead.contact.assigneeId : null;
+  const here = keeper ? await prisma.membership.findFirst({ where: { orgId: a.orgId, userId: keeper, status: 'active', role: { not: 'viewer' } }, select: { id: true } }) : null;
+  const c = lead.contact;
+  return createOpportunity(a, { contactId: c.id, leadId: lead.id, title: lead.service ?? `Enquiry from ${c.name || c.email || c.phone || 'a customer'}`, assigneeId: here ? keeper : a.userId, once: true });
 }
 
 export async function updateOpportunity(a: Actor, id: string, p: OppInput) {
@@ -245,18 +306,29 @@ export async function updateOpportunity(a: Actor, id: string, p: OppInput) {
   if (p.expectedCloseAt !== undefined) data.expectedCloseAt = date(p.expectedCloseAt);
   if (p.assigneeId !== undefined) data.assigneeId = await owner(a, p.assigneeId);
   if (p.companyId !== undefined) data.companyId = await companyOf(a, o.contactId, p.companyId);
-  if (p.lostReason !== undefined) data.lostReason = cleanText(p.lostReason, 300);
-  let moved: { name: string; kind: string } | null = null;
+  if (p.lostReason !== undefined && (p.stageId === undefined || p.stageId === o.stageId)) data.lostReason = reasonFor(o.status, p.lostReason);
+  let moved: { id: string; pipelineId: string; name: string; kind: string } | null = null;
   if (p.stageId !== undefined && p.stageId !== o.stageId) {
     const stage = await prisma.crmStage.findFirst({ where: { id: String(p.stageId), orgId: a.orgId, pipeline: { archivedAt: null } } });
     if (!stage) throw new CrmError(404, 'Stage not found');
     moved = stage;
-    Object.assign(data, { stageId: stage.id, pipelineId: stage.pipelineId, status: stage.kind, closedAt: stage.kind === 'open' ? null : new Date(), ...(stage.kind === 'lost' ? {} : { lostReason: null }) });
+    Object.assign(data, { stageId: stage.id, pipelineId: stage.pipelineId, status: stage.kind, closedAt: stage.kind === 'open' ? null : new Date(), lostReason: reasonFor(stage.kind, p.lostReason ?? (o.status === 'lost' ? o.lostReason : null)) });
   }
-  await prisma.crmOpportunity.update({ where: { id }, data });
-  if (moved) {
-    await logInteraction(prisma, { orgId: a.orgId, contactId: o.contactId, leadId: o.leadId, kind: 'status_change', summary: `${String(data.title ?? o.title)}: ${o.stage.name} → ${moved.name}`, actorId: a.userId, refType: 'opportunity', refId: id });
-    if (moved.kind === 'won') await onWon(a, o);
+  const { updated, changeId } = await prisma.$transaction(async (tx) => {
+    if (moved) {
+      // Only from the stage we read: two people moving it at once must not leave two moves in the history.
+      const r = await tx.crmOpportunity.updateMany({ where: { id, stageId: o.stageId }, data });
+      if (!r.count) throw new CrmError(409, 'Someone else has just moved it. Refresh and try again.');
+    } else await tx.crmOpportunity.update({ where: { id }, data });
+    const c = moved ? await tx.crmStageChange.create({ data: { orgId: a.orgId, opportunityId: id, pipelineId: moved.pipelineId, fromStageId: o.stageId, fromName: o.stage.name, toStageId: moved.id, toName: moved.name, toKind: moved.kind, lostReason: moved.kind === 'lost' ? (data.lostReason as string) : null, actorId: a.userId } }) : null;
+    return { updated: await tx.crmOpportunity.findUniqueOrThrow({ where: { id } }), changeId: c?.id };
+  });
+  if (updated.assigneeId !== o.assigneeId) await notifyAssigned(a.orgId, updated.assigneeId, a.userId, { id: `deal:${id}`, label: updated.title, href: `/crm/pipeline/${id}`, at: updated.updatedAt });
+  if (moved && changeId) {
+    await logInteraction(prisma, { orgId: a.orgId, contactId: o.contactId, leadId: o.leadId, kind: 'status_change', summary: `${String(data.title ?? o.title)}: ${o.stage.name} → ${moved.name}${moved.kind === 'lost' ? ` (${updated.lostReason})` : ''}`, actorId: a.userId, refType: 'opportunity', refId: id });
+    if (o.status === 'won' && moved.kind !== 'won') await undoWon(a, o);
+    if (moved.kind === 'won' && o.status !== 'won') await onWon(a, o);
+    automate(a, o, moved.kind, changeId);
   }
   return { id };
 }
@@ -271,7 +343,7 @@ export async function deleteOpportunity(a: Actor, id: string) {
 /** Open opportunities for a set of customers, or a company: used on their records. */
 export async function relatedOpportunities(a: Actor, where: Prisma.CrmOpportunityWhereInput) {
   const rows = await prisma.crmOpportunity.findMany({ where: { AND: [opportunityScope(a), where] }, include: { ...withContact, stage: { select: { name: true } }, pipeline: { select: { currency: true } } }, orderBy: { createdAt: 'desc' }, take: 50 });
-  return rows.map((r) => ({ id: r.id, title: r.title, value: r.value === null ? null : Number(r.value), currency: r.pipeline.currency, stage: r.stage.name, status: r.status, contactId: r.contactId }));
+  return rows.map((r) => ({ id: r.id, title: r.title, value: r.value === null ? null : Number(r.value), currency: r.pipeline.currency, stage: r.stage.name, status: r.status, contactId: r.contactId, leadId: r.leadId }));
 }
 
 /** Open value per currency, for the overview. Currencies are never added together. */

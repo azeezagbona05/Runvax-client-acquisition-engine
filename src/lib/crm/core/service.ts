@@ -2,6 +2,8 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { atLeast, type Role } from '@/lib/org/roles';
 import { todayBounds } from './today';
+import { contactByIdentity, moveIdentities } from './identities';
+import { notify, notifyAssigned } from './notify';
 import {
   normEmail, normPhone, normName, cleanText, cleanTags, domainOf, validateCustom, isSource, isLeadStatus, isQualification, isPriority,
   OPEN_LEAD_STATUSES, type FieldDef,
@@ -66,8 +68,8 @@ export async function resolveContact(orgId: string, id: Identity): Promise<{ con
     return createContact(orgId, { name, source: id.source, actorId: id.actorId });
   }
   for (let attempt = 0; attempt < 3; attempt++) {
-    const byEmail = email ? await prisma.crmContact.findFirst({ where: { orgId, emailNorm: email } }) : null;
-    const byPhone = phone ? await prisma.crmContact.findFirst({ where: { orgId, phoneNorm: phone } }) : null;
+    const byEmail = email ? await contactByIdentity(orgId, 'email', email) : null;
+    const byPhone = phone ? await contactByIdentity(orgId, 'phone', phone) : null;
     const hit = byEmail ?? byPhone;
     if (hit) {
       const patch: Prisma.CrmContactUpdateInput = {};
@@ -204,6 +206,8 @@ export async function recordEnquiry(orgId: string, a: EnquiryInput & { actorId?:
   return { leadId, contactId: contact.id, createdContact: created, createdLead };
 }
 
+const contactLabel = async (id: string) => { const c = await prisma.crmContact.findUnique({ where: { id }, select: { name: true, email: true, phone: true } }); return c?.name || c?.email || c?.phone || 'a customer'; };
+
 async function assignByRule(orgId: string, contactId: string, leadId: string) {
   const next = await (await import('./setup')).nextAssignee(orgId);
   if (!next) return;
@@ -214,15 +218,16 @@ async function assignByRule(orgId: string, contactId: string, leadId: string) {
   await prisma.crmContact.updateMany({ where: { id: contactId, orgId, assigneeId: here ? null : had }, data: { assigneeId: owner } });
   await prisma.crmLead.update({ where: { id: leadId }, data: { assigneeId: owner } });
   await logInteraction(prisma, { orgId, contactId, leadId, kind: 'system', summary: 'Assigned automatically by your assignment rule' });
+  await notifyAssigned(orgId, owner, null, { id: `lead:${leadId}`, label: `new enquiry from ${await contactLabel(contactId)}`, href: `/crm/contacts/${contactId}` });
 }
 
-export async function updateLead(a: Actor, id: string, patch: { status?: unknown; qualification?: unknown; priority?: unknown; assigneeId?: unknown; service?: unknown; nextAction?: unknown; nextActionAt?: unknown; custom?: unknown }) {
+export async function updateLead(a: Actor, id: string, patch: { status?: unknown; qualification?: unknown; priority?: unknown; assigneeId?: unknown; service?: unknown; nextAction?: unknown; nextActionAt?: unknown; custom?: unknown }, o: { /** Part of a bulk change: the caller tells the person once. */ quiet?: boolean } = {}) {
   if (!canWrite(a)) throw new CrmError(403, 'Your role is read-only.');
   const lead = await prisma.crmLead.findFirst({ where: { id, orgId: a.orgId, deletedAt: null, contact: visible(a) } });
   if (!lead) throw new CrmError(404, 'Lead not found');
   const data: Prisma.CrmLeadUpdateInput = {};
   if (patch.status !== undefined) { if (!isLeadStatus(patch.status)) throw new CrmError(400, 'Unknown status'); data.status = patch.status as string; if (patch.status === 'converted') data.convertedAt = new Date(); }
-  if (patch.qualification !== undefined) { if (!isQualification(patch.qualification)) throw new CrmError(400, 'Unknown qualification'); data.qualification = patch.qualification as string; }
+  if (patch.qualification !== undefined) { if (!isQualification(patch.qualification)) throw new CrmError(400, 'Unknown qualification'); data.qualification = patch.qualification as string; if (patch.qualification !== lead.qualification) { data.qualifiedById = patch.qualification === 'unknown' ? null : a.userId; data.qualifiedAt = patch.qualification === 'unknown' ? null : new Date(); } }
   if (patch.priority !== undefined) { if (!isPriority(patch.priority)) throw new CrmError(400, 'Unknown priority'); data.priority = patch.priority as string; }
   if (patch.assigneeId !== undefined) {
     if (patch.assigneeId && !canSeeAll(a) && patch.assigneeId !== a.userId) throw new CrmError(403, 'You can only assign to yourself.');
@@ -237,10 +242,13 @@ export async function updateLead(a: Actor, id: string, patch: { status?: unknown
   if (data.status && data.status !== lead.status) {
     await logInteraction(prisma, { orgId: a.orgId, contactId: lead.contactId, leadId: id, kind: 'status_change', summary: `Lead status: ${lead.status} → ${data.status}`, actorId: a.userId });
     if (data.status === 'converted') await prisma.crmContact.update({ where: { id: lead.contactId }, data: { status: 'customer', convertedAt: new Date() } });
+    if (data.status === 'qualified') void import('../automation/engine').then((m) => m.fireTrigger(a.orgId, 'lead_qualified', { contactId: lead.contactId, leadId: id })).catch(() => null);
   }
+  if (data.qualification && data.qualification !== lead.qualification) await logInteraction(prisma, { orgId: a.orgId, contactId: lead.contactId, leadId: id, kind: 'status_change', summary: `Qualification: ${lead.qualification} → ${data.qualification}`, actorId: a.userId });
   if (patch.assigneeId !== undefined && updated.assigneeId !== lead.assigneeId) {
     const who = updated.assigneeId ? await prisma.user.findUnique({ where: { id: updated.assigneeId }, select: { name: true, email: true } }) : null;
     await logInteraction(prisma, { orgId: a.orgId, contactId: lead.contactId, leadId: id, kind: 'status_change', summary: updated.assigneeId ? `Enquiry assigned to ${who?.name || who?.email || 'a team member'}` : 'Enquiry unassigned', actorId: a.userId });
+    if (!o.quiet) await notifyAssigned(a.orgId, updated.assigneeId, a.userId, { id: `lead:${id}`, label: `enquiry from ${await contactLabel(lead.contactId)}`, href: `/crm/contacts/${lead.contactId}`, at: updated.updatedAt });
   }
   return updated;
 }
@@ -295,7 +303,8 @@ export async function mergeContacts(a: Actor, keepId: string, dropId: string) {
     if (drop.emailOptOutAt && !keep.emailOptOutAt) fill.emailOptOutAt = drop.emailOptOutAt; // an unsubscribe survives a merge
     if (drop.status === 'customer' || keep.status === 'customer') fill.status = 'customer';
     if (drop.lastInteractionAt && (!keep.lastInteractionAt || drop.lastInteractionAt > keep.lastInteractionAt)) fill.lastInteractionAt = drop.lastInteractionAt;
-    await tx.crmContact.update({ where: { id: keepId }, data: fill });
+    const kept = await tx.crmContact.update({ where: { id: keepId }, data: fill });
+    await moveIdentities(tx, a.orgId, drop, kept, a.userId);
     await tx.crmLead.updateMany({ where: { contactId: dropId }, data: { contactId: keepId } });
     await tx.crmInteraction.updateMany({ where: { contactId: dropId }, data: { contactId: keepId } });
     // The rest of the customer's history moves too, or it would disappear from their profile.
@@ -304,6 +313,7 @@ export async function mergeContacts(a: Actor, keepId: string, dropId: string) {
     await tx.crmContactTask.updateMany({ where: { orgId: a.orgId, contactId: dropId }, data: { contactId: keepId } });
     await tx.crmOpportunity.updateMany({ where: { orgId: a.orgId, contactId: dropId }, data: { contactId: keepId } });
     await tx.crmAutomationSend.updateMany({ where: { orgId: a.orgId, contactId: dropId }, data: { contactId: keepId } });
+    await tx.crmSuggestionDecision.updateMany({ where: { orgId: a.orgId, contactId: dropId }, data: { contactId: keepId } });
     const links = await tx.crmContactCompany.findMany({ where: { contactId: dropId } });
     for (const l of links) {
       await tx.crmContactCompany.upsert({ where: { contactId_companyId: { contactId: keepId, companyId: l.companyId } }, create: { contactId: keepId, companyId: l.companyId, role: l.role, isPrimary: false }, update: {} });
@@ -335,6 +345,9 @@ export const phoneMatches = (q: string) => {
   return digits ? [{ phone: { contains: q } }, { phone: { contains: digits } }, { phoneNorm: { contains: digits } }] : [{ phone: { contains: q } }];
 };
 
+/** The same search over a contact's further emails and phones. */
+export const identityMatches = (q: string): Prisma.CrmContactWhereInput[] => { const digits = /^[\d\s+().-]+$/.test(q) ? q.replace(/[^\d+]/g, '') : ''; return [{ identities: { some: { OR: [{ value: { contains: q } }, ...(digits ? [{ norm: { contains: digits } }] : [])] } } }]; };
+
 export function leadWhere(a: Actor, f: LeadFilter): Prisma.CrmLeadWhereInput {
   const and: Prisma.CrmLeadWhereInput[] = [{ orgId: a.orgId, deletedAt: null, contact: { deletedAt: null, ...visible(a) } }];
   if (f.status && isLeadStatus(f.status)) and.push({ status: f.status });
@@ -346,7 +359,7 @@ export function leadWhere(a: Actor, f: LeadFilter): Prisma.CrmLeadWhereInput {
   if (f.qualification && isQualification(f.qualification)) and.push({ qualification: f.qualification });
   if (f.assignee === 'none') and.push({ assigneeId: null }); else if (f.assignee === 'me') and.push({ assigneeId: a.userId }); else if (f.assignee) and.push({ assigneeId: f.assignee });
   const q = f.q?.trim();
-  if (q) and.push({ OR: [{ service: { contains: q } }, { contact: { OR: [{ name: { contains: q } }, { email: { contains: q } }, ...phoneMatches(q)] } }] });
+  if (q) and.push({ OR: [{ service: { contains: q } }, { contact: { OR: [{ name: { contains: q } }, { email: { contains: q } }, ...phoneMatches(q), ...identityMatches(q)] } }] });
   return { AND: and };
 }
 
@@ -378,14 +391,15 @@ export async function bulkUpdateLeads(a: Actor, ids: string[], patch: { status?:
   let done = 0;
   const { addTag, ...change } = patch;
   const tag = cleanTags(addTag)[0];
-  for (const id of ids) { try { await updateLead(a, id, change); if (tag) await tagContactOfLead(a, id, tag); done++; } catch (e) { if (!(e instanceof CrmError) || e.status >= 500) throw e; } }
+  for (const id of ids) { try { await updateLead(a, id, change, { quiet: true }); if (tag) await tagContactOfLead(a, id, tag); done++; } catch (e) { if (!(e instanceof CrmError) || e.status >= 500) throw e; } }
+  if (change.assigneeId && done) await notify(a.orgId, [String(change.assigneeId)], { kind: 'assigned', title: `Assigned to you: ${done} enquir${done === 1 ? 'y' : 'ies'}`, href: '/crm/leads', key: `assigned:bulk:${Date.now()}`, actorId: a.userId });
   return { updated: done, skipped: ids.length - done };
 }
 
 export async function contactTimeline(a: Actor, contactId: string) {
   const contact = await prisma.crmContact.findFirst({
     where: { id: contactId, orgId: a.orgId, deletedAt: null, ...visible(a) },
-    include: { leads: { where: { deletedAt: null }, orderBy: { createdAt: 'desc' } }, companies: { include: { company: { select: { id: true, name: true, website: true } } } } },
+    include: { leads: { where: { deletedAt: null }, orderBy: { createdAt: 'desc' } }, companies: { include: { company: { select: { id: true, name: true, website: true } } } }, identities: { orderBy: { createdAt: 'asc' }, select: { id: true, kind: true, value: true } } },
   });
   if (!contact) throw new CrmError(404, 'Contact not found');
   const timeline = await prisma.crmInteraction.findMany({ where: { contactId, orgId: a.orgId }, orderBy: { occurredAt: 'desc' }, take: 300 });

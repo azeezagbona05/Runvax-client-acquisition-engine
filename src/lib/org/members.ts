@@ -53,6 +53,9 @@ export async function handOverWork(tx: Tx, orgId: string, from: string, to: stri
   };
   // A chat they were answering: the AI is silent in it, so it goes to the new person, or back in the "needs a person" list.
   await tx.crmConversation.updateMany({ where: { orgId, takeoverBy: from, status: 'open' }, data: to ? { takeoverBy: to } : { takeoverBy: null, takeoverAt: null, handoffAt: new Date() } });
+  // Their own notices about this organization's customers go with their access.
+  await tx.crmNotification.deleteMany({ where: { orgId, userId: from } });
+  await tx.crmNotificationPref.deleteMany({ where: { orgId, userId: from } });
   // The campaign contacts screen has its own owners and tasks.
   if (to) await tx.leadAssignment.updateMany({ where: mine, data: { assigneeId: to } }); else await tx.leadAssignment.deleteMany({ where: mine });
   await tx.crmTask.updateMany({ where: { ...mine, doneAt: null }, data });
@@ -61,7 +64,8 @@ export async function handOverWork(tx: Tx, orgId: string, from: string, to: stri
 
 /** Remove a member (or leave: actor === target). The last owner can't be removed. Their open work goes to `transferTo`, or to nobody. */
 export async function removeMember(a: { orgId: string; actorId: string; actorRole: Role; targetUserId: string; transferTo?: string | null }): Promise<MemberResult> {
-  return prisma.$transaction(async (tx) => {
+  let given = 0;
+  const done: MemberResult = await prisma.$transaction(async (tx) => {
     await lockOrg(tx, a.orgId);
     const m = await tx.membership.findUnique({ where: { orgId_userId: { orgId: a.orgId, userId: a.targetUserId } } });
     if (!m || !isRole(m.role)) return no('NOT_FOUND', 'Member not found.');
@@ -74,10 +78,13 @@ export async function removeMember(a: { orgId: string; actorId: string; actorRol
       if (!heir || heir.status !== 'active' || heir.role === 'viewer') return no('INVALID_HEIR', 'Choose someone on the team who can work with customers.');
     }
     const moved = await handOverWork(tx, a.orgId, a.targetUserId, to);
+    given = to ? moved.contacts + moved.leads + moved.opportunities + moved.tasks + moved.conversations : 0;
     await tx.membership.delete({ where: { id: m.id } });
     await auditOrg(tx, { orgId: a.orgId, actorType: 'user', actorId: a.actorId, action: leaving ? 'member.left' : 'member.removed', targetType: 'user', targetId: a.targetUserId, meta: { role: m.role, handedTo: to, ...moved } });
     return { ok: true } as const;
   }, { timeout: 20_000 });
+  if (done.ok && given) await (await import('@/lib/crm/core/notify')).notifyAssigned(a.orgId, a.transferTo, a.actorId, { id: `handover:${a.targetUserId}`, label: `a colleague's work (${given} record${given === 1 ? '' : 's'})`, href: '/crm/tasks' });
+  return done;
 }
 
 /** Everyone in the organization, oldest first. The caller has already checked the person asking is an agent or above. */

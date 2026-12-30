@@ -16,7 +16,7 @@ const AGENTS = [
   { id: 'receptionist', name: 'AI Receptionist', tab: ['AI', 'Receptionist'], icon: null, title: 'Never miss a customer enquiry again.', does: ['Answers questions 24/7', 'Qualifies potential buyers', 'Books appointments automatically'] },
   { id: 'prospecting', name: 'Prospecting Agent', tab: ['Prospecting', 'Agent'], icon: Target, title: 'Always know who to sell to next.', does: ['Finds businesses by industry', 'Searches any city or area', 'Saves them to your list'] },
   { id: 'visibility', name: 'Visibility Agent', tab: ['Visibility', 'Agent'], icon: BarChart3, title: 'Be found when people search.', does: ['Reviews your website', 'Writes posts in your tone', 'Publishes when you approve'] },
-  { id: 'conversion', name: 'Conversion Agent', tab: ['Conversion', 'Agent'], icon: CalendarDays, title: 'Turn more enquiries into sales.', does: ['Follows up by email', 'Stops when they reply', 'Keeps every deal in view'] },
+  { id: 'conversion', name: 'CRM Follow-up', tab: ['CRM', 'Follow-up'], icon: CalendarDays, title: 'Turn more enquiries into sales.', does: ['Follows up by email', 'Stops when they reply', 'Keeps every deal in view'] },
 ] as const;
 
 /** The RUNVAX robot, drawn so it stays sharp at any size. `id` keeps its colour definitions apart from another copy's. */

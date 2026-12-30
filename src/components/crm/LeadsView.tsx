@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { api, useApi, useMembers, day, when, SOURCE_LABEL, STATUS_LABEL, type Member } from '@/components/crm/api';
 import { useTerms } from '@/components/crm/Labels';
 import { useOrg } from '@/context/OrgContext';
@@ -37,6 +37,8 @@ export default function LeadsView({ initial }: { initial?: LeadsInitial }) {
     const r = await api(`/api/crm-core/leads/${l.id}`, { method: 'PATCH', body: { status: 'converted' } });
     setMsg(r.ok ? 'Marked as a customer.' : r.error); reload();
   };
+  const router = useRouter();
+  const sell = async (l: Lead) => { const r = await api<{ id: string }>('/api/crm-core/opportunities', { method: 'POST', body: { fromLead: l.id } }); if (r.ok) router.push(`/crm/pipeline/${r.j.id}`); else setMsg(r.error); };
   const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
   return (
     <>
@@ -75,9 +77,9 @@ export default function LeadsView({ initial }: { initial?: LeadsInitial }) {
                   <td data-check><input type="checkbox" aria-label={`Select ${l.contact.name ?? l.contact.email ?? 'lead'}`} checked={picked.includes(l.id)} onChange={() => toggle(l.id)} /></td>
                   <td data-primary><Link href={`/crm/contacts/${l.contact.id}`} style={{ fontWeight: 600 }}>{l.contact.name || l.contact.email || l.contact.phone || 'Unnamed'}</Link><div className="acq-faint" style={{ fontSize: 12.5 }}>{[l.contact.email, l.contact.phone, l.contact.companies[0]?.company.name].filter(Boolean).join(' · ')}</div>{(l.contact.tags ?? []).map((t) => <Pill key={t} tone="acq-pill-gray">{t}</Pill>)}</td>
                   <td data-label="Service">{l.service ?? '—'}</td><td data-label="Source">{sources[l.source] ?? l.source}</td>
-                  <td data-label="Status"><Pill tone={statusTone(l.status)}>{statuses[l.status] ?? l.status}</Pill>{l.priority === 'high' && <Pill tone="acq-pill-red">High</Pill>}</td>
+                  <td data-label="Status"><Pill tone={statusTone(l.status)}>{statuses[l.status] ?? l.status}</Pill>{l.priority === 'high' && <Pill tone="acq-pill-red">High</Pill>}{l.qualification !== 'unknown' && <Pill tone={l.qualification === 'hot' ? 'acq-pill-amber' : 'acq-pill-gray'}>{l.qualification === 'hot' ? 'Hot' : l.qualification === 'warm' ? 'Warm' : 'Cold'}</Pill>}</td>
                   <td data-label="Assigned">{name(l.assigneeId)}</td><td data-label="Next action">{l.nextAction ?? '—'}{l.nextActionAt && <div className="acq-faint" style={{ fontSize: 12.5 }}>{local && day(l.nextActionAt)}</div>}</td><td data-label="Last activity">{local && when(l.lastInteractionAt ?? l.createdAt)}<div className="acq-faint" style={{ fontSize: 12.5 }}>Added {local && day(l.createdAt)}</div></td>
-                  <td data-actions>{['new', 'contacted', 'qualified'].includes(l.status) && <button className="acq-btn acq-btn-sm" onClick={() => void convert(l)}>Make customer</button>}</td>
+                  <td data-actions>{l.status === 'qualified' && <><button className="acq-btn acq-btn-sm" onClick={() => void sell(l)}>Opportunity</button>{' '}</>}{['new', 'contacted', 'qualified'].includes(l.status) && <button className="acq-btn acq-btn-sm" onClick={() => void convert(l)}>Make customer</button>}</td>
                 </tr>))}</tbody>
             </table>
             <p className="acq-faint" style={{ fontSize: 12.5, marginTop: 8 }}>Showing {data.leads.length} of {data.total}</p>

@@ -1,15 +1,17 @@
 'use client';
+import Link from 'next/link';
 import { useState } from 'react';
+import { money } from '@/components/crm/money';
 import { useApi } from '@/components/crm/api';
 import { Err, Title } from '@/components/crm/parts';
 import { Card, Skeleton } from '@/components/acq/ui';
 
-interface Act { days: number; conversations: number; leadsCaptured: number; withContactDetails: number; captureRate: number | null; handedToPeople: number; handoffRate: number | null; resolved: number; open: number; aiReplies: number; staffReplies: number; byChannel: Record<string, number>; series: { day: string; count: number }[] }
+interface Act { from: string; to: string; appointmentsBooked: number; salesWon: number; salesValue: { currency: string; value: number }[]; days: number; conversations: number; leadsCaptured: number; withContactDetails: number; captureRate: number | null; handedToPeople: number; handoffRate: number | null; resolved: number; open: number; aiReplies: number; staffReplies: number; byChannel: Record<string, number>; series: { day: string; count: number }[] }
 
 export default function Receptionist() {
   const [days, setDays] = useState(30);
   const { data: d, error } = useApi<Act>(`/api/crm-core/receptionist?days=${days}`);
-  const stat = (label: string, v: string | number | null) => <div className="crm-stat" key={label}><b>{v === null ? '—' : v}</b><span>{label}</span></div>;
+  const stat = (label: string, v: string | number | null, metric?: string) => <div className="crm-stat" key={label}><b>{v === null ? '—' : v}</b><span>{metric && d ? <Link href={`/crm/reports/records?metric=${metric}&from=${d.from}&to=${d.to}`} style={{ textDecoration: 'underline' }}>{label}</Link> : label}</span></div>;
   const max = Math.max(1, ...(d?.series.map((s) => s.count) ?? [1]));
   return (
     <>
@@ -18,7 +20,7 @@ export default function Receptionist() {
       {!d && !error ? <Skeleton h={90} /> : d && (
         <div style={{ display: 'grid', gap: 16 }}>
           <Card><div className="crm-grid">
-            {stat('Conversations', d.conversations)}{stat('Leads captured', d.leadsCaptured)}{stat('Left contact details', d.withContactDetails)}{stat('Contact capture rate', d.captureRate === null ? null : `${d.captureRate}%`)}
+            {stat('Conversations', d.conversations)}{stat('Leads captured', d.leadsCaptured, 'aiLeads')}{stat('Appointments booked', d.appointmentsBooked, 'aiBooked')}{stat('Sales won from its leads', d.salesWon, 'aiWon')}{d.salesValue.map((v) => stat(`Value of those sales (${v.currency})`, money(v.value, v.currency), 'aiWon'))}{stat('Left contact details', d.withContactDetails)}{stat('Contact capture rate', d.captureRate === null ? null : `${d.captureRate}%`)}
             {stat('Handed to a person', d.handedToPeople)}{stat('Hand-off rate', d.handoffRate === null ? null : `${d.handoffRate}%`)}{stat('Open', d.open)}{stat('Resolved', d.resolved)}{stat('Receptionist replies', d.aiReplies)}{stat('Staff replies', d.staffReplies)}
           </div></Card>
           <Card title="Conversations per day">
@@ -27,7 +29,7 @@ export default function Receptionist() {
             </div>
             <p className="acq-faint" style={{ fontSize: 12.5, marginTop: 6 }}>{d.series[0]?.day} → {d.series[d.series.length - 1]?.day}</p>
           </Card>
-          <p className="acq-faint" style={{ fontSize: 12.5 }}>Only conversations that are in the CRM are counted. Use Import existing chats on the Conversations page to include earlier ones. Appointment and booking figures arrive with the scheduling module.</p>
+          <p className="acq-faint" style={{ fontSize: 12.5 }}>Only conversations that are in the CRM are counted. Use Import existing chats on the Conversations page to include earlier ones. A sale counts when its opportunity was created from an enquiry the receptionist captured. The same figures are in Reports.</p>
         </div>
       )}
     </>

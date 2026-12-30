@@ -45,7 +45,7 @@ async function campaignRows(a: Actor, from: Date, to: Date): Promise<EmailRow[]>
 async function automationRows(a: Actor, from: Date, to: Date): Promise<EmailRow[]> {
   const visible = canSeeAll(a) ? null : (await prisma.crmContact.findMany({ where: { orgId: a.orgId, ...visibleContacts(a) }, select: { id: true } })).map((c) => c.id);
   const rows = await prisma.crmAutomationSend.findMany({
-    where: { orgId: a.orgId, ...(visible ? { contactId: { in: visible } } : {}), OR: [{ sentAt: { gte: from, lt: to } }, { sentAt: null, createdAt: { gte: from, lt: to } }] },
+    where: { orgId: a.orgId, toEmail: { not: '' }, ...(visible ? { contactId: { in: visible } } : {}), OR: [{ sentAt: { gte: from, lt: to } }, { sentAt: null, createdAt: { gte: from, lt: to } }] },
     orderBy: { createdAt: 'desc' }, take: CAP, include: { run: { select: { automation: { select: { name: true } } } } },
   });
   return rows.map((s) => ({

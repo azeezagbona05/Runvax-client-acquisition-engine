@@ -1,3 +1,4 @@
+import { auditOrgUser } from '@/lib/audit/route';
 import { NextRequest, NextResponse } from 'next/server';
 import { crmRoute, body, num } from '@/lib/crm/core/route';
 import { listConversations, importExistingChats } from '@/lib/crm/core/conversations';
@@ -12,5 +13,7 @@ export const GET = (req: NextRequest) => crmRoute(req, 'viewer', async (a) => {
 export const POST = (req: NextRequest) => crmRoute(req, 'manager', async (a) => {
   const b = await body(req);
   if (b.action !== 'import') throw new CrmError(400, 'Unknown action');
-  return NextResponse.json(await importExistingChats(a));
+  const r = await importExistingChats(a);
+  await auditOrgUser(req, a.orgId, a.userId, { action: 'crm.imported', targetType: 'conversation', description: 'Brought existing chats into the CRM', meta: { ...r } });
+  return NextResponse.json(r);
 });

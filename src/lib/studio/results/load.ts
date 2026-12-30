@@ -45,7 +45,7 @@ export async function campaignResults(orgId: string, studioId: string, range: Ra
   const [customers, appts, sends] = await Promise.all([
     contactIds.length ? prisma.crmContact.findMany({ where: { orgId, id: { in: contactIds }, status: 'customer', deletedAt: null }, select: { id: true, convertedAt: true } }) : [],
     contactIds.length ? prisma.crmAppointment.findMany({ where: { orgId, contactId: { in: contactIds } }, select: { contactId: true, status: true, createdAt: true } }) : [],
-    leadIds.length ? prisma.crmAutomationSend.findMany({ where: { orgId, run: { leadId: { in: leadIds } } }, select: { status: true } }) : [],
+    leadIds.length ? prisma.crmAutomationSend.findMany({ where: { orgId, toEmail: { not: '' }, run: { leadId: { in: leadIds } } }, select: { status: true } }) : [],
   ]);
   const booked = appts.filter((a) => after(a.contactId, a.createdAt));
   const newCustomers = customers.filter((c) => after(c.id, c.convertedAt)).length;

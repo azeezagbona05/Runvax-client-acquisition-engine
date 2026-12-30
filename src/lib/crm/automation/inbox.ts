@@ -36,7 +36,7 @@ export async function crmSeenReplies(orgId: string, since: Date): Promise<Set<st
 }
 
 const endAnswered = async (orgId: string, contactId: string) => {
-  const runs = await prisma.crmAutomationRun.findMany({ where: { orgId, contactId, status: { in: ['active', 'paused'] } }, include: { automation: { select: { stopOn: true, trigger: true } } } });
+  const runs = await prisma.crmAutomationRun.findMany({ where: { orgId, contactId, status: { in: ['active', 'paused'] } }, include: { automation: { select: { stopOn: true, trigger: true, steps: { select: { mode: true } } } } } });
   for (const { automation, ...run } of runs) { const why = await stopReason(run, automation); if (why) await endRun(run, 'stopped', why); }
 };
 

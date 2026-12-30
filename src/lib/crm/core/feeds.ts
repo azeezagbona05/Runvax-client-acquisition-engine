@@ -11,6 +11,7 @@ import { personalOrgIdOf } from '@/lib/org/scope';
 import { REPLY_LABEL, freshText, isPositive, type ReplyClass } from '@/lib/replyIntel';
 import { crmCoreEnabled } from './flag';
 import { CrmError, logInteraction, recordEnquiry, type Actor } from './service';
+import { contactByIdentity } from './identities';
 import { cleanText, domainOf, normEmail, normName } from './normalize';
 
 export interface CampaignPerson { id: string; email: string; name?: string | null; business?: string | null; sentAt?: Date | null }
@@ -25,7 +26,7 @@ const quietly = async (what: string, fn: () => Promise<unknown>) => {
 async function findContact(orgId: string, email: string) {
   const norm = normEmail(email);
   if (!norm) return null;
-  const c = await prisma.crmContact.findFirst({ where: { orgId, emailNorm: norm }, select: { id: true, mergedIntoId: true, emailOptOutAt: true, status: true } });
+  const c = await contactByIdentity(orgId, 'email', norm);
   return c?.mergedIntoId ? prisma.crmContact.findFirst({ where: { id: c.mergedIntoId, orgId }, select: { id: true, mergedIntoId: true, emailOptOutAt: true, status: true } }) : c;
 }
 const logged = (orgId: string, refType: string, refId: string) => prisma.crmInteraction.findFirst({ where: { orgId, refType, refId }, select: { id: true } });

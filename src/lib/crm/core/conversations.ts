@@ -10,13 +10,20 @@ import { sendMessage } from '@/lib/agents/telegram';
 import { crmCoreEnabled } from './flag';
 import { phoneMatches, maySeeContact, type Actor, CrmError, canSeeAll, canWrite, logInteraction, recordEnquiry } from './service';
 import { cleanText } from './normalize';
+import { answersIn, keepAnswers, suggestFit } from './qualification';
+import { notify, notifyAssigned, whoFor } from './notify';
+import { suggestionsFor } from './suggestions';
+import { relatedOpportunities } from './pipeline';
+import { aiLead, aiWins, bookedIn } from '../metrics/defs';
+import { bucketByDay, dayKeys, rate, resolveRange } from '../metrics/range';
+import { getSettings } from '../scheduling/service';
 import { recordAuditSafe } from '@/lib/audit/service';
 import { sendStaffReply as sendWaStaffReply, sendStaffTemplate as sendWaStaffTemplate, sendStaffMedia as sendWaStaffMedia, fetchStaffMedia as fetchWaStaffMedia, WaStaffSendError, whatsappInfo } from '@/lib/whatsapp/staff';
 import { parseTgExternalId, sendStaffReply, StaffSendError, telegramIdentity, telegramInfo } from '@/lib/telegram/crm';
 import { parseWaExternalId, whatsappIdentity } from '@/lib/whatsapp/crm';
 import { listOrgTemplates } from '@/lib/whatsapp/templates';
 
-interface Visitor { name?: string; email?: string; phone?: string; company?: string; need?: string; order?: string }
+interface Visitor { name?: string; email?: string; phone?: string; company?: string; need?: string; order?: string; /** Qualifying questions they answered. */ answers?: unknown }
 export interface StoredMsg { r: 'v' | 'a' | 's'; t: string; at: number; by?: string; /** A staff message typed in the business's own WhatsApp Business app (coexistence). */ via?: 'app' }
 const msgs = (m: unknown): StoredMsg[] => (Array.isArray(m) ? (m as StoredMsg[]) : []);
 
@@ -34,16 +41,28 @@ export async function humanHasChat(chatId: string): Promise<boolean> {
   } catch { return false; }
 }
 
+/** The chat row keeps the latest messages, which is all the assistant reads; older ones move to the archive, so nothing is lost. */
+const KEEP = 60, SHOW_MESSAGES = 300;
+
 /** Append messages to a stored transcript without losing a concurrent write: the row is locked for the read-modify-write. */
 export async function appendMessages(chatId: string, add: StoredMsg[], extra: Prisma.CustomAgentChatUpdateInput = {}): Promise<boolean> {
   return prisma.$transaction(async (tx) => {
     const rows = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM CustomAgentChat WHERE id = ${chatId} FOR UPDATE`;
     if (!rows.length) return false;
     const cur = await tx.customAgentChat.findUnique({ where: { id: chatId }, select: { messages: true } });
-    const next = [...msgs(cur?.messages), ...add].slice(-60);
+    const all = [...msgs(cur?.messages), ...add], next = all.slice(-KEEP), old = all.slice(0, -KEEP);
+    if (old.length) await tx.customAgentChatArchive.createMany({ data: old.map((m) => ({ chatId, r: m.r, t: m.t, at: new Date(m.at || 0), author: m.by ?? null, via: m.via ?? null })) });
     await tx.customAgentChat.update({ where: { id: chatId }, data: { messages: next as unknown as object, ...extra } });
     return true;
   });
+}
+
+/** The conversation from its first message: everything when `all`, otherwise the latest few hundred and how many came before. */
+async function transcript(chatId: string, recent: unknown, all = false): Promise<{ messages: StoredMsg[]; earlier: number }> {
+  const latest = msgs(recent), archived = await prisma.customAgentChatArchive.count({ where: { chatId } });
+  const take = all ? 10_000 : Math.max(0, SHOW_MESSAGES - latest.length);
+  const rows = archived ? (await prisma.customAgentChatArchive.findMany({ where: { chatId }, orderBy: { id: 'desc' }, take })).reverse() : [];
+  return { messages: [...rows.map((m) => ({ r: m.r as StoredMsg['r'], t: m.t, at: m.at.getTime(), ...(m.author ? { by: m.author } : {}), ...(m.via === 'app' ? { via: 'app' as const } : {}) })), ...latest], earlier: archived - rows.length };
 }
 
 export async function orgOfAgent(agent: Pick<CustomAgent, 'orgId' | 'userId'>): Promise<string | null> {
@@ -69,22 +88,31 @@ export async function syncChatToCrm(agent: CustomAgent, chat: Pick<CustomAgentCh
     const internal = (agent.config as { template?: unknown } | null)?.template === 'internal';
     if (!internal && (v.email || v.phone || wa)) {
       const r = await recordEnquiry(orgId, { name: v.name || tg?.name || wa?.name || undefined, email: v.email, phone: v.phone || wa?.phone, company: v.company, service: v.need, summary: v.need, source: wa ? 'whatsapp' : studio ? 'telegram' : 'ai_receptionist', sourceRef: chat.id, continuing: true, quiet: ev.quiet }).catch(() => null);
-      if (r) { contactId = r.contactId; leadId = r.leadId; }
+      if (r) { contactId = r.contactId; leadId = r.leadId; await keepAnswers(orgId, leadId, answersIn(v.answers)); }
     }
     const now = new Date();
     const label = (v.name || v.email || v.phone || tg?.label || wa?.label || '').slice(0, 190) || null;
     const prev = await prisma.crmConversation.findUnique({ where: { chatId: chat.id } });
     // Asking again after the team handed back or resolved the conversation is a new request, not the old one.
     const asked = ev.handoffNow && (!prev?.handoffAt || prev.status === 'resolved');
+    // Whoever picks it up reads what it is about first. Written from the conversation itself, at once and without AI; "Refresh" can improve it.
+    const seen = msgs(chat.messages), total = asked && seen.length ? seen.length + (await prisma.customAgentChatArchive.count({ where: { chatId: chat.id } })) : 0;
+    const brief = total && (!prev?.summary || prev.summaryCount < total) ? { summary: ruleSummary(seen, v), summaryAt: now, summaryCount: total } : {};
     const data = {
+      ...brief,
       lastMessageAt: now, agentName: agent.name.slice(0, 120), visitorLabel: label,
       ...(contactId ? { contactId, leadId } : {}),
       ...(ev.visitorMsg ? { lastVisitorAt: now } : {}),
       ...(asked ? { handoffAt: now } : {}),
       ...(prev?.status === 'resolved' && ev.visitorMsg ? { status: 'open', resolvedAt: null, resolvedBy: null } : {}),
     };
+    let convId = prev?.id;
     if (prev) await prisma.crmConversation.update({ where: { id: prev.id }, data: { ...data, ...(ev.aiReplied ? { aiTurns: { increment: 1 } } : {}) } });
-    else await prisma.crmConversation.create({ data: { orgId, chatId: chat.id, agentId: agent.id, channel: chat.channel, aiTurns: ev.aiReplied ? 1 : 0, ...data, createdAt: now } }).catch((e) => { if (!(e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002')) throw e; });
+    else convId = (await prisma.crmConversation.create({ data: { orgId, chatId: chat.id, agentId: agent.id, channel: chat.channel, aiTurns: ev.aiReplied ? 1 : 0, ...data, createdAt: now } }).catch((e) => { if (!(e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002')) throw e; return null; }))?.id;
+    if (asked && !ev.quiet && convId) {
+      const owner = contactId ? await prisma.crmContact.findUnique({ where: { id: contactId }, select: { assigneeId: true } }) : null;
+      await notify(orgId, await whoFor(orgId, prev?.assigneeId, owner?.assigneeId), { kind: 'handover', title: `${label ?? 'A visitor'} asks for a person`, body: `${agent.name} has handed the conversation to your team.`, href: `/crm/conversations/${convId}`, key: `handover:${convId}:${now.getTime()}` });
+    }
     if (asked && contactId) await logInteraction(prisma, { orgId, contactId, leadId, kind: 'chat', summary: 'The visitor asked for a person. The receptionist handed the conversation to your team.', refType: 'conversation', refId: chat.id });
     return { asked };
   } catch (e) { console.error('[crm-conversations] sync failed:', e instanceof Error ? e.message.slice(0, 160) : 'error'); return { asked: null }; }
@@ -127,9 +155,10 @@ export async function listConversations(a: Actor, f: ConvFilter) {
   ]);
   const chats = rows.length ? await prisma.customAgentChat.findMany({ where: { id: { in: rows.map((r) => r.chatId) } }, select: { id: true, messages: true } }) : [];
   const byChat = new Map(chats.map((c) => [c.id, msgs(c.messages)]));
+  const older = new Map((rows.length ? await prisma.customAgentChatArchive.groupBy({ by: ['chatId'], where: { chatId: { in: rows.map((r) => r.chatId) } }, _count: { _all: true } }) : []).map((g) => [g.chatId, g._count._all]));
   const conversations = rows.map((r) => {
     const m = byChat.get(r.chatId) ?? []; const last = m[m.length - 1];
-    return { ...r, messageCount: m.length, preview: last ? last.t.slice(0, 140) : '', lastFrom: last?.r ?? null, waiting: !!r.takeoverBy && r.status === 'open' && !!r.lastVisitorAt && (!r.lastStaffAt || r.lastVisitorAt > r.lastStaffAt) };
+    return { ...r, messageCount: m.length + (older.get(r.chatId) ?? 0), preview: last ? last.t.slice(0, 140) : '', lastFrom: last?.r ?? null, waiting: !!r.takeoverBy && r.status === 'open' && !!r.lastVisitorAt && (!r.lastStaffAt || r.lastVisitorAt > r.lastStaffAt) };
   });
   return { total, counts, conversations };
 }
@@ -140,24 +169,30 @@ async function loadConv(a: Actor, id: string) {
   return c;
 }
 
-export async function getConversation(a: Actor, id: string) {
+export async function getConversation(a: Actor, id: string, o: { /** Every message, however long the conversation. */ all?: boolean } = {}) {
   const conv = await loadConv(a, id);
   const chat = await prisma.customAgentChat.findUnique({ where: { id: conv.chatId }, select: { messages: true, visitor: true, status: true, createdAt: true, externalId: true } });
   const [contact, lead, notes] = await Promise.all([
     conv.contactId ? prisma.crmContact.findFirst({ where: { id: conv.contactId, orgId: a.orgId }, select: { id: true, name: true, email: true, phone: true, status: true, tags: true, assigneeId: true, mergedIntoId: true } }) : null,
-    conv.leadId ? prisma.crmLead.findFirst({ where: { id: conv.leadId, orgId: a.orgId }, select: { id: true, status: true, qualification: true, priority: true, service: true, source: true, nextAction: true } }) : null,
+    conv.leadId ? prisma.crmLead.findFirst({ where: { id: conv.leadId, orgId: a.orgId }, select: { id: true, status: true, qualification: true, priority: true, service: true, source: true, nextAction: true, contactId: true, answers: true, createdAt: true } }) : null,
     prisma.crmConversationNote.findMany({ where: { orgId: a.orgId, conversationId: conv.id }, orderBy: { createdAt: 'asc' }, take: 100, select: { id: true, body: true, authorId: true, createdAt: true } }),
   ]);
   const resolvedContact = contact?.mergedIntoId ? await prisma.crmContact.findFirst({ where: { id: contact.mergedIntoId, orgId: a.orgId }, select: { id: true, name: true, email: true, phone: true, status: true, tags: true, assigneeId: true, mergedIntoId: true } }) : contact;
   // The customer's appointments and open tasks, so staff need not leave the conversation to see them.
   const related = resolvedContact && (await maySeeContact(a, resolvedContact.id)) ? { orgId: a.orgId, contactId: resolvedContact.id } : null;
-  const [appointments, tasks] = related ? await Promise.all([
+  const [appointments, tasks, followUps, earlierChats, opportunities, suggestions] = related ? await Promise.all([
     prisma.crmAppointment.findMany({ where: related, orderBy: { startsAt: 'desc' }, take: 5, select: { id: true, serviceName: true, startsAt: true, status: true } }),
     prisma.crmContactTask.findMany({ where: { ...related, doneAt: null }, orderBy: { dueAt: 'asc' }, take: 10 }),
-  ]) : [[], []];
+    prisma.crmAutomationRun.findMany({ where: { ...related, status: { in: ['active', 'paused'] } }, orderBy: { enrolledAt: 'desc' }, take: 10, select: { id: true, status: true, nextAt: true, automation: { select: { name: true } } } }),
+    prisma.crmConversation.findMany({ where: { AND: [related, { id: { not: conv.id } }, visibleConv(a)] }, orderBy: { lastMessageAt: 'desc' }, take: 5, select: { id: true, channel: true, agentName: true, status: true, lastMessageAt: true, handoffAt: true, summary: true } }),
+    relatedOpportunities(a, { contactId: related.contactId }),
+    suggestionsFor(a, related.contactId),
+  ]) : [[], [], [], [], [], []];
+  const fit = related && lead ? (await suggestFit(a.orgId, [lead]))[lead.id] ?? null : null;
+  const talk = await transcript(conv.chatId, chat?.messages, o.all);
   const telegram = await telegramInfo(a.orgId, chat?.externalId).catch(() => null);
   const whatsapp = await whatsappInfo(a.orgId, chat?.externalId, conv.chatId).catch(() => null);
-  return { conversation: conv, telegram, whatsapp, messages: msgs(chat?.messages), visitor: (chat?.visitor as Visitor | null) ?? {}, contact: related ? resolvedContact : null, lead: related ? lead : null, notes, appointments, tasks, summaryStale: !!conv.summary && msgs(chat?.messages).length > conv.summaryCount };
+  return { conversation: conv, telegram, whatsapp, messages: talk.messages, earlierMessages: talk.earlier, visitor: { ...((chat?.visitor as Visitor | null) ?? {}), answers: undefined }, answers: related && lead ? answersIn(lead.answers) : answersIn((chat?.visitor as Visitor | null)?.answers), fit, contact: related ? resolvedContact : null, lead: related ? lead : null, notes, appointments, tasks, followUps, earlierChats, opportunities, suggestions, summaryStale: !!conv.summary && talk.earlier + talk.messages.length > conv.summaryCount };
 }
 
 export async function addConversationNote(a: Actor, id: string, text: unknown) {
@@ -175,6 +210,7 @@ export async function assignConversation(a: Actor, id: string, assigneeId: unkno
   if (to && !canSeeAll(a) && to !== a.userId) throw new CrmError(403, 'You can only assign to yourself.');
   if (to && !(await prisma.membership.findFirst({ where: { orgId: a.orgId, userId: to, status: 'active' }, select: { id: true } }))) throw new CrmError(400, 'That person is not in this organization.');
   await prisma.crmConversation.update({ where: { id: c.id }, data: { assigneeId: to } });
+  if (to !== c.assigneeId) await notifyAssigned(a.orgId, to, a.userId, { id: `conversation:${c.id}`, label: `conversation with ${c.visitorLabel ?? 'a visitor'}`, href: `/crm/conversations/${c.id}` });
 }
 
 export async function takeOver(a: Actor, id: string) {
@@ -265,7 +301,8 @@ export async function staffReply(a: Actor, id: string, text: unknown, template?:
 export function ruleSummary(m: StoredMsg[], v: Visitor): string {
   const first = m.find((x) => x.r === 'v')?.t ?? '';
   const who = v.name || v.email || v.phone || 'A visitor';
-  const bits = [`${who} wrote ${m.filter((x) => x.r === 'v').length} message(s)${v.need ? ` about ${v.need}` : ''}.`, first ? `They started with: "${first.slice(0, 140)}".` : '', v.email || v.phone ? `Contact: ${[v.email, v.phone].filter(Boolean).join(', ')}.` : 'No contact details were given.', m.some((x) => x.r === 's') ? 'A team member has replied.' : ''];
+  const told = answersIn(v.answers).slice(0, 4), last = [...m].reverse().find((x) => x.r === 'v')?.t ?? '';
+  const bits = [`${who} wrote ${m.filter((x) => x.r === 'v').length} message(s)${v.need ? ` about ${v.need}` : ''}.`, first ? `They started with: "${first.slice(0, 140)}".` : '', told.length ? `They answered: ${told.map((x) => `${x.q} "${x.a.slice(0, 80)}"`).join('; ')}.` : '', last && last !== first ? `Their last message: "${last.slice(0, 140)}".` : '', v.email || v.phone ? `Contact: ${[v.email, v.phone].filter(Boolean).join(', ')}.` : 'No contact details were given.', m.some((x) => x.r === 's') ? 'A team member has replied.' : ''];
   return bits.filter(Boolean).join(' ');
 }
 
@@ -288,7 +325,7 @@ export async function summariseConversation(a: Actor, id: string) {
     }
   }
   if (!text) text = ruleSummary(m, v);
-  await prisma.crmConversation.update({ where: { id: c.id }, data: { summary: text, summaryAt: new Date(), summaryCount: m.length } });
+  await prisma.crmConversation.update({ where: { id: c.id }, data: { summary: text, summaryAt: new Date(), summaryCount: m.length + (await prisma.customAgentChatArchive.count({ where: { chatId: c.chatId } })) } });
   return { summary: text, source };
 }
 
@@ -307,7 +344,7 @@ export async function importExistingChats(a: Actor): Promise<{ imported: number;
       await syncChatToCrm({ ...agent, orgId: a.orgId }, chat, { visitorMsg: false, aiReplied: false, handoffNow: chat.status === 'handoff' && !had, quiet: true });
       const row = await prisma.crmConversation.findUnique({ where: { chatId: chat.id }, select: { id: true, contactId: true } });
       if (!row) continue;
-      const m = msgs(chat.messages);
+      const m = (await transcript(chat.id, chat.messages, true)).messages;
       await prisma.crmConversation.update({ where: { id: row.id }, data: { lastMessageAt: chat.updatedAt, createdAt: chat.createdAt, lastVisitorAt: [...m].reverse().find((x) => x.r === 'v') ? chat.updatedAt : null, aiTurns: m.filter((x) => x.r === 'a').length, staffTurns: m.filter((x) => x.r === 's').length, ...(chat.status === 'closed' ? { status: 'resolved', resolvedAt: chat.updatedAt } : {}) } });
       if (!had) imported++;
       if (row.contactId) linked++;
@@ -316,23 +353,25 @@ export async function importExistingChats(a: Actor): Promise<{ imported: number;
   return { imported, linked };
 }
 
+/** What the assistant did, on every channel it answers. Counted the same way, over the same days, as Reports. */
 export async function receptionistActivity(a: Actor, days: number) {
-  const n = Math.min(90, Math.max(1, Math.floor(days) || 30));
-  const since = new Date(Date.now() - n * 86_400_000);
-  const where: Prisma.CrmConversationWhereInput = { AND: [{ orgId: a.orgId, createdAt: { gte: since } }, visibleConv(a)] };
-  const [rows, leadCount] = await Promise.all([
-    prisma.crmConversation.findMany({ where, select: { createdAt: true, status: true, contactId: true, handoffAt: true, takeoverBy: true, aiTurns: true, staffTurns: true, channel: true } }),
-    prisma.crmLead.count({ where: { orgId: a.orgId, source: 'ai_receptionist', createdAt: { gte: since }, deletedAt: null } }),
+  const tz = (await getSettings(a.orgId)).timezone, n = Math.min(90, Math.max(1, Math.floor(days) || 30)), today = resolveRange({ preset: 'today' }, tz);
+  const first = new Date(today.from.getTime() - (n - 1) * 86_400_000 + 12 * 3_600_000); // midday, so a clock change cannot move the date
+  const r = resolveRange({ from: new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(first), to: today.toKey }, tz);
+  const win = { gte: r.from, lt: r.to };
+  const [rows, leadCount, booked, wins] = await Promise.all([
+    prisma.crmConversation.findMany({ where: { AND: [{ orgId: a.orgId, createdAt: win }, visibleConv(a)] }, select: { createdAt: true, status: true, contactId: true, handoffAt: true, aiTurns: true, staffTurns: true, channel: true } }),
+    prisma.crmLead.count({ where: { ...aiLead(a), createdAt: win } }),
+    prisma.crmAppointment.count({ where: { ...bookedIn(a.orgId, win), source: 'ai_receptionist' } }),
+    aiWins(a, win),
   ]);
-  const perDay = new Map<string, number>();
-  for (const r of rows) { const k = r.createdAt.toISOString().slice(0, 10); perDay.set(k, (perDay.get(k) ?? 0) + 1); }
-  const series = Array.from({ length: n }, (_, i) => { const k = new Date(Date.now() - (n - 1 - i) * 86_400_000).toISOString().slice(0, 10); return { day: k, count: perDay.get(k) ?? 0 }; });
-  const withContact = rows.filter((r) => r.contactId).length;
-  const handoffs = rows.filter((r) => r.handoffAt).length;
-  const byChannel: Record<string, number> = {}; for (const r of rows) byChannel[r.channel] = (byChannel[r.channel] ?? 0) + 1;
+  const withContact = rows.filter((x) => x.contactId).length, handoffs = rows.filter((x) => x.handoffAt).length;
+  const byChannel: Record<string, number> = {}; for (const x of rows) byChannel[x.channel] = (byChannel[x.channel] ?? 0) + 1;
   return {
-    days: n, conversations: rows.length, leadsCaptured: leadCount, withContactDetails: withContact, captureRate: rows.length ? Math.round((withContact / rows.length) * 1000) / 10 : null,
-    handedToPeople: handoffs, handoffRate: rows.length ? Math.round((handoffs / rows.length) * 1000) / 10 : null, resolved: rows.filter((r) => r.status === 'resolved').length, open: rows.filter((r) => r.status === 'open').length,
-    aiReplies: rows.reduce((s, r) => s + r.aiTurns, 0), staffReplies: rows.reduce((s, r) => s + r.staffTurns, 0), byChannel, series,
+    days: dayKeys(r).length, from: r.fromKey, to: r.toKey, conversations: rows.length, leadsCaptured: leadCount, withContactDetails: withContact, captureRate: rate(withContact, rows.length),
+    handedToPeople: handoffs, handoffRate: rate(handoffs, rows.length), resolved: rows.filter((x) => x.status === 'resolved').length, open: rows.filter((x) => x.status === 'open').length,
+    aiReplies: rows.reduce((s, x) => s + x.aiTurns, 0), staffReplies: rows.reduce((s, x) => s + x.staffTurns, 0), byChannel,
+    appointmentsBooked: booked, salesWon: wins.count, salesValue: wins.values,
+    series: bucketByDay(rows.map((x) => x.createdAt), r).map((d) => ({ day: d.date, count: d.count })),
   };
 }
