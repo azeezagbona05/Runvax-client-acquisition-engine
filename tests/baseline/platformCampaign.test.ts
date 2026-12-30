@@ -23,6 +23,8 @@ const matchLead = (l: Lead, where: Lead = {}): boolean => Object.entries(where).
 });
 
 vi.mock('@/lib/prisma', () => ({ prisma: {
+  organization: { findUnique: async () => null },
+  crmContact: { findMany: async () => [] },
   user: { findMany: async ({ where }: Lead) => users.filter((u) => !u.isSuspended && (where?.email?.not === null ? u.email !== null : where?.email?.in ? u.email !== null && where.email.in.includes(u.email) : true)), findUnique: async ({ where }: Lead) => users.find((u) => u.id === where.id) ?? null },
   payment: { findMany: async () => payments },
   lifecycleEmail: { findMany: async ({ where }: Lead) => life.filter((r) => r.key === where.key), count: async ({ where }: Lead) => life.filter((r) => r.key.startsWith(where.key.startsWith)).length },

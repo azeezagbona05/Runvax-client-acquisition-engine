@@ -20,7 +20,7 @@ const h = vi.hoisted(() => {
           if (op === 'not') return x === null ? v !== null && v !== undefined : v !== x;
           if (op === 'in') return (x as unknown[]).includes(v);
           if (op === 'notIn') return !(x as unknown[]).includes(v);
-          if (op === 'lt') return typeof v === 'number' && v < (x as number);
+          if (op === 'lt') return x instanceof Date ? v instanceof Date && v.getTime() < x.getTime() : typeof v === 'number' && v < (x as number);
           if (op === 'gte') return v instanceof Date && v.getTime() >= (x as Date).getTime();
           if (op === 'lte') return v instanceof Date && v.getTime() <= (x as Date).getTime();
           return false;
@@ -48,7 +48,7 @@ const h = vi.hoisted(() => {
 });
 const { db, verdict, table } = h;
 
-vi.mock('@/lib/prisma', () => ({ prisma: { outreachCampaign: h.table(() => h.db.campaigns), outreachLead: h.table(() => h.db.leads), userSettings: { findUnique: vi.fn() } } }));
+vi.mock('@/lib/prisma', () => ({ prisma: { outreachCampaign: h.table(() => h.db.campaigns), outreachLead: h.table(() => h.db.leads), userSettings: { findUnique: vi.fn() }, organization: { findUnique: async () => null }, crmContact: { findMany: async () => [] } } }));
 vi.mock('@/lib/acquisition/recipientGuard', () => ({ checkRecipient: (...a: unknown[]) => h.verdict.fn(...a) }));
 
 import { sendBatch, sendTestEmail, type UserMailbox } from '@/lib/outreachSender';

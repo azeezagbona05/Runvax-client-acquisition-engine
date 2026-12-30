@@ -10,10 +10,12 @@ const m = vi.hoisted(() => ({
 }));
 vi.mock('@/lib/prisma', () => ({
   prisma: {
+    organization: { findUnique: async () => null },
+    crmContact: { findMany: async () => [] },
     outreachCampaign: { findFirst: async (a: { where: unknown }) => { m.seenWhere = a.where; return m.campaign; }, findUnique: async () => ({ orgId: null }) },
     outreachLead: {
-      findMany: async (a: { where: { status?: unknown; OR?: unknown; campaignId?: string } }) => {
-        const rows = a.where.campaignId ? m.existing : a.where.OR ? m.unsub : m.bounced;
+      findMany: async (a: { where: { status?: unknown; AND?: unknown; campaignId?: string } }) => {
+        const rows = a.where.campaignId ? m.existing : a.where.AND ? m.unsub : m.bounced;
         return rows.map((email) => ({ email }));
       },
       count: async () => m.count,
