@@ -17,6 +17,30 @@ export async function findList(orgId: string, id: string) {
   return prisma.leadList.findFirst({ where: { id, orgId } });
 }
 
+/** The organization's lists, newest change first, with how many prospects each holds. */
+export const allLists = (orgId: string) => prisma.leadList.findMany({ where: { orgId }, orderBy: { updatedAt: 'desc' }, take: 200, include: { _count: { select: { items: true } } } });
+
+/** Makes a list. A name already used in this organization is not made again: `existing` says which list has it. */
+export async function createList(orgId: string, userId: string, name: string, description: string | null): Promise<{ list: { id: string; name: string } } | { existing: { id: string; name: string } | null }> {
+  const nameKey = nameKeyOf(name), find = () => prisma.leadList.findFirst({ where: { orgId, nameKey }, select: { id: true, name: true } });
+  const existing = await find();
+  if (existing) return { existing };
+  try { return { list: await prisma.leadList.create({ data: { orgId, createdById: userId, name, nameKey, description } }) }; }
+  catch (e) { if ((e as { code?: string }).code === 'P2002') return { existing: await find() }; throw e; }
+}
+
+/** One page of a list's prospects. */
+export async function listItems(orgId: string, listId: string, p: { q?: string; skip: number; take: number }) {
+  const q = p.q;
+  const where = { listId, orgId, ...(q ? { OR: [{ name: { contains: q } }, { company: { contains: q } }, { email: { contains: q } }, { title: { contains: q } }] } : {}) };
+  const [total, items] = await Promise.all([
+    prisma.leadListItem.count({ where }),
+    prisma.leadListItem.findMany({ where, orderBy: [{ name: 'asc' }, { id: 'asc' }], skip: p.skip, take: p.take }),
+  ]);
+  return { total, items };
+}
+export const touchList = (id: string) => prisma.leadList.update({ where: { id }, data: { updatedAt: new Date() } });
+
 type Row = ListItemInput & { id: string };
 const toInput = (r: Record<string, unknown>): Row => r as unknown as Row;
 

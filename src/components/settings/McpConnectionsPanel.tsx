@@ -60,7 +60,7 @@ export default function McpConnectionsPanel() {
       {err && <div role="alert" style={alertBox('err')}>{err}</div>}
       <div style={card}>
         <strong style={{ fontSize: 14 }}>Connect an assistant</strong>
-        <p style={note}>Work with your CRM by asking ChatGPT, Claude or another MCP app. Add this address there:</p>
+        <p style={note}>Find prospects and work with your CRM by asking ChatGPT, Claude or another MCP app. Add this address there:</p>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <code style={{ flex: '1 1 260px', padding: '8px 10px', background: '#f9fafb', border: '1px solid #e5e7eb', borderRadius: 8, fontSize: 13, wordBreak: 'break-all' }}>{data.endpoint}</code>
           <button type="button" style={btn} onClick={() => void copy()}>{copied ? 'Copied' : 'Copy address'}</button>

@@ -14,12 +14,14 @@ const pre = { background: '#0f172a', color: '#e2e8f0', padding: 14, borderRadius
 const ul = { margin: '8px 0', paddingLeft: 22, listStyleType: 'disc' } as const, ol = { margin: '8px 0', paddingLeft: 22, listStyleType: 'decimal' } as const;
 const link = { color: '#6d28d9' } as const;
 
-const ASK = ['How is my sales pipeline doing, and what is stuck?', 'Which tasks are overdue, and for which customers?', 'Prepare me for my call with Ada Okafor.', 'Add these five people as leads, and tell me which ones we already had.', 'Turn the Brightline lead into an opportunity worth 5,000, closing at the end of March.', 'Remind me on Friday to call Chidi about the quote.'];
+const ASK = ['Find 50 real estate developers in Abuja and save them in my CRM.', 'Which of these have no website? Put them in a lead list called Abuja websites.', 'Who runs this business, and how can I reach them?', 'How is my sales pipeline doing, and what is stuck?', 'Which tasks are overdue, and for which customers?', 'Prepare me for my call with Ada Okafor.', 'Add these five people as leads, and tell me which ones we already had.', 'Turn the Brightline lead into an opportunity worth 5,000, closing at the end of March.', 'Remind me on Friday to call Chidi about the quote.'];
 const FIX: [string, string][] = [
   ['It asks you to sign in again', 'The connection was removed, went 60 days unused, or your password was reset. Connect again.'],
   ['A tool is missing, or “needs permission”', 'You did not tick that permission. Disconnect RUNVAX in the assistant, connect again and tick it.'],
   ['“Your role does not allow this”', 'Your role in that organization is too low. Ask an owner or admin.'],
   ['“Several organizations are connected”', 'Tell the assistant which organization you mean.'],
+  ['It found fewer businesses than you asked for', 'One search returns 40 at most. Ask it to continue in nearby areas; each new search counts towards your daily limit.'],
+  ['A saved business is not in your leads', 'Businesses with no phone number are saved as a company only. Ask the assistant to find a contact, then add the lead.'],
   ['“Too many requests”', `Each connection may make ${CALLS_PER_MINUTE} calls a minute. Wait a moment.`],
   ['It says it saved something you cannot find', 'Check Settings → MCP Connections → Activity. It lists every call RUNVAX received; if the call is not there, it was never made.'],
 ];
@@ -32,7 +34,7 @@ export default function McpDocs() {
     <div style={{ background: '#fff', minHeight: '100dvh' }}>
       <main style={{ maxWidth: 860, margin: '0 auto', padding: '56px 16px 96px', fontSize: 15, lineHeight: 1.6, color: '#1f2937' }}>
         <h1 style={{ fontSize: 30, fontWeight: 800, margin: 0 }}>RUNVAX in ChatGPT and Claude</h1>
-        <p style={{ color: '#4b5563', margin: '10px 0' }}>Connect RUNVAX once, then ask your AI assistant about your leads, customers, pipeline and tasks, or have it add and update them. It works with any app that supports the Model Context Protocol (MCP).</p>
+        <p style={{ color: '#4b5563', margin: '10px 0' }}>Connect RUNVAX once, then ask your AI assistant to find new prospects, or to look up and update your leads, customers, pipeline and tasks. It works with any app that supports the Model Context Protocol (MCP).</p>
         <pre style={pre}>{url}</pre>
 
         <h2 style={h2}>Connect ChatGPT</h2>

@@ -2,13 +2,13 @@
 
 One remote MCP endpoint, `/api/mcp`, for ChatGPT, Claude and any other MCP client. It runs inside the Next.js app and calls the same service functions as the RUNVAX screens. User documentation is at `/developers/mcp`; its permission and tool lists are generated from the code.
 
-Status: rollout Phase A (server, sign-in, settings, activity log, CRM tools). Not deployed. Off unless `MCP_CONNECTIONS=1`.
+Status: rollout Phases A (server, sign-in, settings, activity log, CRM tools) and B (prospecting). Not deployed. Off unless `MCP_CONNECTIONS=1`.
 
 ## Architecture
 
 ```
 AI client -> /api/mcp (origin, token, size) -> server.ts (protocol) -> run.ts (limit, input, organization, role, timeout, output, log)
-          -> tools/*.ts (thin) -> existing services (src/lib/crm/...) -> MySQL
+          -> tools/*.ts (thin) -> existing services (src/lib/crm, src/lib/prospecting) -> MySQL
 ```
 
 | File in `src/lib/mcp` | Job |
@@ -42,11 +42,24 @@ Six new tables, no change to an existing one: `McpClient`, `McpConnection`, `Mcp
 | Permission | Tools |
 |---|---|
 | none | `list_organizations` |
+| `prospecting:read` | `search_businesses`, `discover_prospects`, `get_prospect_details`, `enrich_prospect`, `verify_contact_email`, `get_lead_lists` |
+| `prospecting:create` | `create_lead_list`, `add_to_lead_list` |
 | `crm:read` | `list_team_members`, `search_leads`, `search_customers`, `get_lead_details`, `get_pipeline`, `list_crm_tasks`, `get_crm_activities`, `get_customer_timeline` |
-| `crm:create` | `create_lead`, `create_leads` (25 at most), `create_opportunity`, `create_crm_task` |
+| `crm:create` | `create_lead`, `create_leads` (25 at most), `create_opportunity`, `create_crm_task`, `save_businesses_to_crm` (40 at most) |
 | `crm:update` | `update_lead`, `assign_lead`, `update_opportunity`, `update_crm_task` |
 
 No tool deletes, sends, launches or publishes. Leads created here do not fire "new lead" automations. Changing a lead's status or an opportunity's stage can start an automation the team has switched on; the consent screen and the tool descriptions say so.
+
+## Prospecting rules
+
+- Find Prospects and the tools share one implementation: `businessSearch.ts`, `businessDetails.ts`, `businessPeople.ts` and `leadListStore.ts` in `src/lib/prospecting`.
+- A new search uses the person's daily limit. A repeat within 7 days is free. Blocked places are refused before anything is counted.
+- Saves name a stored search and its business ids, and the server copies the details, so an assistant cannot alter or invent a phone number.
+- A found business becomes a CRM company. It becomes a lead only when it has a phone number, the same rule the CRM screens use. A company the team removed is not brought back.
+- `discover_prospects` uses the person's own Apollo key and returns no contact details. Paid email reveals are not available as a tool.
+- `verify_contact_email` checks the domain only and says so. Emails an assistant adds to a list are saved as unverified.
+- `enrich_prospect` may take 50 seconds, so the route allows 60.
+- Connections made before these permissions existed must reconnect to get them.
 
 ## Security rules
 
@@ -71,16 +84,18 @@ No tool deletes, sends, launches or publishes. Leads created here do not fire "n
 | Check | Result |
 |---|---|
 | Unit suite | 2,414 passed, 2 skipped |
-| Integration suite, 3 parallel parts | 1,133 of 1,134 passed; the one failure was a test pattern matching a random id, fixed and re-run |
-| MCP sign-in and protocol / tools and isolation | 19 / 12 passed (included above; re-run after the last change) |
+| Integration suite, 3 parallel parts | 1,151 passed |
+| Find Prospects routes, before and after their logic moved into shared services | The same 7 tests pass on both |
 | Migration 71 up, then down | Matches the new schema, then the old one, with no difference |
 | Typecheck, production build | Clean |
+
+Google Places and Apollo were answered locally. No test contacted either service.
 
 ## Client compatibility
 
 | Client | Result |
 |---|---|
-| Official TypeScript SDK 1.32.3 with a real browser | 27 of 27 checks: discovery, registration, sign-in, consent, 9 tools with output validation, token renewal, disconnect |
+| Official TypeScript SDK 1.32.3 with a real browser | 32 of 32 checks: discovery, registration, sign-in, consent, 14 tools with output validation, finding and saving businesses, token renewal, disconnect |
 | 2026-07-28 protocol | Request-level tests only; not tried with a released client |
 | claude.ai, ChatGPT, Claude Code | Not tested. The web apps need a public https address |
 
@@ -95,4 +110,4 @@ To switch off, unset the variable and redeploy. Connections stop working and are
 
 ## Not built yet
 
-Prospecting, Campaign Studio, AI Workforce, Visibility and SEO, Content Studio, conversations and appointments, Automation Builder. There is no approval queue for sends or publishing, because no tool here does either; those tools need one first.
+Campaign Studio, AI Workforce, Visibility and SEO, Content Studio, conversations and appointments, Automation Builder. There is no approval queue for sends or publishing, because no tool here does either; those tools need one first.

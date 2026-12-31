@@ -21,6 +21,7 @@ beforeAll(async () => {
   const l = (await call(access2, 'create_lead', { name: 'SECRETB Person', email: 'secretb@x.test', interest: 'SECRETB' })).data; Object.assign(secret, { lead_id: l.lead_id, customer_id: l.customer_id });
   secret.opportunity_id = (await call(access2, 'create_opportunity', { lead_id: l.lead_id, title: 'SECRETB deal', value: 9 })).data.opportunity_id;
   secret.task_id = (await call(access2, 'create_crm_task', { customer_id: l.customer_id, title: 'SECRETB task' })).data.task_id;
+  secret.list_id = (await call(access2, 'create_lead_list', { name: 'SECRETB list' })).data.list_id;
   secret.stage_id = (await prisma.crmStage.findFirstOrThrow({ where: { orgId: b.org } })).id;
   who.id = a.id; const c = await connect([a.org]); access = c.access; conn = c.id;
 });
@@ -71,7 +72,7 @@ describe('a working day', () => {
 
 describe('two organizations never meet', () => {
   it('another organization’s ids find and change nothing, in every tool that takes an id', async () => {
-    const snap = async () => JSON.stringify([await prisma.crmLead.findMany({ where: { orgId: b.org } }), await prisma.crmContact.findMany({ where: { orgId: b.org } }), await prisma.crmOpportunity.findMany({ where: { orgId: b.org } }), await prisma.crmContactTask.findMany({ where: { orgId: b.org } }), await prisma.crmInteraction.count({ where: { orgId: b.org } })]);
+    const snap = async () => JSON.stringify([await prisma.crmLead.findMany({ where: { orgId: b.org } }), await prisma.crmContact.findMany({ where: { orgId: b.org } }), await prisma.crmOpportunity.findMany({ where: { orgId: b.org } }), await prisma.crmContactTask.findMany({ where: { orgId: b.org } }), await prisma.crmInteraction.count({ where: { orgId: b.org } }), await prisma.leadList.findMany({ where: { orgId: b.org } })]);
     const before = await snap(); let tried = 0;
     const fill: Record<string, unknown> = { ...secret, title: 'hacked', status: 'lost', done: true, assign_to: 'me', next_action: 'hacked' };
     for (const t of allTools().filter((x) => x.run)) {
@@ -82,7 +83,7 @@ describe('two organizations never meet', () => {
     expect(tried).toBeGreaterThanOrEqual(8);
     const mine = (await call(access, 'create_lead', { name: 'Mix', email: 'mix@x.test' })).data; for (const x of [{ lead_id: secret.lead_id }, { opportunity_id: secret.opportunity_id }, { assign_to: b.id }]) expect((await call(access, 'create_crm_task', { customer_id: mine.customer_id, title: 'x', ...x })).failed).toBe(true);
     expect((await call(access, 'assign_lead', { lead_id: mine.lead_id, assign_to: b.id })).failed).toBe(true);
-    for (const t of ['search_leads', 'search_customers', 'get_crm_activities', 'get_pipeline', 'list_crm_tasks', 'list_team_members']) expect((await call(access, t, { organization_id: b.org })).category, t).toBe('org_unavailable');
+    for (const t of ['search_leads', 'search_customers', 'get_crm_activities', 'get_pipeline', 'list_crm_tasks', 'list_team_members', 'get_lead_lists']) expect((await call(access, t, { organization_id: b.org })).category, t).toBe('org_unavailable');
     expect(await snap()).toBe(before);
   });
   it('several organizations: asks which one, and leaving a team ends access at once', async () => {

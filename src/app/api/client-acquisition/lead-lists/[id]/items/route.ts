@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { listContext, listOr404, readOnlyResponse } from '@/lib/prospecting/listAuth';
-import { addItems } from '@/lib/prospecting/leadListStore';
+import { addItems, touchList } from '@/lib/prospecting/leadListStore';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,7 +15,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   const b = await req.json().catch(() => ({})) as { items?: unknown };
   if (!Array.isArray(b.items) || !b.items.length) return NextResponse.json({ error: 'Nothing to save.' }, { status: 400 });
   const result = await addItems(ctx.orgId, found.list.id, ctx.userId, b.items);
-  await prisma.leadList.update({ where: { id: found.list.id }, data: { updatedAt: new Date() } });
+  await touchList(found.list.id);
   return NextResponse.json(result);
 }
 
