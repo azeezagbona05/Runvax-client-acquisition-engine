@@ -28,7 +28,7 @@ export const validBookingSlug = (s: unknown): s is string => typeof s === 'strin
 export const bookingUrl = (slug: string) => `${getAppUrl()}/book/${slug}`;
 
 /** Services with somebody working to do them; anything else would only ever show an empty calendar. */
-const bookable = (orgId: string, online = true) => ({ orgId, active: true, ...(online ? { online: true } : {}), staff: { some: { staff: { active: true, rules: { some: { kind: 'hours' } } } } } }) satisfies Prisma.CrmServiceWhereInput;
+export const bookable = (orgId: string, online = true) => ({ orgId, active: true, ...(online ? { online: true } : {}), staff: { some: { staff: { active: true, rules: { some: { kind: 'hours' } } } } } }) satisfies Prisma.CrmServiceWhereInput;
 
 export async function bookingPageSettings(orgId: string) {
   const [s, org, ready] = await Promise.all([

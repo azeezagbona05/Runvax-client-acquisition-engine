@@ -69,12 +69,14 @@ export async function notifyRescheduled(id: string) {
 }
 
 /** Reminders for confirmed appointments that start within each organization's reminder window and have not been reminded. Marks each as sent only when an email went out. */
-export async function sendDueReminders(now = new Date(), cap = 200): Promise<{ sent: number; skipped: number }> {
+/** `until` (ms) stops it starting another email; the rest go in the next pass, soonest appointment first. */
+export async function sendDueReminders(now = new Date(), cap = 200, until = Infinity): Promise<{ sent: number; skipped: number }> {
   const horizon = new Date(now.getTime() + 72 * 3_600_000);
   const due = await prisma.crmAppointment.findMany({ where: { status: 'confirmed', reminderSentAt: null, startsAt: { gt: now, lt: horizon } }, orderBy: { startsAt: 'asc' }, take: cap });
   let sent = 0, skipped = 0;
   const cache = new Map<string, number>();
   for (const a of due) {
+    if (Date.now() > until) break;
     if (!cache.has(a.orgId)) cache.set(a.orgId, (await getSettings(a.orgId)).reminderHoursBefore);
     if (a.startsAt!.getTime() - now.getTime() > cache.get(a.orgId)! * 3_600_000) { skipped++; continue; }
     const c = await ctx(a.id);

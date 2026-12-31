@@ -8,6 +8,8 @@ import { Card, EmptyState, Skeleton } from '@/components/acq/ui';
 import { money } from '@/components/crm/money';
 import { useTerms } from '@/components/crm/Labels';
 import { useOrg } from '@/context/OrgContext';
+import FirstCustomer from '@/components/crm/FirstCustomer';
+import type { Guide } from '@/lib/crm/core/firstCustomer';
 import type { Terms } from '@/lib/crm/metrics/terms';
 
 interface Metric { value: number; previous?: number }
@@ -21,7 +23,7 @@ export interface HomeData {
   pipeline: { count: number; values: { currency: string; value: number }[] };
 }
 /** What the server already read for the first paint: the last 30 days, and the organization's own words. */
-export interface HomeInitial { stamp: string; orgId: string; first: string; data: HomeData; terms: Terms; source: Record<string, string> }
+export interface HomeInitial { stamp: string; orgId: string; first: string; data: HomeData; terms: Terms; source: Record<string, string>; guide?: Guide }
 
 const RANGES: [string, string][] = [['today', 'Today'], ['7d', 'Last 7 days'], ['30d', 'Last 30 days'], ['90d', 'Last 90 days'], ['month', 'This month'], ['last_month', 'Last month']];
 const ACTIVITY: Record<string, string> = { note: 'Note', call: 'Call', email: 'Email', chat: 'Conversation', appointment: 'Appointment', follow_up: 'Follow-up', automation: 'Email sent', reply: 'Reply', optout: 'Message preference', task: 'Task', status_change: 'Status', merge: 'Records merged', system: 'Activity', enquiry: 'Enquiry' };
@@ -73,6 +75,7 @@ export default function HomeView({ initial }: { initial?: HomeInitial }) {
       <Title title={`${local ? greeting(new Date().getHours()) : 'Welcome'}${first ? `, ${first}` : ''}`} sub={sub} right={
         <select className="acq-input" aria-label="Date range" value={range} onChange={(e) => setRange(e.target.value)} style={{ width: 'auto' }}>{RANGES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>} />
       <Err msg={error} />
+      <FirstCustomer initial={server?.guide ? { data: server.guide, stamp: `${server.stamp}:guide` } : undefined} />
       {!d && !error && <Skeleton h={160} />}
       {d && (
         <div style={{ display: 'grid', gap: 16, gridTemplateColumns: 'minmax(0, 1fr)' }}>

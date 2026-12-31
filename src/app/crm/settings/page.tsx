@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { api, useApi } from '@/components/crm/api';
 import { Title } from '@/components/crm/parts';
+import { GuideAgain } from '@/components/crm/FirstCustomer';
 import { Card } from '@/components/acq/ui';
 
 /** One place to find every setting the CRM actually has. Each line opens the screen that changes it; role limits are enforced there and by the server. */
@@ -43,6 +44,7 @@ export default function CrmSettings() {
               <li key={label} className="crm-row"><div className="grow"><div style={{ fontWeight: 600 }}>{label}</div><div className="acq-sub" style={{ fontSize: 13, whiteSpace: 'normal' }}>{hint}</div></div><Link className="acq-btn acq-btn-sm" href={href}>Open</Link></li>))}</ul>
           </Card>
         ))}
+        {me?.canManage && <GuideAgain />}
         {me?.canManage && <Card title="Bring in earlier records">
           <p className="acq-sub" style={{ marginBottom: 10 }}>Add past campaign replies and outcomes as contacts, saved prospects as companies, and the notes and tasks your team wrote on campaign contacts. New ones arrive by themselves. The originals are kept, and nothing is emailed.</p>
           <button type="button" className="acq-btn acq-btn-sm" disabled={busy} onClick={() => void bring()}>{busy ? 'Working…' : 'Bring them in'}</button>

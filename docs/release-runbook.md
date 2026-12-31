@@ -23,6 +23,7 @@ Migrations are applied by hand, so this table is the record. Earlier ones: appli
 
 ## Monitoring
 - Point an uptime monitor at `/api/health` (503 = database unreachable).
+- Scheduled jobs live on cron-job.org. `/api/cron/crm-reminders` must run every 15 minutes. The admin Overview lists every job, how often it should run and which are late; `/api/health` with the `CRON_SECRET` bearer header answers 503 when one is.
 - With `Authorization: Bearer $CRON_SECRET` it also returns 503 when a scheduled job has not run for 48 hours.
 - Alerts (failed payments, unstoppable renewals, send failures) are emailed to `ADMIN_EMAILS` through `SMTP_*`.
 
