@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { guardInstalled } from '@/lib/v2Setup';
 import { canAssignAny, denyViewer, leadById, requireCrm, workspaceUsers, type CrmContext } from '@/lib/crm/access';
+import { crmActor, linkContacts, sharedNotes, sharedTasks } from '@/lib/crm/core/campaignRecords';
 import { MANUAL_STAGES } from '@/lib/replyIntel';
 
 export const dynamic = 'force-dynamic';
@@ -14,25 +15,28 @@ export const GET = (req: NextRequest, { params }: { params: { id: string } }) =>
   const { ctx } = a;
   const l = await prisma.outreachLead.findFirst({
     where: leadById(ctx, params.id),
-    select: { id: true, email: true, name: true, business: true, website: true, stage: true, status: true, sentAt: true, openedAt: true, openCount: true, clickedAt: true, repliedAt: true, replyClass: true, demoAt: true, dealValue: true, unsubscribedAt: true,
+    select: { id: true, orgId: true, email: true, name: true, business: true, website: true, stage: true, status: true, sentAt: true, openedAt: true, openCount: true, clickedAt: true, repliedAt: true, replyClass: true, demoAt: true, dealValue: true, unsubscribedAt: true,
       campaign: { select: { id: true, name: true } }, appointment: true, assignment: true,
       crmTasks: { orderBy: [{ doneAt: 'asc' }, { dueAt: 'asc' }], take: 50 }, crmNotes: { orderBy: { createdAt: 'desc' }, take: 100 },
       replies: { orderBy: { receivedAt: 'desc' }, take: 20, select: { id: true, subject: true, text: true, receivedAt: true, replyClass: true, respondedAt: true } } },
   });
   if (!l) return NextResponse.json({ error: 'Contact not found.' }, { status: 404 });
-  const users = await workspaceUsers(ctx);
+  const a2 = await crmActor(ctx), link = (await linkContacts(a2, [l])).get(l.id), open = link?.visible ? link.contactId : null;
+  const [users, tasks, notes] = await Promise.all([workspaceUsers(ctx), sharedTasks(a2, open ? [open] : [], l.crmTasks.filter((t) => t.movedAt).map((t) => t.id), { take: 50 }), sharedNotes(a2, open, l.crmNotes.filter((n) => n.movedAt).map((n) => n.id))]);
+  const allTasks = [...l.crmTasks.filter((t) => !t.movedAt), ...tasks].sort((x, y) => Number(!!x.doneAt) - Number(!!y.doneAt) || (x.dueAt?.getTime() ?? 0) - (y.dueAt?.getTime() ?? 0));
   const nm = (id: string | null) => (id ? users.find((u) => u.id === id)?.name || users.find((u) => u.id === id)?.email || 'Former teammate' : null);
   const timeline = [
     ...(l.sentAt ? [{ at: l.sentAt, kind: 'email', text: `Email sent (campaign: ${l.campaign.name})` }] : []),
     ...(l.openedAt ? [{ at: l.openedAt, kind: 'open', text: `Opened the email${l.openCount > 1 ? ` (${l.openCount} times)` : ''}` }] : []),
     ...(l.clickedAt ? [{ at: l.clickedAt, kind: 'click', text: 'Clicked a link' }] : []),
     ...l.replies.map((r) => ({ at: r.receivedAt, kind: 'reply', text: `Replied: ${r.text.replace(/\s+/g, ' ').slice(0, 300)}` })),
-    ...l.crmNotes.map((n) => ({ at: n.createdAt, kind: n.kind, text: n.body, by: nm(n.authorId) })),
+    ...l.crmNotes.filter((n) => !n.movedAt).map((n) => ({ at: n.createdAt, kind: n.kind, text: n.body, by: nm(n.authorId) })),
+    ...notes.map((n) => ({ at: n.occurredAt, kind: n.kind, text: n.body ?? n.summary, by: nm(n.actorId) })),
   ].sort((x, y) => y.at.getTime() - x.at.getTime()).map((e) => ({ ...e, at: e.at.toISOString() }));
   return NextResponse.json({
     contact: { id: l.id, email: l.email, name: l.name, business: l.business, website: l.website, stage: l.stage, campaign: l.campaign, demoAt: l.demoAt?.toISOString() ?? null, dealValue: l.dealValue, unsubscribed: !!l.unsubscribedAt || l.status === 'unsubscribed', appointmentOutcome: l.appointment?.outcome ?? null, assigneeId: l.assignment?.assigneeId ?? null, assigneeName: nm(l.assignment?.assigneeId ?? null) },
-    tasks: l.crmTasks.map((t) => ({ id: t.id, title: t.title, dueAt: t.dueAt?.toISOString() ?? null, doneAt: t.doneAt?.toISOString() ?? null, assigneeId: t.assigneeId, assigneeName: nm(t.assigneeId) })),
-    timeline, users, me: { id: ctx.userId, role: ctx.role, orgRole: ctx.orgRole, mode: ctx.mode },
+    tasks: allTasks.map((t) => ({ id: t.id, title: t.title, dueAt: t.dueAt?.toISOString() ?? null, doneAt: t.doneAt?.toISOString() ?? null, assigneeId: t.assigneeId, assigneeName: nm(t.assigneeId) })),
+    crmContactId: open, timeline, users, me: { id: ctx.userId, role: ctx.role, orgRole: ctx.orgRole, mode: ctx.mode },
   });
 });
 

@@ -1312,6 +1312,7 @@ model CrmTask {
   doneBy     String?
   createdBy  String
   createdAt  DateTime      @default(now())
+  movedAt    DateTime? // since then the CrmContactTask with the same id is the one in use; this row is only kept as the original
 
   @@index([ownerId, doneAt, dueAt])
   @@index([leadId])
@@ -1330,6 +1331,7 @@ model CrmNote {
   kind      String       @default("note") @db.VarChar(10)
   body      String       @db.Text
   createdAt DateTime     @default(now())
+  movedAt    DateTime? // since then the CrmInteraction with the same id is the one in use; this row is only kept as the original
 
   @@index([leadId, createdAt])
   @@index([ownerId, createdAt])
@@ -2319,6 +2321,7 @@ model Organization {
   crmStageChanges CrmStageChange[]
   crmContactIdentities CrmContactIdentity[]
   crmNotifications CrmNotification[]
+  crmDoNotContact CrmDoNotContact[]
   crmNotificationPrefs CrmNotificationPref[]
   crmSuggestionDecisions CrmSuggestionDecision[]
   crmSavedFilters CrmSavedFilter[]
@@ -3168,7 +3171,7 @@ model CrmContactTask {
   priority    String       @default("normal") @db.VarChar(8)
   leadId      String?      @db.VarChar(40)
   opportunityId String?    @db.VarChar(40)
-  source      String       @default("manual") @db.VarChar(16) // where it was created: manual | profile | conversation
+  source      String       @default("manual") @db.VarChar(16) // where it was created: manual | profile | conversation | suggestion | campaign
   dueAt       DateTime?
   assigneeId  String?      @db.VarChar(40)
   doneAt      DateTime?
@@ -4289,6 +4292,18 @@ model CrmSuggestionDecision {
 
   @@unique([orgId, suggestionKey])
   @@index([contactId])
+}
+
+/// All that is kept of an erased customer: a keyed hash of each email and phone, so nobody messages them again by mistake. The details cannot be read back.
+model CrmDoNotContact {
+  id        String       @id @default(cuid())
+  orgId     String
+  org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  kind      String       @db.VarChar(5) // email | phone
+  hash      String       @db.Char(64)
+  createdAt DateTime     @default(now())
+
+  @@unique([orgId, kind, hash])
 }
 
 /// Messages that no longer fit in CustomAgentChat.messages (the latest 60), oldest first by id.
