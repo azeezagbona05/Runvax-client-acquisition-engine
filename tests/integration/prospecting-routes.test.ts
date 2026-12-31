@@ -1,6 +1,6 @@
 /** The Find Prospects routes on a real disposable MySQL. Written to pass before and after their logic moved into shared services. */
 import crypto from 'node:crypto';
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 const { who } = vi.hoisted(() => ({ who: { id: '' } }));
 vi.mock('next-auth/jwt', () => ({ getToken: async () => (who.id ? { id: who.id, sub: who.id, plan: 'free', emailVerified: new Date(), authAt: Date.now() } : null) }));
 import { NextRequest } from 'next/server';
@@ -11,7 +11,7 @@ import { GET as lists, POST as makeList } from '@/app/api/client-acquisition/lea
 import { GET as oneList } from '@/app/api/client-acquisition/lead-lists/[id]/route';
 import { POST as addTo } from '@/app/api/client-acquisition/lead-lists/[id]/items/route';
 import { crmFromProspects } from '@/lib/crm/core/feeds';
-import { fakePlaces, place } from '../helpers/places';
+import { fakePlaces, forgetSearches, place } from '../helpers/places';
 
 const run = crypto.randomBytes(4).toString('hex'); let found: unknown[] = []; const g = fakePlaces(() => found); let org = '';
 const req = (path: string, body?: unknown) => new NextRequest(`http://localhost${path}`, body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) });
@@ -20,6 +20,7 @@ beforeAll(async () => {
   const u = await prisma.user.create({ data: { email: `routes-${run}@x.test`, name: 'R', emailVerified: new Date() } }); who.id = u.id;
   org = (await prisma.organization.create({ data: { name: 'R', slug: `r-${run}`, kind: 'personal', legacyOwnerUserId: u.id } })).id; await prisma.membership.create({ data: { orgId: org, userId: u.id, role: 'owner' } });
 });
+afterAll(forgetSearches);
 beforeEach(() => { vi.stubGlobal('fetch', g.impl); });
 
 describe('/api/search', () => {

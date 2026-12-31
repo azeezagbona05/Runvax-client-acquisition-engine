@@ -1,5 +1,5 @@
 /** Prospecting through a connected AI app, on a real disposable MySQL. Google and Apollo are answered locally. */
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 const { who, people } = vi.hoisted(() => ({ who: { id: '' }, people: vi.fn() }));
 const guard = vi.hoisted(() => async () => ({ ok: true, userId: who.id }));
 vi.mock('@/lib/requireUser', () => ({ requireVerifiedUser: guard, requireUser: guard }));
@@ -10,7 +10,7 @@ vi.mock('@/lib/crm/automation/engine', async (o) => ({ ...(await o<object>()), f
 import { prisma } from '@/lib/prisma';
 import { saveConnection } from '@/lib/integrations/store';
 import { APP, call, connect, person } from '../helpers/mcp';
-import { fakePlaces, place } from '../helpers/places';
+import { fakePlaces, forgetSearches, place } from '../helpers/places';
 
 type P = { id: string; org: string }; let a: P, b: P, access: string, conn: string, access2: string; let found: unknown[] = []; let broken = false; const g = fakePlaces(() => { if (broken) throw new Error('key=SECRETKEY rejected'); return found; });
 let hits = 0; const apollo = vi.fn(async () => Response.json({ total_entries: 1, people: [{ id: 'p1', first_name: 'Ngozi', last_name_obfuscated: 'Ok***r', title: 'CEO', has_email: true, organization: { name: 'Bright' } }] }));
@@ -20,6 +20,7 @@ beforeAll(async () => {
   a = await person('pa'); b = await person('pb'); who.id = b.id; access2 = (await connect([b.org])).access; who.id = a.id; const c = await connect([a.org]); access = c.access; conn = c.id;
   await prisma.user.updateMany({ where: { id: { in: [a.id, b.id] } }, data: { searchLimitOverride: -1 } });
 });
+afterAll(forgetSearches);
 beforeEach(() => { broken = false; vi.stubGlobal('fetch', (u: string, i?: RequestInit) => (String(u).includes('apollo.io') ? apollo() : g.impl(u, i))); });
 
 describe('"find developers in Abuja and save them"', () => {
