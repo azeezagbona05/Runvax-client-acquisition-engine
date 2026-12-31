@@ -127,6 +127,13 @@ async function removeEvent(orgId: string, calendarId: string, id: string, notify
   return !!res && (res.ok || res.status === 404 || res.status === 410);
 }
 
+/** Take these appointments' events off Google without telling anyone. Returns how many could not be removed. */
+export async function removeEvents(orgId: string, rows: { id: string; calendarId: string }[]): Promise<number> {
+  let left = 0;
+  for (let i = 0; i < rows.length; i += 5) left += (await Promise.all(rows.slice(i, i + 5).map((r) => removeEvent(orgId, r.calendarId, r.id, false)))).filter((ok) => !ok).length;
+  return left;
+}
+
 const chains = new Map<string, Promise<unknown>>();
 /** Make Google match one appointment. Safe to call repeatedly (the event id is derived from the appointment id). Never throws. Pushes for one appointment run one after another in this process, each re-reading the latest state; the hourly sweep repairs anything a race across processes leaves behind. */
 export function pushAppointment(id: string): Promise<Outcome> {

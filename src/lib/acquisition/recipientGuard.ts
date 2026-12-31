@@ -4,6 +4,7 @@ import { findSuppressionHits, normalizeEmail, SuppressionKeyError } from './supp
 import { registrableDomain } from './web/url';
 import { isAcquisitionProspect } from './isolation';
 import { isOptedOut } from '@/lib/optOut';
+import { phoneKeptOut } from '@/lib/crm/core/doNotContact';
 
 /**
  * Server-side recipient check for RUNVAX's existing outbound routes
@@ -56,9 +57,11 @@ export async function checkRecipient(userId: string, r: { email?: string | null;
   if (!email && !phone) return { allowed: true };
 
   // 0. Has this address unsubscribed from campaigns or CRM email? Checked on its own, so missing engine tables can't skip it.
-  if (email) {
+  // A phone number only counts here when its owner was erased from the CRM.
+  if (email || r.phone) {
     try {
-      if (await isOptedOut({ userId, orgId: r.orgId }, email)) return SUPPRESSED;
+      if (email && await isOptedOut({ userId, orgId: r.orgId }, email)) return SUPPRESSED;
+      if (r.phone && await phoneKeptOut({ userId, orgId: r.orgId }, r.phone)) return SUPPRESSED;
     } catch (err) {
       console.error('[recipient guard] opt-out check failed; refusing the send:', err instanceof Error ? err.message : String(err));
       return UNAVAILABLE;

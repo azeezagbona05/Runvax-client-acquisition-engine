@@ -7,6 +7,8 @@ import { api, useApi, useMembers, day, when, STATUS_LABEL } from '@/components/c
 import { Err, Pill, Title, sourceLabel, statusLabel, statusTone } from '@/components/crm/parts';
 import { AddTask, TaskRows, type Task } from '@/components/crm/TaskList';
 import { ApptRows, ConvRows, Timeline, words, type Appt, type Conv } from '@/components/crm/History';
+import EraseCustomer from '@/components/crm/EraseCustomer';
+import { useOrg } from '@/context/OrgContext';
 import ContactChoices, { type Choices } from '@/components/crm/ContactChoices';
 import CustomFields from '@/components/crm/CustomFields';
 import Reach from '@/components/crm/Reach';
@@ -34,6 +36,7 @@ const TABS = ['Activity', 'Conversations', 'Appointments', 'Tasks', 'Emails'] as
 export default function ContactPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
+  const { active } = useOrg();
   const { data, error, reload } = useApi<Detail>(`/api/crm-core/contacts/${id}`);
   const { members, name } = useMembers();
   const [view, setView] = useState<'history' | 'details'>('history');
@@ -85,6 +88,10 @@ export default function ContactPage() {
                 </div>
               </div>))}
           </Card>
+          {active?.role === 'owner' && <Card title="Erase this customer">
+            <p className="acq-sub" style={{ marginBottom: 10 }}>For when they ask you to remove everything you hold about them. It cannot be undone. To only hide them, archive them from the contacts list.</p>
+            <EraseCustomer contactId={c.id} onErased={(left) => router.replace(`/crm/contacts?erased=${left}`)} />
+          </Card>}
         </div>
         <div className="crm-profile-main" style={{ order: 1, minWidth: 0, display: 'grid', gap: 16, gridTemplateColumns: 'minmax(0, 1fr)' }}>
         <Suggestions rows={data.suggestions} contactId={c.id} members={members} name={name} done={reload} />
