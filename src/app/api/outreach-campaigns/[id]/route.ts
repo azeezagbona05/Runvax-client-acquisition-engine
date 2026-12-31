@@ -2,8 +2,8 @@ import { auditUser } from '@/lib/audit/route';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireCampaignUser, requireCampaignSender } from '@/lib/campaignAuth';
-import { sendVerdict } from '@/lib/org/sendAuth';
-import { checkSenderChoice, checkWaSenderChoice, mailboxForCampaign, NO_ORG_MAILBOX_MESSAGE } from '@/lib/org/sender';
+import { startProblem } from '@/lib/campaigns/email';
+import { checkSenderChoice, checkWaSenderChoice, mailboxForCampaign } from '@/lib/org/sender';
 import { followRule } from '@/lib/automation';
 import { cleanEmail, needsFollowUp, stageOf, statsOf, validateCampaignFields } from '@/lib/outreachCampaign';
 import { autoFollowUpsOn, sanitizeAutomation, toCampaignFields, validateAutomation } from '@/lib/automation';
@@ -108,13 +108,8 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
   if (body.action === 'run') {
     const sender = await requireCampaignSender(req);
     if (!sender.ok) return sender.response;
-    const verdict = sendVerdict({ userId: user.userId, role: sc.role }, campaign);
-    if (!verdict.ok) return NextResponse.json({ error: verdict.error }, { status: verdict.status });
-    if (!(await mailboxForCampaign(campaign, campaign.userId))) {
-      return NextResponse.json({ error: campaign.senderKind === 'org' ? NO_ORG_MAILBOX_MESSAGE : 'Connect your own email in Settings → Email first. Campaigns send from your mailbox so replies reach you.', code: 'NO_MAILBOX' }, { status: 400 });
-    }
-    const queued = await prisma.outreachLead.count({ where: { campaignId: campaign.id, status: 'queued' } });
-    if (queued === 0) return NextResponse.json({ error: 'There is nobody left to send to. Upload some leads first.' }, { status: 400 });
+    const problem = await startProblem({ userId: user.userId, role: sc.role }, campaign);
+    if (problem) return NextResponse.json({ error: problem.error, ...(problem.code ? { code: problem.code } : {}) }, { status: problem.status });
     data.status = 'running';
     data.startedAt = campaign.startedAt ?? new Date();
   } else if (body.action === 'pause') {

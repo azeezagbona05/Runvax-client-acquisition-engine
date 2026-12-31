@@ -14,6 +14,12 @@ export const SCOPES: ScopeInfo[] = [
   s('crm', 'read', 'View your CRM', 'Leads, customers, the sales pipeline, tasks, customer history and team member names.'),
   s('crm', 'create', 'Add to your CRM', 'New leads, companies, opportunities and tasks.'),
   s('crm', 'update', 'Change your CRM', 'Edit and assign leads, and move opportunities. Changing a status can start an automation your team has switched on.'),
+  s('campaigns', 'read', 'View campaigns', 'Campaign wording, results, and replies with the sender’s name and email address.'),
+  s('campaigns', 'create', 'Write campaign drafts', 'New drafts for you to check. Nothing is sent or published. Uses your daily AI allowance.'),
+  s('campaigns', 'update', 'Edit drafts and pause campaigns', 'Change campaigns that have never been started, and pause ones that are sending.'),
+  s('campaigns', 'execute', 'Resume paused campaigns', 'Sends real emails: a campaign you started and paused can start sending again.'),
+  s('workforce', 'read', 'View your AI Workforce', 'What your AI employees are doing, their schedule and results, including names visitors gave them.'),
+  s('workforce', 'update', 'Pause AI employees', 'Switch off a receptionist or visibility agent. Switching one on is only done in RUNVAX.'),
 ];
 const KNOWN = new Set(SCOPES.map((x) => x.id));
 export const allScopes = () => SCOPES.map((x) => x.id);

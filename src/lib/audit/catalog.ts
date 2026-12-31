@@ -63,7 +63,7 @@ export const ACTIONS_CATALOG: Record<string, Def> = {
   'crm.suggestion.accepted': d('crm', 'Accepted a suggested next step'), 'crm.suggestion.dismissed': d('crm', 'Dismissed a suggested next step'), 'automation.action': d('crm', 'Automation did a step in the CRM'),
   // Campaigns & outreach
   'campaign.created': d('campaigns', 'Created a campaign'), 'campaign.updated': d('campaigns', 'Edited a campaign'), 'campaign.approved': d('campaigns', 'Approved a campaign'),
-  'campaign.launched': d('campaigns', 'Launched a campaign'), 'campaign.deleted': d('campaigns', 'Deleted a campaign'), 'campaign.paused': d('campaigns', 'Paused a campaign'), 'campaign.stopped': d('campaigns', 'Stopped a campaign'),
+  'campaign.launched': d('campaigns', 'Launched a campaign'), 'campaign.deleted': d('campaigns', 'Deleted a campaign'), 'campaign.paused': d('campaigns', 'Paused a campaign'), 'campaign.resumed': d('campaigns', 'Resumed a campaign'), 'campaign.stopped': d('campaigns', 'Stopped a campaign'),
   'campaign.sender_changed': d('campaigns', 'Changed the sending identity'),
   'integration.connected': d('campaigns', 'Connected an integration'), 'integration.disconnected': d('campaigns', 'Disconnected an integration'),
   'integration.replaced': d('campaigns', 'Replaced an integration'), 'integration.tested': d('campaigns', 'Tested an integration'),

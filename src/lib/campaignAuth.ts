@@ -40,12 +40,11 @@ export async function requireCampaignSender(req: NextRequest): Promise<CampaignU
   if (!user.ok) return user;
   const gate = await requireFeature(req, 'emailBlast');
   if (gate.ok) return writable(req, withScope(req, user.userId));
+  return { ok: false, response: NextResponse.json({ error: await sendingLockedMessage(), code: 'SENDING_LOCKED' }, { status: 403 }) };
+}
+
+/** What someone whose plan does not include sending is told. */
+export async function sendingLockedMessage(): Promise<string> {
   const site = await getSiteSettings();
-  return {
-    ok: false,
-    response: NextResponse.json({
-      error: `Sending campaigns is part of Professional. Your campaign and leads are saved and ready.${site.trialOpen && trialOfferOpen() ? ` Start your free ${site.trialDays}-day Professional trial to send, or paid plans will be available soon.` : ' Paid plans are available soon.'}`,
-      code: 'SENDING_LOCKED',
-    }, { status: 403 }),
-  };
+  return `Sending campaigns is part of Professional. Your campaign and leads are saved and ready.${site.trialOpen && trialOfferOpen() ? ` Start your free ${site.trialDays}-day Professional trial to send, or paid plans will be available soon.` : ' Paid plans are available soon.'}`;
 }
