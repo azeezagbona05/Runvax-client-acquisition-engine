@@ -26,7 +26,9 @@ export const SETTINGS_NAV: SettingsGroup[] = [
     { id: 'ai', label: 'AI Settings', blurb: 'What each AI agent in the organization may do: tone, approval and autopilot.', scope: 'org', built: true, min: 'admin' },
     { id: 'outreach', label: 'Outreach', blurb: 'Shared sending accounts, sending windows and the rules every campaign follows.', scope: 'org', built: true, min: 'admin' },
   ] },
-  { label: 'Developer', items: [
+  { label: 'Developer & Integrations', items: [
+    // Only listed once the switch is on (next.config.mjs passes it to the browser).
+    ...(process.env.NEXT_PUBLIC_MCP_CONNECTIONS === '1' ? [{ id: 'mcp', label: 'MCP Connections', blurb: 'Use RUNVAX from ChatGPT, Claude and other AI assistants, and see what they do.', scope: 'org' as const, built: true }] : []),
     { id: 'api-keys', label: 'API Keys', blurb: 'Keys that let your own apps read your RUNVAX data.', scope: 'org', built: true, min: 'admin' },
     { id: 'webhooks', label: 'Webhooks', blurb: 'Signed notifications sent to your server when published content changes.', scope: 'org', built: true, min: 'admin' },
   ] },

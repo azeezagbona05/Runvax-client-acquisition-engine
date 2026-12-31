@@ -96,7 +96,7 @@ export default function ClaudeConnect() {
             </div></li>
           </ol>
           <div className="acq-faint" style={{ fontSize: 12.5, marginTop: 12, display: 'grid', gap: 4 }}>
-            <span><b>The claude.ai website</b> is not supported yet: its &quot;custom connector&quot; asks for a sign-in flow (OAuth) that RUNVAX does not offer. Use Claude Code or Claude Desktop for now.</span>
+            {process.env.NEXT_PUBLIC_MCP_CONNECTIONS === '1' ? <span><b>Using claude.ai or ChatGPT?</b> No token needed: connect from <a href="/client-acquisition/settings/mcp" className="acq-link">Settings → MCP Connections</a>.</span> : <span><b>The claude.ai website</b> is not supported yet: its &quot;custom connector&quot; asks for a sign-in flow (OAuth) that RUNVAX does not offer. Use Claude Code or Claude Desktop for now.</span>}
             <span><b>Claude says unauthorized?</b> The token is wrong, was replaced by a newer one, or the account was disconnected. Make a new token and update the command.</span>
             <span><b>Done with it?</b> Press Disconnect. The token stops working at once.</span>
           </div>

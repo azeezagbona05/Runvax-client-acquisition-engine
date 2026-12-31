@@ -6,7 +6,7 @@ const model = (name: string) => new Proxy({}, { get: (_t, fn: string) => async (
 vi.mock('@/lib/prisma', () => ({ prisma: new Proxy({}, { get: (_t, name: string) => model(name) }) }));
 
 import { handleRpc, SUPPORTED_VERSIONS } from '@/lib/mcp/server';
-import { TOOLS, UNTRUSTED_NOTE } from '@/lib/mcp/tools';
+import { TOOLS, UNTRUSTED_NOTE } from '@/lib/mcp/personalTools';
 
 beforeEach(() => { calls.length = 0; for (const k of Object.keys(rows)) rows[k] = []; });
 const rpc = (method: string, params?: object, id: number | null = 1) => handleRpc({ jsonrpc: '2.0', ...(id === null ? {} : { id }), method, params } as never, 'user_1');

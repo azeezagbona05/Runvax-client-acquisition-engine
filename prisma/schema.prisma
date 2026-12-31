@@ -2252,6 +2252,7 @@ model PaymentRefund {
 // (legacyOwnerUserId) so nothing existing moves yet; later phases attach data to orgs.
 model Organization {
   siteConnections SiteConnection[]
+  mcpConnections McpConnectionOrg[]
   id                String    @id @default(cuid())
   name              String    @db.VarChar(160)
   slug              String    @unique @db.VarChar(64)
@@ -4318,4 +4319,111 @@ model CustomAgentChatArchive {
   via    String?         @db.VarChar(8)
 
   @@index([chatId, id])
+}
+
+// ── MCP connections (ChatGPT, Claude and other AI assistants) ────────────────────────────────────────────────────────
+
+/// An AI app that asked to connect: registered itself (dcr) or identified by its own metadata page (cimd). Its name is self-declared.
+model McpClient {
+  id           String    @id @default(cuid())
+  clientId     String    @unique @db.VarChar(255)
+  kind         String    @db.VarChar(4) // dcr | cimd
+  name         String    @db.VarChar(120)
+  redirectUris Json
+  createdAt    DateTime  @default(now())
+  refreshedAt  DateTime  @default(now()) // when a cimd page was last read
+  lastUsedAt   DateTime?
+
+  @@index([lastUsedAt, createdAt])
+}
+
+/// One person's permission for one AI app: which organizations and which permissions. Everything is checked again on every call.
+model McpConnection {
+  id                String             @id @default(cuid())
+  userId            String             @db.VarChar(191)
+  clientId          String             @db.VarChar(255)
+  clientName        String             @db.VarChar(120)
+  clientHost        String             @db.VarChar(120) // where the person was sent back to: the part of a client's identity that was checked
+  businessAccountId String?            @db.VarChar(40)
+  scopes            Json
+  status            String             @default("pending") @db.VarChar(8) // pending (consented, never used) | active | revoked
+  createdAt         DateTime           @default(now())
+  lastUsedAt        DateTime?
+  revokedAt         DateTime?
+  revokedById       String?            @db.VarChar(40)
+  revokedReason     String?            @db.VarChar(40)
+  orgs              McpConnectionOrg[]
+  tokens            McpToken[]
+  calls             McpCallLog[]
+  results           McpIdempotency[]
+
+  @@index([userId, status])
+}
+
+/// An organization a connection may work in. An organization's admin can withdraw it without touching the others.
+model McpConnectionOrg {
+  connectionId String
+  connection   McpConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  orgId        String
+  org          Organization  @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  createdAt    DateTime      @default(now())
+  revokedAt    DateTime?
+  revokedById  String?       @db.VarChar(40)
+
+  @@id([connectionId, orgId])
+  @@index([orgId, revokedAt])
+}
+
+/// Authorization codes, access tokens and refresh tokens. Only the SHA-256 is stored.
+model McpToken {
+  id            String        @id @default(cuid())
+  connectionId  String
+  connection    McpConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  kind          String        @db.VarChar(7) // code | access | refresh
+  hash          String        @unique @db.VarChar(64)
+  expiresAt     DateTime
+  usedAt        DateTime? // a code or refresh token works once
+  redirectUri   String?       @db.VarChar(500) // codes only
+  codeChallenge String?       @db.VarChar(64) // codes only
+  createdAt     DateTime      @default(now())
+
+  @@index([connectionId, kind])
+  @@index([expiresAt])
+}
+
+/// What an AI app did: which tool, where, how it went. Never what was in the request or the answer.
+model McpCallLog {
+  id           BigInt        @id @default(autoincrement())
+  connectionId String
+  connection   McpConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  userId       String        @db.VarChar(40)
+  orgId        String?       @db.VarChar(40)
+  accountId    String?       @db.VarChar(40)
+  clientName   String        @db.VarChar(120)
+  tool         String        @db.VarChar(64)
+  action       String        @db.VarChar(8) // read | create | update | execute | manage
+  status       String        @db.VarChar(8) // success | partial | error | denied
+  error        String?       @db.VarChar(24)
+  ms           Int
+  refs         Json? // record ids only
+  requestId    String        @db.VarChar(40)
+  at           DateTime      @default(now())
+
+  @@index([connectionId, at])
+  @@index([orgId, at])
+  @@index([at])
+}
+
+/// Makes a repeated create return the first answer instead of making a second record. Kept for a day at most.
+model McpIdempotency {
+  key          String        @id @db.VarChar(64)
+  connectionId String
+  connection   McpConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  argsHash     String        @db.VarChar(64)
+  result       Json? // null while the first call is still running
+  expiresAt    DateTime
+  createdAt    DateTime      @default(now())
+
+  @@index([connectionId])
+  @@index([expiresAt])
 }

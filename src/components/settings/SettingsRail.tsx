@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
-import { Activity, Bell, CreditCard, Globe, KeyRound, Landmark, MailCheck, Palette, Receipt, Send, Shield, ShieldCheck, Sparkles, Target, User, Users, Webhook } from 'lucide-react';
+import { Activity, Bell, CreditCard, Globe, KeyRound, Landmark, MailCheck, Palette, Plug, Receipt, Send, Shield, ShieldCheck, Sparkles, Target, User, Users, Webhook } from 'lucide-react';
 import type { ComponentType } from 'react';
 import { SETTINGS_NAV, itemHref, visibleTo } from '@/lib/settingsNav';
 import type { Role } from '@/lib/org/roles';
@@ -19,7 +19,7 @@ const TAB_ITEMS: Record<string, { label: string; icon: Icon }> = {
 
 const ORG_ICON: Record<string, Icon> = {
   appearance: Palette, notifications: Bell, team: Users, activity: Activity, 'security-audit': ShieldCheck, billing: CreditCard,
-  ai: Sparkles, outreach: Send, 'api-keys': KeyRound, webhooks: Webhook, domains: Globe, 'email-infrastructure': MailCheck,
+  ai: Sparkles, outreach: Send, 'api-keys': KeyRound, mcp: Plug, webhooks: Webhook, domains: Globe, 'email-infrastructure': MailCheck,
 };
 
 /**

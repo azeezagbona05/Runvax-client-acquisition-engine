@@ -4,6 +4,8 @@ import { withSentryConfig } from '@sentry/nextjs';
 const nextConfig = {
   // A second dev server needs its own build folder (NEXT_DIST_DIR=.next-3001), otherwise two servers corrupt one another's cache. Unset = normal.
   distDir: process.env.NEXT_DIST_DIR || '.next',
+  // The settings menu is drawn in the browser, so it needs to know whether AI assistant connections are on.
+  env: { NEXT_PUBLIC_MCP_CONNECTIONS: process.env.MCP_CONNECTIONS ?? '' },
   compress: true,
   poweredByHeader: false,
   images: {
