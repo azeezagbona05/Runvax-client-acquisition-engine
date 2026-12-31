@@ -9,7 +9,7 @@
     "lint": "next lint",
     "seed": "ts-node --compiler-options '{\"module\":\"CommonJS\"}' prisma/seed.ts",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "node --max-old-space-size=4096 node_modules/typescript/bin/tsc --noEmit",
     "test:integration": "vitest run -c vitest.integration.config.mts",
     "test:e2e": "playwright test",
     "career:executor": "npx tsx scripts/career-executor.ts"
