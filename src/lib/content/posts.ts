@@ -67,28 +67,34 @@ export const SAVE_TX = { maxWait: 10_000, timeout: 30_000 } as const;
 
 export const FULL = { categories: { include: { category: true } }, tags: { include: { tag: true } } } as const;
 
-/** A person creates an article by hand. It starts as a draft. */
-export async function createPost(orgId: string, actorId: string, input: PostInput, agentId?: string | null): Promise<{ post: BlogPost } | { error: string }> {
+/** Words written by a connected AI app: marked as AI, and named in the activity log. */
+export interface Via { app: string }
+const label = (v?: Via) => (v ? { actorLabel: `via ${v.app}` } : {});
+
+/** A person creates an article by hand, or a connected AI app writes one for them. It starts as a draft. Autopilot only publishes articles that carry an agentId. */
+export async function createPost(orgId: string, actorId: string, input: PostInput, agentId?: string | null, via?: Via): Promise<{ post: BlogPost } | { error: string }> {
   const c = cleanInput({ ...input, title: input.title ?? '' });
   if (c.error || !c.data.title) return { error: c.error ?? 'An article needs a title.' };
   const slug = await uniqueSlug(orgId, c.slug || slugify(String(c.data.title), 150));
   const post = await prisma.$transaction(async (tx) => {
-    const p = await tx.blogPost.create({ data: { ...(c.data as Prisma.BlogPostUncheckedCreateInput), orgId, slug, title: String(c.data.title), excerpt: String(c.data.excerpt ?? ''), contentHtml: String(c.data.contentHtml ?? ''), status: 'draft', source: 'manual', createdById: actorId, agentId: agentId ?? null } });
+    const p = await tx.blogPost.create({ data: { ...(c.data as Prisma.BlogPostUncheckedCreateInput), orgId, slug, title: String(c.data.title), excerpt: String(c.data.excerpt ?? ''), contentHtml: String(c.data.contentHtml ?? ''), status: 'draft', source: via ? 'ai' : 'manual', createdById: actorId, agentId: agentId ?? null } });
     await setTerms(tx, orgId, p.id, c.categories, c.tags);
-    await auditOrg(tx, { orgId, actorType: 'user', actorId, action: 'content.post.create', targetType: 'blog_post', targetId: p.id });
+    await auditOrg(tx, { orgId, actorType: 'user', actorId, ...label(via), action: 'content.post.create', targetType: 'blog_post', targetId: p.id });
     return p;
   }, SAVE_TX);
   return { post };
 }
 
-/** Edits an article. Changing the words of an approved or scheduled one sends it back to draft; a published one stays live. */
-export async function updatePost(orgId: string, id: string, actorId: string, input: PostInput): Promise<{ post: BlogPost } | { error: string; status: number }> {
+/** Edits an article. Changing the words of an approved or scheduled one sends it back to draft; a published one stays live. `only` limits it to articles in those states. */
+export async function updatePost(orgId: string, id: string, actorId: string, input: PostInput, o: { only?: readonly Status[]; via?: Via } = {}): Promise<{ post: BlogPost } | { error: string; status: number }> {
   const cur = await prisma.blogPost.findFirst({ where: { id, orgId } });
   if (!cur) return { error: 'Article not found.', status: 404 };
   if (cur.status === 'archived') return { error: 'Restore the article before editing it.', status: 409 };
+  if (o.only && !(o.only as readonly string[]).includes(cur.status)) return { error: `This article is ${cur.status.replace('_', ' ')}, so it can only be changed in RUNVAX.`, status: 409 };
   const c = cleanInput(input); if (c.error) return { error: c.error, status: 400 };
   const wordsChanged = ['title', 'excerpt', 'contentHtml', 'contentMarkdown'].some((k) => k in c.data);
-  const data: Prisma.BlogPostUncheckedUpdateInput = { ...c.data };
+  // Always a real change, so saving only tags or categories also counts as one row.
+  const data: Prisma.BlogPostUncheckedUpdateInput = { ...c.data, updatedAt: new Date() };
   // A quality verdict covers the words it saw. Change them and the verdict no longer stands, so autopilot cannot publish edited text.
   if (wordsChanged || ['seoTitle', 'metaDescription', 'primaryKeyword', 'featuredImageUrl', 'featuredImageAlt'].some((k) => k in c.data)) { const q = cur.qualityReport; if (q && typeof q === 'object') data.qualityReport = { ...(q as object), passed: false, stale: true } as Prisma.InputJsonValue; }
   if (c.slug !== undefined && c.slug !== cur.slug) {
@@ -97,22 +103,25 @@ export async function updatePost(orgId: string, id: string, actorId: string, inp
   }
   if (wordsChanged) { const s = statusAfterEdit(cur.status as Status); if (s !== cur.status) { data.status = s; data.scheduledFor = null; } }
   const post = await prisma.$transaction(async (tx) => {
-    const p = await tx.blogPost.update({ where: { id: cur.id }, data });
+    // Only if nobody approved, scheduled or published it since it was read: what a person approved must be what goes live.
+    if (!(await tx.blogPost.updateMany({ where: { id: cur.id, orgId, status: cur.status }, data })).count) return null;
+    const p = await tx.blogPost.findUniqueOrThrow({ where: { id: cur.id } });
     await setTerms(tx, orgId, p.id, c.categories, c.tags);
-    await auditOrg(tx, { orgId, actorType: 'user', actorId, action: 'content.post.update', targetType: 'blog_post', targetId: p.id, meta: { fields: Object.keys(c.data).slice(0, 20), status: p.status } });
+    await auditOrg(tx, { orgId, actorType: 'user', actorId, ...label(o.via), action: 'content.post.update', targetType: 'blog_post', targetId: p.id, meta: { fields: Object.keys(c.data).slice(0, 20), status: p.status } });
     return p;
   }, SAVE_TX);
+  if (!post) return { error: 'Someone else just changed this article. Reload and try again.', status: 409 };
   if (cur.status === 'published') await emitPostEvent(orgId, post.id, post.status === 'published' ? 'post.updated' : 'post.unpublished');
   return { post };
 }
 
-export type Actor = { type: 'user'; id: string } | { type: 'system' };
+export type Actor = { type: 'user'; id: string; via?: Via } | { type: 'system' };
 
 /**
  * Applies one lifecycle step. The status change itself is a conditional UPDATE on the status the caller saw, so two people (or a person
  * and the scheduler) can never both apply the same step: the second finds the status already moved and gets a 409.
  */
-export async function transitionPost(orgId: string, id: string, t: Transition, actor: Actor, mode: Parameters<typeof check>[2], opts: { scheduledFor?: Date | null; now?: Date } = {}): Promise<{ post: BlogPost } | { error: string; status: number }> {
+export async function transitionPost(orgId: string, id: string, t: Transition, actor: Actor, mode: Parameters<typeof check>[2], opts: { scheduledFor?: Date | null; now?: Date; /** updatedAt of the version the person was looking at: refused if the article changed since. */ seen?: Date | null } = {}): Promise<{ post: BlogPost } | { error: string; status: number }> {
   const cur = await prisma.blogPost.findFirst({ where: { id, orgId } });
   if (!cur) return { error: 'Article not found.', status: 404 };
   const from = isStatus(cur.status) ? cur.status : 'draft';
@@ -133,9 +142,9 @@ export async function transitionPost(orgId: string, id: string, t: Transition, a
   if (t === 'unschedule' || t === 'unpublish' || t === 'request_changes' || t === 'retry') data.scheduledFor = null;
   if (t === 'publish') { data.publishedAt = now; data.scheduledFor = null; }
   if (t === 'unpublish') data.publishedAt = null;
-  const moved = await prisma.blogPost.updateMany({ where: { id: cur.id, orgId, status: cur.status }, data });
+  const moved = await prisma.blogPost.updateMany({ where: { id: cur.id, orgId, status: cur.status, ...(opts.seen ? { updatedAt: opts.seen } : {}) }, data });
   if (!moved.count) return { error: 'Someone else just changed this article. Reload and try again.', status: 409 };
-  await auditOrg(prisma, { orgId, actorType: actor.type, actorId: actor.type === 'user' ? actor.id : null, action: `content.post.${t}`.slice(0, 48), targetType: 'blog_post', targetId: cur.id, meta: { from, to: c.to } });
+  await auditOrg(prisma, { orgId, actorType: actor.type, actorId: actor.type === 'user' ? actor.id : null, ...(actor.type === 'user' ? label(actor.via) : {}), action: `content.post.${t}`.slice(0, 48), targetType: 'blog_post', targetId: cur.id, meta: { from, to: c.to } });
   if (c.to === 'published' && from !== 'published') await emitPostEvent(orgId, cur.id, 'post.published');
   else if (from === 'published' && c.to !== 'published') await emitPostEvent(orgId, cur.id, 'post.unpublished');
   return { post: await prisma.blogPost.findUniqueOrThrow({ where: { id: cur.id } }) };

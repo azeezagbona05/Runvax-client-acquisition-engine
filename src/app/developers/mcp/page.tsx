@@ -34,7 +34,7 @@ export default function McpDocs() {
     <div style={{ background: '#fff', minHeight: '100dvh' }}>
       <main style={{ maxWidth: 860, margin: '0 auto', padding: '56px 16px 96px', fontSize: 15, lineHeight: 1.6, color: '#1f2937' }}>
         <h1 style={{ fontSize: 30, fontWeight: 800, margin: 0 }}>RUNVAX in ChatGPT and Claude</h1>
-        <p style={{ color: '#4b5563', margin: '10px 0' }}>Connect RUNVAX once, then ask your AI assistant to find new prospects, to look up and update your leads, customers, pipeline and tasks, to draft campaigns and read their results, or to check on your AI Workforce. It works with any app that supports the Model Context Protocol (MCP).</p>
+        <p style={{ color: '#4b5563', margin: '10px 0' }}>Connect RUNVAX once, then ask your AI assistant to find new prospects, to look up and update your leads, customers, pipeline and tasks, to draft campaigns and read their results, to write articles, to look after conversations and appointments, or to check on your AI Workforce. It works with any app that supports the Model Context Protocol (MCP).</p>
         <pre style={pre}>{url}</pre>
 
         <h2 style={h2}>Connect ChatGPT</h2>
@@ -52,7 +52,7 @@ export default function McpDocs() {
         <ul style={ul}>{SCOPES.map((s) => <li key={s.id}><strong>{s.label}</strong> (<code>{s.id}</code>): {s.description}</li>)}</ul>
 
         <h2 style={h2}>Tools</h2>
-        <p>Nothing here can delete records, launch a campaign or publish content.</p>
+        <p>Nothing here can delete records, launch a campaign, reply to a customer or approve an article. An article can only be published after a person approves it in RUNVAX. Booking, confirming, moving or cancelling an appointment emails the customer.</p>
         {tools.map((t) => { const d = describe(t); return (
           <details key={t.name} style={{ borderTop: '1px solid #e5e7eb', padding: '10px 0' }}>
             <summary style={{ cursor: 'pointer' }}><code style={{ fontWeight: 700 }}>{t.name}</code> <span style={{ color: '#6b7280', fontSize: 13 }}>v{t.version} · {t.scope ?? 'no permission needed'} · {t.minRole} role or above</span></summary>

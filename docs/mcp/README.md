@@ -2,7 +2,7 @@
 
 One remote MCP endpoint, `/api/mcp`, for ChatGPT, Claude and any other MCP client. It runs inside the Next.js app and calls the same service functions as the RUNVAX screens. User documentation is at `/developers/mcp`; its permission and tool lists are generated from the code.
 
-Status: rollout Phases A (server, sign-in, settings, activity log, CRM tools), B (prospecting) and C (campaigns and AI Workforce). Not deployed. Off unless `MCP_CONNECTIONS=1`.
+Status: rollout Phases A (server, sign-in, settings, activity log, CRM tools), B (prospecting), C (campaigns and AI Workforce) and D (visibility, Content Studio, conversations and appointments). Not deployed. Off unless `MCP_CONNECTIONS=1`.
 
 ## Architecture
 
@@ -54,8 +54,18 @@ Six new tables, no change to an existing one: `McpClient`, `McpConnection`, `Mcp
 | `campaigns:execute` | `resume_campaign` |
 | `workforce:read` | `list_ai_employees`, `get_ai_employee_details`, `get_ai_employee_status`, `get_ai_employee_activity`, `get_ai_employee_performance`, `get_work_schedule`, `get_agent_execution_history` (manager and above) |
 | `workforce:update` | `pause_ai_employee` |
+| `visibility:read` | `get_website_visibility`, `get_seo_performance`, `get_tracked_keywords` |
+| `content:read` | `list_content`, `get_content_details`, `get_content_publishing_status`, `get_publishing_history` (manager and above) |
+| `content:create` | `generate_content_brief`, `generate_article_draft`, `create_content_draft` |
+| `content:update` | `update_content_draft`, `submit_content_for_approval` |
+| `content:execute` | `schedule_approved_content`, `publish_approved_content` |
+| `conversations:read` | `search_conversations`, `get_conversation_details` |
+| `conversations:update` | `summarise_conversation` |
+| `appointments:read` | `list_appointments`, `find_appointment_times` |
+| `appointments:create` | `create_appointment` |
+| `appointments:update` | `update_appointment`, `cancel_appointment` |
 
-No tool deletes, publishes or starts a campaign for the first time. `resume_campaign` is the only one that makes RUNVAX send. Leads created here do not fire "new lead" automations. Changing a lead's status or an opportunity's stage can start an automation the team has switched on; the consent screen and the tool descriptions say so.
+No tool deletes, starts a campaign for the first time, replies to a customer or approves an article. `resume_campaign` makes RUNVAX send campaign email; the appointment tools make it email the customer about their booking. Leads created here do not fire "new lead" automations. Changing a lead's status or an opportunity's stage can start an automation the team has switched on; the consent screen and the tool descriptions say so.
 
 ## Prospecting rules
 
@@ -80,6 +90,23 @@ No tool deletes, publishes or starts a campaign for the first time. `resume_camp
 - AI Workforce tools read `loadTeam`, the same function as the screen. Instructions, knowledge and secrets are never returned.
 - An AI employee can be paused but not switched on: RUNVAX has a person confirm its setup and knowledge first.
 
+## Visibility and content rules
+
+- Content changes need the manager role, as in Content Studio. The lifecycle in `src/lib/content/lifecycle.ts` decides every step.
+- There is no approve tool. Scheduling and publishing accept only an article a person approved, and scheduling only when the publishing mode allows it.
+- `update_content_draft` works on draft, waiting and failed articles. The save repeats the state check, so an approval given meanwhile is never applied to other words. The Approve button sends the version on the screen and is refused if the article changed since.
+- Articles an assistant writes have source `ai`, no `agentId` and no stored quality verdict, so autopilot never publishes them. The quality check is run and returned, not saved.
+- `generate_article_draft` uses the Visibility Agent's own queue. On autopilot such an article can go live after passing the check, so there it also needs `content:execute`. A call waits up to 42 seconds; after that the queue finishes the job.
+- Briefs and written articles need the Pro or Agency plan and a Visibility Agent, and count against its owner's AI allowance, the same as in the app.
+- `get_search_console_metrics` is not offered. Customers cannot connect Search Console to RUNVAX, and the Search Console data in this system is RUNVAX's own.
+
+## Conversation and appointment rules
+
+- Conversations follow the CRM's visibility: agents see their own and unassigned ones. Replying is not offered, because it reaches a real customer.
+- Appointments use the diary's booking service, so free times, clashes and time off hold. Agents cannot change a colleague's appointment.
+- Booking, confirming, moving and cancelling email the customer through the usual recipient checks, and can start an automation. Each answer has `customer_told`, which says when the customer was not told, for example because no email address is on file.
+- `find_appointment_times` is an addition to the original tool list: booking needs service, staff and free-time ids.
+
 ## Security rules
 
 - Sign-in: authorization code with PKCE S256, public clients only, exact return addresses (any port on localhost), `resource` and `iss` checked or sent.
@@ -103,19 +130,20 @@ No tool deletes, publishes or starts a campaign for the first time. `resume_camp
 | Check | Result |
 |---|---|
 | Unit suite | 2,414 passed, 2 skipped |
-| Integration suite, 3 parallel parts | 1,170 passed |
+| Integration suite, 3 parallel parts | 1,187 passed |
+| The autopilot rule, broken on purpose | The test fails, as it should |
 | Creating and starting a campaign, before and after the rules moved into a shared service | The same 4 tests pass on both |
 | Find Prospects routes, before and after their logic moved into shared services | The same 7 tests pass on both |
 | Migration 71 up, then down | Matches the new schema, then the old one, with no difference |
 | Typecheck, production build | Clean |
 
-Google Places and Apollo were answered locally, and campaign drafts were written by the built-in planner. No test contacted Google, Apollo, an AI provider or a mail server.
+Google Places and Apollo were answered locally, and campaign drafts were written by the built-in planner, and article writing used a stand-in model. No test contacted Google, Apollo, an AI provider or a mail server.
 
 ## Client compatibility
 
 | Client | Result |
 |---|---|
-| Official TypeScript SDK 1.32.3 with a real browser | 51 of 51 checks: discovery, registration, sign-in, consent, tools with output validation, finding and saving businesses, campaign drafts, AI Workforce, token renewal, disconnect |
+| Official TypeScript SDK 1.32.3 with a real browser | 70 of 70 checks: discovery, registration, sign-in, consent, tools with output validation, finding and saving businesses, campaign drafts, AI Workforce, booking and cancelling, an article from draft through a person's approval to published, token renewal, disconnect |
 | 2026-07-28 protocol | Request-level tests only; not tried with a released client |
 | claude.ai, ChatGPT, Claude Code | Not tested. The web apps need a public https address |
 
@@ -130,4 +158,4 @@ To switch off, unset the variable and redeploy. Connections stop working and are
 
 ## Not built yet
 
-Visibility and SEO, Content Studio, conversations and appointments, Automation Builder. Adding contacts to a campaign, starting one, answering a reply and publishing a page are done in RUNVAX; there is no approval queue for them here, and tools for them would need one first.
+Automation Builder. Search Console figures, until customers can connect their own. Adding contacts to a campaign, starting one, answering a reply and publishing a page are done in RUNVAX; there is no approval queue for them here, and tools for them would need one first.

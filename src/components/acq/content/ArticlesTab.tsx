@@ -6,7 +6,7 @@ import { CopyButton, Field, Modal, Msg, STATUS_LABEL, STATUS_TONE, api, dayOf, u
 
 interface Check { id: string; label: string; status: 'pass' | 'warn' | 'fail'; blocker: boolean; detail: string }
 interface Report { passed: boolean; score: number; reviewedAt: string; checks: Check[]; stale?: boolean }
-interface Row { id: string; title: string; slug: string; excerpt: string; status: string; source: string; scheduledFor: string | null; publishedAt: string | null; updatedAt: string; qualityReport: Report | null; internalNotes: string | null }
+interface Row { id: string; title: string; slug: string; excerpt: string; status: string; source: string; /** Written by the Visibility Agent, which can write it again. */ byAgent?: boolean; scheduledFor: string | null; publishedAt: string | null; updatedAt: string; qualityReport: Report | null; internalNotes: string | null }
 interface Full extends Row { contentHtml: string; seoTitle: string | null; metaDescription: string | null; primaryKeyword: string | null; featuredImageUrl: string | null; featuredImageAlt: string | null; categories: string[]; tags: string[] }
 interface List { posts: Row[]; total: number; page: number; pages: number; counts: Record<string, number> }
 
@@ -74,9 +74,10 @@ function Editor({ id, onClose, onChanged }: { id: string | 'new'; onClose: () =>
     setP(r.post); setDirty(false); onChanged(); return isNew ? 'Saved as a draft.' : 'Saved.';
   });
   const step = (a: string) => act.run(a, async () => {
-    if (dirty) { const s = await api<{ post: Full }>(`${base}/${p.id}`, 'PATCH', body()); setP(s.post); setDirty(false); }
+    let seenAt = p.updatedAt; // what goes live is the version on this screen, not one changed meanwhile
+    if (dirty) { const s = await api<{ post: Full }>(`${base}/${p.id}`, 'PATCH', body()); setP(s.post); setDirty(false); seenAt = s.post.updatedAt; }
     if (a === 'schedule' && !at) throw new Error('Choose when it should go live.');
-    const r = await api<{ post: Full }>(`${base}/${p.id}/transition`, 'POST', { action: a, ...(a === 'schedule' ? { scheduledFor: new Date(at).toISOString() } : {}) });
+    const r = await api<{ post: Full }>(`${base}/${p.id}/transition`, 'POST', { action: a, seenAt, ...(a === 'schedule' ? { scheduledFor: new Date(at).toISOString() } : {}) });
     setP((cur) => ({ ...(cur as Full), ...r.post })); onChanged(); return `Done: ${STATUS_LABEL[r.post.status] ?? r.post.status}.`;
   });
   const review = () => act.run('review', async () => { await api(`${base}/${p.id}/review`, 'POST'); const r = await api<{ post: Full }>(`${base}/${p.id}`); setP(r.post); onChanged(); return 'Reviewed again.'; });
@@ -114,7 +115,7 @@ function Editor({ id, onClose, onChanged }: { id: string | 'new'; onClose: () =>
           {editable && <button type="button" className="acq-btn acq-btn-primary" disabled={!!act.busy || (!dirty && !isNew)} onClick={() => void save()}>{act.busy === 'save' ? 'Saving…' : isNew ? 'Save draft' : 'Save changes'}</button>}
           {!isNew && steps.map((s) => <button key={s.a} type="button" className={`acq-btn ${s.primary ? 'acq-btn-green' : s.danger ? 'acq-btn-danger' : ''}`} disabled={!!act.busy} onClick={() => { if (s.a === 'archive' && p.status === 'published' && !window.confirm('Archiving removes this article from your website. Continue?')) return; if (s.a === 'unpublish' && !window.confirm('Unpublishing removes this article from your website. Continue?')) return; void step(s.a); }}>{act.busy === s.a ? 'Working…' : s.label}</button>)}
           {!isNew && editable && <button type="button" className="acq-btn" disabled={!!act.busy} onClick={() => void review()}>{act.busy === 'review' ? 'Checking…' : 'Run quality check'}</button>}
-          {!isNew && editable && p.source === 'ai' && ['failed', 'draft'].includes(p.status) && <button type="button" className="acq-btn" disabled={!!act.busy} onClick={() => void again()}>Write again</button>}
+          {!isNew && editable && p.source === 'ai' && p.byAgent && ['failed', 'draft'].includes(p.status) && <button type="button" className="acq-btn" disabled={!!act.busy} onClick={() => void again()}>Write again</button>}
         </div>
         {!can('content.edit') && <p className="acq-faint" style={{ fontSize: 12.5 }}>Your role can read articles but not change them.</p>}
       </div>
