@@ -8,6 +8,7 @@ import { notifyDueTasks } from '@/lib/crm/core/notify';
 import { checkOrgInbox } from '@/lib/acqInboxReader';
 import { notifyOwnerOfReply } from '@/lib/acqNotify';
 import { sweepErasures } from '@/lib/crm/core/erase';
+import { sweepAnswers } from '@/lib/mcp/idempotency';
 import { sweepImports } from '@/lib/crm/core/importer';
 import { syncSweep } from '@/lib/crm/scheduling/gcal';
 import { sweepAttempts } from '@/lib/crm/scheduling/service';
@@ -53,6 +54,7 @@ export async function GET(req: NextRequest) {
       const google = await syncSweep(40, undefined, left(4_000)).catch(() => ({ pushed: 0, failed: 0 }));
       const imports = Date.now() < until ? await sweepImports(Math.min(4_000, until - Date.now())).catch(() => 0) : 0;
       const erased = await sweepErasures(left(3_000)).catch(() => 0);
+      await sweepAnswers().catch(() => 0);
       return { ...reminders, abandoned, dueTasks, imports, erased, google };
     })(),
     readReplies(until).catch(() => 0),

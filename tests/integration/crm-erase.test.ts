@@ -8,6 +8,7 @@ import { prisma } from '@/lib/prisma';
 import * as route from '@/app/api/crm-core/contacts/[id]/erase/route';
 import * as auto from '@/app/api/crm-core/auto-erase/route';
 import { KEEP_DAYS, eraseContact, setAutoErase, getAutoErase, sweepErasures } from '@/lib/crm/core/erase';
+import { sweepAnswers } from '@/lib/mcp/idempotency';
 import { recordEnquiry, resolveContact, mergeContacts, type Actor } from '@/lib/crm/core/service';
 import { setEmailOptOut } from '@/lib/crm/automation/optout';
 import { setChatChoice } from '@/lib/crm/automation/messages';
@@ -62,6 +63,9 @@ async function full() {
   const list = await prisma.leadList.create({ data: { ...o, createdById: 'er_o', name: 'L', nameKey: 'l' } }), item = (x: object) => prisma.leadListItem.create({ data: { ...o, listId: list.id, addedById: 'er_o', source: 'manual', ...x } as any });
   await item({ kind: 'person', dedupeKey: '1', name: 'Zorblat', email: 'zorblat@quimby.test' }); await item({ kind: 'person', dedupeKey: '2', name: 'Zorblat P', phone: '+2348031112222' }); await item({ kind: 'business', dedupeKey: '3', name: 'Acme', email: 'zorblat@quimby.test' });
   await prisma.orgAuditLog.create({ data: { ...o, actorType: 'user', action: 'crm.contact.updated', targetType: 'crm_contact', targetId: id, targetName: 'Zorblat Quimby' } });
+  // What an AI assistant was told, kept so a repeated request is not carried out twice.
+  const cn = await prisma.mcpConnection.create({ data: { userId: 'er_o', clientId: 'c', clientName: 'App', clientHost: 'x.test', scopes: [], status: 'active', orgs: { create: { orgId: ORG } } } });
+  await prisma.mcpIdempotency.create({ data: { key: 'er_k', connectionId: cn.id, argsHash: 'h', result: { name: 'Zorblat Quimby', email: 'zorblat@quimby.test' }, expiresAt: new Date(Date.now() + DAY) } });
   return { id, ap: ap.id };
 }
 
@@ -81,6 +85,8 @@ describe('erasing by hand', () => {
     expect(p.j).toMatchObject({ label: 'Zorblat Quimby', upcoming: 1, googleEvents: 1, counts: { conversations: 3, appointments: 1, tasks: 1, automations: 1, campaignContacts: 1, listEntries: 3 } });
     const r = await post(id, 'Zorblat Quimby'); expect(r.status).toBe(200); expect(r.j.googleLeft).toBe(1); expect(r.j.counts).toEqual(p.j.counts); expect(st.removed).toEqual([ap]); st.left = 0;
     expect(await traces(words)).toEqual([]);
+    expect(await prisma.mcpIdempotency.findUnique({ where: { key: 'er_k' } })).toMatchObject({ result: null }); // still there, so the request cannot run twice
+    expect(await sweepAnswers(new Date(Date.now() + 2 * DAY))).toBeGreaterThan(0); expect(await prisma.mcpIdempotency.count({ where: { key: 'er_k' } })).toBe(0);
     expect(await prisma.leadListItem.findMany({ where: { orgId: ORG }, select: { name: true, email: true } })).toEqual([{ name: 'Acme', email: null }]); // the business stays
     expect(await prisma.telegramContact.findFirst({ where: { telegramUserId: '777' } })).toMatchObject({ firstName: null, crmContactId: null, optedOutAt: expect.any(Date) });
     const log = await prisma.orgAuditLog.findFirstOrThrow({ where: { orgId: ORG, action: 'crm.contact.erased', targetId: id } }); expect(log).toMatchObject({ actorId: 'er_o', targetName: null }); expect(log.meta).toMatchObject({ googleLeft: 1, automatic: false });
