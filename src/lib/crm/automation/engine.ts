@@ -349,6 +349,18 @@ async function deliverMessage(send: Prisma.CrmAutomationSendGetPayload<object>, 
 }
 
 // ── the periodic pass ────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/** Leads that count as quiet for this automation, whether or not it has taken them before. The engine and the count shown before switching on both use it. */
+export async function quietLeads(a: Pick<Auto, 'orgId' | 'inactiveDays' | 'conditions'> & { steps: { mode: string }[] }, now: Date): Promise<Prisma.CrmLeadWhereInput> {
+  const cutoff = new Date(now.getTime() - Math.max(1, a.inactiveDays ?? 3) * 86_400_000);
+  const quiet = { OR: [{ lastInteractionAt: null }, { lastInteractionAt: { lt: cutoff } }] };
+  const sources = ((a.conditions ?? {}) as { sources?: string[] }).sources;
+  const channels = channelsOf(a.steps), emailOnly = !channels.length && sendsEmail(a.steps);
+  // Somebody who has never written there cannot be messaged, so only people with a chat (or, when it also emails, an address) are taken in.
+  const chatted = channels.length ? (await prisma.crmConversation.findMany({ where: { orgId: a.orgId, channel: { in: channels }, contactId: { not: null } }, distinct: ['contactId'], orderBy: { lastVisitorAt: 'desc' }, take: 5000, select: { contactId: true } })).map((c) => c.contactId!) : [];
+  const reachable = !channels.length ? {} : { AND: [{ OR: [...channels.map((ch) => ({ id: { in: chatted }, [`${ch}OptOutAt`]: null })), ...(sendsEmail(a.steps) ? [{ emailNorm: { not: null }, emailOptOutAt: null }] : [])] }] };
+  return { orgId: a.orgId, deletedAt: null, status: { in: ['new', 'contacted', 'qualified'] }, createdAt: { lt: cutoff }, ...quiet, ...(sources?.length ? { source: { in: sources } } : {}), contact: { deletedAt: null, mergedIntoId: null, ...(emailOnly ? { emailNorm: { not: null }, emailOptOutAt: null } : {}), ...reachable, ...quiet } };
+}
+
 /** Leads that have gone quiet start the "lead_inactive" automations. Quiet means the customer, not just the enquiry: someone the team spoke to yesterday is not chased. */
 async function scanInactive(now: Date, cap = 100): Promise<number> {
   const autos = await prisma.crmAutomation.findMany({ where: { trigger: 'lead_inactive', status: 'active' }, include: { steps: { orderBy: { position: 'asc' } } } });
@@ -356,17 +368,11 @@ async function scanInactive(now: Date, cap = 100): Promise<number> {
   const share = Math.max(5, Math.floor(cap / Math.max(1, autos.length)));
   let total = 0;
   for (const a of autos) {
-    const cutoff = new Date(now.getTime() - Math.max(1, a.inactiveDays ?? 3) * 86_400_000);
-    const quiet = { OR: [{ lastInteractionAt: null }, { lastInteractionAt: { lt: cutoff } }] };
-    const sources = ((a.conditions ?? {}) as { sources?: string[] }).sources;
-    const channels = channelsOf(a.steps), emailOnly = !channels.length && sendsEmail(a.steps);
-    // Somebody who has never written there cannot be messaged, so only people with a chat (or, when it also emails, an address) are taken in.
-    const chatted = channels.length ? (await prisma.crmConversation.findMany({ where: { orgId: a.orgId, channel: { in: channels }, contactId: { not: null } }, distinct: ['contactId'], orderBy: { lastVisitorAt: 'desc' }, take: 5000, select: { contactId: true } })).map((c) => c.contactId!) : [];
-    const reachable = !channels.length ? {} : { AND: [{ OR: [...channels.map((ch) => ({ id: { in: chatted }, [`${ch}OptOutAt`]: null })), ...(sendsEmail(a.steps) ? [{ emailNorm: { not: null }, emailOptOutAt: null }] : [])] }] };
+    const where = await quietLeads(a, now);
     let n = 0, after: string | undefined;
     for (let page = 0; page < 10 && n < share; page++) {
       const leads: { id: string; contactId: string }[] = await prisma.crmLead.findMany({
-        where: { orgId: a.orgId, deletedAt: null, status: { in: ['new', 'contacted', 'qualified'] }, createdAt: { lt: cutoff }, ...quiet, ...(sources?.length ? { source: { in: sources } } : {}), contact: { deletedAt: null, mergedIntoId: null, ...(emailOnly ? { emailNorm: { not: null }, emailOptOutAt: null } : {}), ...reachable, ...quiet } },
+        where,
         select: { id: true, contactId: true }, orderBy: { id: 'asc' }, take: 200, ...(after ? { cursor: { id: after }, skip: 1 } : {}),
       });
       if (!leads.length) break;

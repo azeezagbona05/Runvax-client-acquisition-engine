@@ -13,13 +13,15 @@ export const run = crypto.randomBytes(4).toString('hex');
 export const pkce = () => { const verifier = crypto.randomBytes(32).toString('base64url'); return { verifier, challenge: crypto.createHash('sha256').update(verifier).digest('base64url') }; };
 const json = (url: string, body: unknown, headers: Record<string, string> = {}) => new NextRequest(url, { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json', ...headers } });
 
-export const register = (body: object = {}) => registerPost(json(`${APP}/api/oauth/register`, { client_name: 'Claude', redirect_uris: [CALLBACK], ...body }));
+/** Each test file calls from its own address: registrations are limited per address, and in CI all files share one database. */
+const IP = `10.${Array.from(crypto.randomBytes(3)).join('.')}`;
+export const register = (body: object = {}) => registerPost(json(`${APP}/api/oauth/register`, { client_name: 'Claude', redirect_uris: [CALLBACK], ...body }, { 'x-forwarded-for': IP }));
 export const consent = (body: object, origin = APP) => decide(json(`${APP}/api/oauth/authorize`, body, { origin }));
 export const token = (f: Record<string, string>) => tokenPost(new NextRequest(`${APP}/api/oauth/token`, { method: 'POST', body: new URLSearchParams(f).toString(), headers: { 'content-type': 'application/x-www-form-urlencoded' } }));
 export const post = (body: unknown, access?: string, headers: Record<string, string> = {}) => mcpPost(json(MCP, body, { ...(access ? { authorization: `Bearer ${access}` } : {}), ...headers }));
 
 export async function connect(orgIds: string[], scopes = allScopes()) {
-  const client_id = (await (await register()).json()).client_id as string, k = pkce();
+  const app = await (await register()).json(), client_id = app.client_id as string, k = pkce(); if (!client_id) throw new Error(`not registered: ${JSON.stringify(app)}`);
   const params = { response_type: 'code', client_id, redirect_uri: CALLBACK, code_challenge: k.challenge, code_challenge_method: 'S256', state: 's1', resource: MCP };
   const d = await (await consent({ params, approve: true, orgIds, scopes })).json();
   if (!d.redirect) return { error: d.error as string } as never;

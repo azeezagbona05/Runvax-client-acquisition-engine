@@ -30,6 +30,10 @@ export const SCOPES: ScopeInfo[] = [
   s('appointments', 'read', 'View appointments', 'Your team’s diary, services and free times, with customer names.'),
   s('appointments', 'create', 'Book appointments', 'Books a customer in. RUNVAX emails them a confirmation.'),
   s('appointments', 'update', 'Change and cancel appointments', 'Confirm, move or cancel bookings. RUNVAX emails the customer about it.'),
+  s('automations', 'read', 'View automations', 'Your CRM automations and follow-ups, their wording, and what they did for which customers.'),
+  s('automations', 'create', 'Write automation drafts', 'New drafts for you to check. They stay off.'),
+  s('automations', 'update', 'Edit drafts and pause automations', 'Change automations that have never been on, and pause ones that are.'),
+  s('automations', 'execute', 'Switch automations on', 'They then run by themselves. A person still approves each message to a customer.'),
 ];
 const KNOWN = new Set(SCOPES.map((x) => x.id));
 export const allScopes = () => SCOPES.map((x) => x.id);

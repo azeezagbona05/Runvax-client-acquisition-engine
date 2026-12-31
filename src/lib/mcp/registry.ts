@@ -9,7 +9,7 @@ import type { Session } from './oauth/tokens';
  * How a tool is described. A tool is a thin adapter: it checks the shape of the request, calls the RUNVAX service the app itself uses, and
  * picks which fields go back. Its output schema is an allow-list: a field that is not named there never reaches the assistant.
  */
-export interface ToolContext { session: Session; actor: Actor; org: OrgRef; /** When a long job should stop and report what it managed. */ deadline: number; /** Say so when only part of the job was done. */ partial: () => void; /** Records the ids a call touched, for the activity log. */ ref: (kind: string, id: string | null | undefined) => void; /** The audit entry a write leaves in the organization's own activity log. */ audit: (e: { action: string; targetType: string; targetId?: string; description?: string; meta?: Record<string, unknown>; after?: Record<string, unknown> }) => Promise<void> }
+export interface ToolContext { session: Session; actor: Actor; org: OrgRef; /** When a long job should stop and report what it managed. */ deadline: number; /** Say so when only part of the job was done. */ partial: () => void; /** Records the ids a call touched, for the activity log. */ ref: (kind: string, id: string | null | undefined) => void; /** The audit entry a write leaves in the organization's own activity log. */ audit: (e: { action: string; targetType: string; targetId?: string; /** Only a thing’s name, never a customer’s. */ targetName?: string; description?: string; meta?: Record<string, unknown>; after?: Record<string, unknown> }) => Promise<void> }
 
 export interface ToolDef {
   name: string; version: string; title: string; description: string;
