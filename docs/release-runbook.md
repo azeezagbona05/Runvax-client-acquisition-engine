@@ -20,7 +20,7 @@ Migrations are applied by hand, so this table is the record. Earlier ones: appli
 | 65_business_billing | 2026-12-27 | |
 | 66_org_account_records | 2026-12-30 | went live with PR #45; confirmed on the database |
 | 67_launch_hardening | 2026-12-30 | |
-| 71_mcp_connections | **not applied** | six new tables; needed before `MCP_CONNECTIONS=1` (docs/mcp/README.md) |
+| 71_mcp_connections | 2026-12-31 | six new tables; unused until `MCP_CONNECTIONS=1` (docs/mcp/README.md) |
 
 ## Monitoring
 - Point an uptime monitor at `/api/health` (503 = database unreachable).
