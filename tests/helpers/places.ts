@@ -1,4 +1,8 @@
 /** Google Places as the app sees it, answered locally: nothing leaves the machine. */
+import { prisma } from '@/lib/prisma';
+
+/** Every integration file shares one database, and another test checks that no Google business details are left in it. Call this in afterAll. */
+export const forgetSearches = () => prisma.searchCache.deleteMany();
 export const place = (n: number, o: Record<string, unknown> = {}) => ({ id: `ChIJ_${n}`, displayName: { text: `Developer ${n}` }, formattedAddress: `${n} Aminu Kano Crescent, Abuja, Nigeria`, addressComponents: [{ types: ['country'], shortText: 'NG' }], nationalPhoneNumber: `0803 000 ${String(1000 + n)}`, internationalPhoneNumber: `+234 803 000 ${String(1000 + n)}`, websiteUri: `https://dev${n}.example`, primaryTypeDisplayName: { text: 'Real estate developer' }, rating: 4.5, userRatingCount: 10, businessStatus: 'OPERATIONAL', ...o });
 export function fakePlaces(results: () => unknown[]) {
   const calls: { url: string; body: Record<string, unknown> }[] = [];
