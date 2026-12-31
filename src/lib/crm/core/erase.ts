@@ -13,6 +13,7 @@ import { prisma } from '@/lib/prisma';
 import { recordAudit } from '@/lib/audit/service';
 import { parseWaExternalId } from '@/lib/whatsapp/crm';
 import { parseTgExternalId } from '@/lib/telegram/crm';
+import { changeCapabilities } from './capabilities';
 import { contactByIdentity } from './identities';
 import { detailsOf, keepOut, type Detail } from './doNotContact';
 import { normPhone } from './normalize';
@@ -165,14 +166,8 @@ export async function getAutoErase(a: Actor) {
 }
 export async function setAutoErase(a: Actor, on: boolean) {
   if (a.role !== 'owner') throw new CrmError(403, 'Only the owner can change this.');
-  await prisma.$transaction(async (tx) => {
-    await tx.crmProfile.upsert({ where: { orgId: a.orgId }, create: { orgId: a.orgId }, update: {} });
-    await tx.$queryRaw`SELECT id FROM CrmProfile WHERE orgId = ${a.orgId} FOR UPDATE`;
-    const { autoErase: was, ...rest } = ((await tx.crmProfile.findUniqueOrThrow({ where: { orgId: a.orgId } })).capabilities ?? {}) as Record<string, unknown>;
-    // Switching it on again when it is already on must not restart the clock.
-    const next = on ? { ...rest, autoErase: autoOf({ autoErase: was }) ? was : { since: new Date().toISOString(), by: a.userId } } : rest;
-    await tx.crmProfile.update({ where: { orgId: a.orgId }, data: { capabilities: next as Prisma.InputJsonObject } });
-  });
+  // Switching it on again when it is already on must not restart the clock.
+  await changeCapabilities(a.orgId, ({ autoErase: was, ...rest }) => (on ? { ...rest, autoErase: autoOf({ autoErase: was }) ? was : { since: new Date().toISOString(), by: a.userId } } : rest) as Prisma.InputJsonObject);
   return getAutoErase(a);
 }
 

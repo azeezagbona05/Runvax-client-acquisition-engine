@@ -3,6 +3,7 @@ import { createTransporter, adminDailyBriefHtml } from '@/lib/email';
 import { getAppUrl, getAppName } from '@/lib/url';
 import { getOrCreateTodaysAdminBrief } from '@/lib/adminOps';
 import { guardCron } from '@/lib/cron';
+import { jobHealth, needsLook } from '@/lib/jobWatch';
 import type { AdminOpsRecommendation } from '@/lib/adminOps';
 
 export const dynamic = 'force-dynamic';
@@ -28,10 +29,13 @@ export async function GET(req: NextRequest) {
   const brief = await getOrCreateTodaysAdminBrief();
   const recommendations = brief.recommendations as unknown as AdminOpsRecommendation[];
 
+  const badJobs = (await jobHealth().catch(() => [])).filter(needsLook);
+  const rows = [...recommendations, ...(badJobs.length ? [{ label: `Background jobs that stopped or run too rarely: ${badJobs.map((j) => j.label).join(', ')}`, count: badJobs.length }] : [])];
+
   const appName = getAppName();
   const appUrl = getAppUrl();
   const transporter = createTransporter();
-  const html = adminDailyBriefHtml(brief.summary, recommendations, appUrl, appName);
+  const html = adminDailyBriefHtml(brief.summary, rows, appUrl, appName);
 
   let sent = 0;
   for (const to of ADMIN_EMAILS) {
