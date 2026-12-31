@@ -1,7 +1,7 @@
 import { Fragment, type CSSProperties } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { ArrowRight, Check, PlayCircle, Plus, Sparkles } from 'lucide-react';
+import { ArrowRight, Check, Plus, Sparkles } from 'lucide-react';
 import { WORKFORCE } from '@/lib/workforce';
 import { SiteBanner } from '@/components/SiteNotice';
 import Header from './Header';
@@ -10,6 +10,7 @@ import ScrollFx from './ScrollFx';
 import GuidedTour from './GuidedTour';
 import PhoneTour from './PhoneTour';
 import PhoneHome from './PhoneHome';
+import WatchDemo from './WatchDemo';
 import PricingPlans from './PricingPlans';
 import Vignette from './Vignettes';
 import { AUDIENCES, CONSULTANT_STEPS, FAQS, HERO_SHOT, JOURNEY, PILLARS, SIGNIN, SIGNUP } from './content';
@@ -66,7 +67,7 @@ export default function MarketingPage({ pricing }: { pricing: HomePricing }) {
             <div className="mk-row mk-center">
               <Link href={SIGNUP} className="mk-btn mk-btn-primary mk-btn-lg">Get Started Free <ArrowRight size={18} aria-hidden /></Link>
               <a href="#platform" className="mk-btn mk-btn-ghost mk-btn-lg mk-wide">Explore Platform</a>
-              <a href="#tours" className="mk-btn mk-btn-ghost mk-btn-lg mk-say"><PlayCircle size={20} aria-hidden /> Watch Demo</a>
+              <WatchDemo />
             </div>
             <p className="mk-fine">Free to start · No card needed{pricing.trialDays ? ` · ${pricing.trialDays}-day Pro trial for new accounts` : ''}</p>
           </div>
