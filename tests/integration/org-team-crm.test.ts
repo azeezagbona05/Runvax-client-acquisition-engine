@@ -116,9 +116,9 @@ describe('write permissions by role', () => {
   it('tasks and notes carry the organization, and agents cannot see tasks on hidden contacts', async () => {
     process.env.ORG_SCOPED_READS = '1'; as(U.mg);
     const t = await (await tasks.POST(req('/x', body({ title: 'follow up', leadId: L.theirs, assigneeId: U.ag2 })))).json();
-    expect((await prisma.crmTask.findUnique({ where: { id: t.id } }))?.orgId).toBe(P);
+    expect((await prisma.crmContactTask.findUnique({ where: { id: t.id } }))?.orgId).toBe(P); // kept with the CRM customer
     expect((await notes.POST(req('/x', body({ body: 'called' })), p(L.theirs))).status).toBe(201);
-    expect((await prisma.crmNote.findFirst({ where: { leadId: L.theirs, kind: 'note' } }))?.orgId).toBe(P);
+    expect((await prisma.crmInteraction.findFirst({ where: { refId: L.theirs, kind: 'note' } }))?.orgId).toBe(P);
     as(U.ag); // ag is not assigned to "theirs" (manager gave it back to ag2)
     expect(((await (await tasks.GET(req('/x?scope=all'))).json()).tasks as Array<{ id: string }>).some((x) => x.id === t.id)).toBe(false);
     expect((await taskOne.PATCH(req('/x', body({ done: true }, 'PATCH')), p(t.id))).status).toBe(404);
