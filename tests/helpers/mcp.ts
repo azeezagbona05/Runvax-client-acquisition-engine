@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { allScopes } from '@/lib/mcp/scopes';
 import { POST as mcpPost } from '@/app/api/mcp/route';
 import { POST as tokenPost } from '@/app/api/oauth/token/route';
 import { POST as registerPost } from '@/app/api/oauth/register/route';
@@ -17,7 +18,7 @@ export const consent = (body: object, origin = APP) => decide(json(`${APP}/api/o
 export const token = (f: Record<string, string>) => tokenPost(new NextRequest(`${APP}/api/oauth/token`, { method: 'POST', body: new URLSearchParams(f).toString(), headers: { 'content-type': 'application/x-www-form-urlencoded' } }));
 export const post = (body: unknown, access?: string, headers: Record<string, string> = {}) => mcpPost(json(MCP, body, { ...(access ? { authorization: `Bearer ${access}` } : {}), ...headers }));
 
-export async function connect(orgIds: string[], scopes = ['crm:read', 'crm:create', 'crm:update']) {
+export async function connect(orgIds: string[], scopes = allScopes()) {
   const client_id = (await (await register()).json()).client_id as string, k = pkce();
   const params = { response_type: 'code', client_id, redirect_uri: CALLBACK, code_challenge: k.challenge, code_challenge_method: 'S256', state: 's1', resource: MCP };
   const d = await (await consent({ params, approve: true, orgIds, scopes })).json();

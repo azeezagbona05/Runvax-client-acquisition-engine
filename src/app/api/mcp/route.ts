@@ -8,7 +8,7 @@ import { getIp, rateLimit } from '@/lib/rateLimiter';
 import { getSiteSettings } from '@/lib/siteSettings';
 
 export const dynamic = 'force-dynamic';
-export const maxDuration = 30;
+export const maxDuration = 60;
 
 const answer = (status: number, body: unknown, headers: Record<string, string> = {}) => (body === null ? new NextResponse(null, { status, headers }) : NextResponse.json(body, { status, headers: { 'Cache-Control': 'no-store', ...headers } }));
 const WEB_CLIENTS = new Set(['https://claude.ai', 'https://claude.com', 'https://chatgpt.com', 'https://chat.openai.com']);

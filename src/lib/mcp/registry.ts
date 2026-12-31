@@ -21,6 +21,10 @@ export interface ToolDef {
   destructive?: boolean;
   /** Can set off something outside RUNVAX (an automation that emails a customer). */
   openWorld?: boolean;
+  /** Reads, but spends an allowance or a paid lookup: refused, like a change, where billing has made the organization read-only. */
+  lookup?: boolean;
+  /** For work that is slow by nature. Must stay under the route's maxDuration. */
+  timeoutMs?: number;
   input: z.ZodObject; output: z.ZodObject;
   /** Tools that work across organizations get no actor. */
   global?: (s: Session) => Promise<object>;

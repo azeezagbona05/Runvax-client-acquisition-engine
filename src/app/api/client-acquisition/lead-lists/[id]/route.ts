@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { listContext, listOr404, readOnlyResponse } from '@/lib/prospecting/listAuth';
-import { mayDeleteList, nameKeyOf } from '@/lib/prospecting/leadListStore';
+import { listItems, mayDeleteList, nameKeyOf } from '@/lib/prospecting/leadListStore';
 
 export const dynamic = 'force-dynamic';
 const PAGE = 50;
@@ -15,11 +15,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
   const sp = req.nextUrl.searchParams;
   const page = Math.max(1, Math.floor(Number(sp.get('page')) || 1));
   const q = (sp.get('q') ?? '').trim().slice(0, 80);
-  const where = { listId: found.list.id, orgId: ctx.orgId, ...(q ? { OR: [{ name: { contains: q } }, { company: { contains: q } }, { email: { contains: q } }, { title: { contains: q } }] } : {}) };
-  const [total, items] = await Promise.all([
-    prisma.leadListItem.count({ where }),
-    prisma.leadListItem.findMany({ where, orderBy: [{ name: 'asc' }, { id: 'asc' }], skip: (page - 1) * PAGE, take: PAGE }),
-  ]);
+  const { total, items } = await listItems(ctx.orgId, found.list.id, { q, skip: (page - 1) * PAGE, take: PAGE });
   return NextResponse.json({ list: { id: found.list.id, name: found.list.name, description: found.list.description }, canWrite: ctx.write, total, page, pageSize: PAGE, items });
 }
 

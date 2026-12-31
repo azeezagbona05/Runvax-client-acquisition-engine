@@ -98,20 +98,22 @@ export interface SavedBusiness { name?: string; website?: string; phone?: string
 // Pages many businesses share. They are kept as the website but never used to tell two businesses apart.
 const SHARED_HOSTS = /(^|\.)(facebook|instagram|linkedin|x|twitter|tiktok|youtube|google|yelp|wixsite|wordpress|blogspot|business\.site|linktr)(\.[a-z.]+)?$|(^|\.)(business\.site|linktr\.ee)$/i;
 
-/** Returns true when a new company was made. An existing company is never overwritten. */
-async function addBusiness(orgId: string, userId: string, b: SavedBusiness): Promise<boolean> {
+/** A found business as a company. One already there is never overwritten; one somebody removed is not brought back (`removed`). Null: no name. */
+export async function saveBusiness(orgId: string, userId: string, b: SavedBusiness): Promise<{ id: string; created: boolean; removed: boolean } | null> {
   const name = cleanText(b.name, 200);
-  if (!name) return false;
+  if (!name) return null;
   const host = domainOf(b.website);
   const domain = host && !SHARED_HOSTS.test(host) ? host : null;
-  // Includes removed companies: a company someone deleted is not brought back.
-  const have = await prisma.crmCompany.findFirst({ where: { orgId, OR: [{ nameNorm: normName(name) }, ...(domain ? [{ domain }] : [])] }, select: { id: true } });
-  if (have) return false;
+  const find = () => prisma.crmCompany.findFirst({ where: { orgId, OR: [{ nameNorm: normName(name) }, ...(domain ? [{ domain }] : [])] }, orderBy: { deletedAt: 'asc' }, select: { id: true, deletedAt: true } });
+  const was = (c: { id: string; deletedAt: Date | null }) => ({ id: c.id, created: false, removed: !!c.deletedAt });
+  const have = await find();
+  if (have) return was(have);
   try {
-    await prisma.crmCompany.create({ data: { orgId, createdById: userId, name, nameNorm: normName(name), domain, website: cleanText(b.website, 300), phone: cleanText(b.phone, 40), address: cleanText(b.address, 400), industry: cleanText(b.category, 120), notes: 'Saved from Find Prospects.' } });
-  } catch (e) { if ((e as { code?: string }).code === 'P2002') return false; throw e; }
-  return true;
+    const c = await prisma.crmCompany.create({ data: { orgId, createdById: userId, name, nameNorm: normName(name), domain, website: cleanText(b.website, 300), phone: cleanText(b.phone, 40), address: cleanText(b.address, 400), industry: cleanText(b.category, 120), notes: 'Saved from Find Prospects.' }, select: { id: true } });
+    return { id: c.id, created: true, removed: false };
+  } catch (e) { const other = (e as { code?: string }).code === 'P2002' ? await find() : null; if (other) return was(other); throw e; }
 }
+const addBusiness = async (orgId: string, userId: string, b: SavedBusiness) => !!(await saveBusiness(orgId, userId, b))?.created;
 export const crmFromProspects = (orgId: string | null | undefined, userId: string, businesses: SavedBusiness[]) => quietly('prospect', async () => {
   const org = await orgFor(orgId, userId);
   if (org) for (const b of businesses) await addBusiness(org, userId, b);

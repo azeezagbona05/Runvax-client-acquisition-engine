@@ -16,7 +16,7 @@ const failure = (category: ErrorCategory, message: string): ToolResult => ({ con
 
 /** Runs one tool for one connection: limit, check the request, resolve the organization, run, trim the answer, write the log. */
 export async function runTool(s: Session, tool: ToolDef, rawArgs: unknown, o: { timeoutMs?: number } = {}): Promise<ToolResult> {
-  const started = Date.now(), requestId = newRequestId(), timeoutMs = o.timeoutMs ?? TOOL_TIMEOUT_MS;
+  const started = Date.now(), requestId = newRequestId(), timeoutMs = o.timeoutMs ?? tool.timeoutMs ?? TOOL_TIMEOUT_MS;
   const refs: Record<string, string[]> = {}; let orgId: string | null = null, partial = false;
   const log = async (status: string, error: ErrorCategory | null) => {
     await prisma.mcpCallLog.create({ data: { connectionId: s.connectionId, userId: s.userId, orgId, accountId: s.accountId, clientName: s.clientName, tool: tool.name, action: tool.level, status, error, ms: Date.now() - started, refs: Object.keys(refs).length ? refs : undefined, requestId } })
@@ -33,7 +33,7 @@ export async function runTool(s: Session, tool: ToolDef, rawArgs: unknown, o: { 
 
     const work = async (): Promise<object> => {
       if (tool.global) return tool.global(s);
-      const { actor, org } = await resolveActor(s, organization_id, { minRole: tool.minRole, write: tool.level !== 'read' });
+      const { actor, org } = await resolveActor(s, organization_id, { minRole: tool.minRole, write: tool.level !== 'read' || !!tool.lookup });
       orgId = org.id;
       const ctx: ToolContext = {
         session: s, actor, org, deadline: started + timeoutMs * 0.7, partial: () => { partial = true; },

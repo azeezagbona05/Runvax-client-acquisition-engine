@@ -3,6 +3,7 @@ import { crmCoreEnabled } from '@/lib/crm/core/flag';
 import { reachableOrgs } from '../access';
 import type { ToolDef } from '../registry';
 import { crmTools } from './crm';
+import { prospectingTools } from './prospecting';
 
 const listOrganizations: ToolDef = {
   name: 'list_organizations', version: '1.0', title: 'List connected organizations', scope: null, level: 'read', minRole: 'viewer',
@@ -12,5 +13,5 @@ const listOrganizations: ToolDef = {
 };
 
 /** Every finished tool. A new category is added by adding its file here and its permissions to scopes.ts. */
-export const allTools = (): ToolDef[] => [listOrganizations, ...(crmCoreEnabled() ? crmTools : [])];
+export const allTools = (): ToolDef[] => [listOrganizations, ...prospectingTools(), ...(crmCoreEnabled() ? crmTools : [])];
 export const findTool = (name: unknown) => allTools().find((t) => t.name === name);

@@ -9,8 +9,10 @@ export interface ScopeInfo { id: string; area: string; level: Level; label: stri
 
 const s = (area: string, level: Level, label: string, description: string): ScopeInfo => ({ id: `${area}:${level}`, area, level, label, description });
 export const SCOPES: ScopeInfo[] = [
+  s('prospecting', 'read', 'Find prospects', 'Search for businesses and the people who run them, check email addresses, and view lead lists. New searches count towards your daily limit.'),
+  s('prospecting', 'create', 'Save to lead lists', 'Make lead lists and add prospects to them.'),
   s('crm', 'read', 'View your CRM', 'Leads, customers, the sales pipeline, tasks, customer history and team member names.'),
-  s('crm', 'create', 'Add to your CRM', 'New leads, opportunities and tasks.'),
+  s('crm', 'create', 'Add to your CRM', 'New leads, companies, opportunities and tasks.'),
   s('crm', 'update', 'Change your CRM', 'Edit and assign leads, and move opportunities. Changing a status can start an automation your team has switched on.'),
 ];
 const KNOWN = new Set(SCOPES.map((x) => x.id));

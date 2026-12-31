@@ -5,6 +5,7 @@ const guard = vi.hoisted(() => async () => (who.id ? { ok: true, userId: who.id 
 vi.mock('@/lib/requireUser', () => ({ requireVerifiedUser: guard, requireUser: guard }));
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { allScopes } from '@/lib/mcp/scopes';
 import { checkRequest } from '@/lib/mcp/oauth/request';
 import { GET as asMeta } from '@/app/.well-known/oauth-authorization-server/route';
 import { GET as prMeta } from '@/app/.well-known/oauth-protected-resource/[[...path]]/route';
@@ -81,7 +82,7 @@ describe('consent', () => {
 
 describe('tokens', () => {
   it('a completed sign-in works, and the database holds no usable token', async () => {
-    const c = await connect([a.org]); expect(c.granted).toMatchObject({ token_type: 'Bearer', expires_in: 3600, scope: 'crm:read crm:create crm:update' });
+    const c = await connect([a.org]); expect(c.granted).toMatchObject({ token_type: 'Bearer', expires_in: 3600, scope: allScopes().join(' ') });
     expect(new URL(c.redirect).searchParams.get('iss')).toBe(APP); expect((await list(c.access)).status).toBe(200);
     const rows = JSON.stringify(await prisma.mcpToken.findMany({ where: { connectionId: c.id } })); expect(rows).not.toContain(c.access); expect(rows).not.toContain(c.refresh);
     expect((await list(c.refresh)).status).toBe(401); // a refresh token is not an access token
