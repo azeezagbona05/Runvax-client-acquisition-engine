@@ -4,6 +4,7 @@ import { atLeast, type Role } from '@/lib/org/roles';
 import { todayBounds } from './today';
 import { contactByIdentity, moveIdentities } from './identities';
 import { notify, notifyAssigned } from './notify';
+import { keptOut } from './doNotContact';
 import {
   normEmail, normPhone, normName, cleanText, cleanTags, domainOf, validateCustom, isSource, isLeadStatus, isQualification, isPriority,
   OPEN_LEAD_STATUSES, type FieldDef,
@@ -109,13 +110,18 @@ export async function resolveContact(orgId: string, id: Identity): Promise<{ con
 }
 
 async function createContact(orgId: string, v: { name: string | null; email?: string | null; phone?: string | null; rawEmail?: unknown; rawPhone?: unknown; source?: string; actorId?: string | null }) {
+  // Someone erased earlier is a new customer when they come back, but gets nothing automatic until they say so.
+  const known = await keptOut(orgId, [...(v.email ? [{ kind: 'email' as const, norm: v.email }] : []), ...(v.phone ? [{ kind: 'phone' as const, norm: v.phone }] : [])]);
+  const off = known.length ? new Date() : null;
   const c = await prisma.crmContact.create({
     data: {
+      emailOptOutAt: off, whatsappOptOutAt: off, telegramOptOutAt: off,
       orgId, name: v.name, email: v.email ? String(v.rawEmail).trim().slice(0, 190) : null, emailNorm: v.email ?? null,
       phone: v.phone ? String(v.rawPhone).trim().slice(0, 40) : null, phoneNorm: v.phone ?? null,
       source: v.source && isSource(v.source) ? v.source : null, createdById: v.actorId ?? null,
     },
   });
+  if (off) await logInteraction(prisma, { orgId, contactId: c.id, kind: 'optout', summary: 'Automatic messages are off: this person was erased from your records before. Switch them on only if they ask to hear from you.' });
   if (v.name) {
     const same = await prisma.crmContact.findFirst({ where: { orgId, id: { not: c.id }, deletedAt: null, mergedIntoId: null, name: v.name }, select: { id: true } });
     if (same) await queueDuplicate(orgId, same.id, c.id, 'same_name');

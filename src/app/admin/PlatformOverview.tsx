@@ -2,9 +2,12 @@
 
 import { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
+import type { JobHealth } from '@/lib/jobWatch';
+import JobsPanel from './JobsPanel';
 
 type Counts = Record<string, number>;
 interface Overview {
+  jobs: JobHealth[] | null;
   windowDays: number; generatedAt: string;
   business: { users: { total: number; new: number; suspended: number; verified: number; free: number; paid: number; byPlan: Counts }; organizations: { total: number; new: number; byStatus: Counts }; signupsPerDay: { date: string; count: number }[] };
   ai: { agents: { total: number; byStatus: Counts; byKind: Counts }; chats: number; leads: number; appointments: number };
@@ -53,6 +56,7 @@ export default function PlatformOverview() {
       {err && <p className="text-sm text-red-400">{err}</p>}
       {!d && !err && <div className="py-8 flex justify-center"><Loader2 className="w-5 h-5 text-purple-400 animate-spin" /></div>}
       {d && (<>
+        <Section title="Background jobs"><JobsPanel jobs={d.jobs} now={d.generatedAt} /></Section>
         <Section title="Needs attention">
           <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
             <Stat label="Open tickets" value={d.attention.openTickets} tone={d.attention.openTickets ? 'text-yellow-400' : 'text-white'} href="#support" />

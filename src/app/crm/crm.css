@@ -186,6 +186,17 @@
   .crm-rule > .acq-btn { flex: 1 0 100%; justify-content: center; }
 }
 
+/* ───────────── The first-customer guide ───────────── */
+.crm-row.crm-guide { align-items: flex-start; }
+.crm-row.crm-guide .grow > div { white-space: normal; }
+.crm-guide-more { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; }
+.crm-guide-more a { text-decoration: underline; }
+@media (max-width: 767px) {
+  .crm-row.crm-guide { flex-wrap: wrap; }
+  .crm-row.crm-guide > .grow { flex: 1 0 calc(100% - 40px); }
+  .crm-row.crm-guide > .acq-btn { flex: 1 0 100%; justify-content: center; min-height: 44px; }
+}
+
 /* ───────────── Overview, reports and automations ───────────── */
 .crm-presets { display: contents; }
 

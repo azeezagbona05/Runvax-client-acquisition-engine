@@ -7,6 +7,7 @@ import { listMembers } from '@/lib/org/members';
 import type { HomeInitial } from '@/components/crm/HomeView';
 import type { LeadsInitial } from '@/components/crm/LeadsView';
 import { crmCoreEnabled } from './flag';
+import { firstCustomerGuide } from './firstCustomer';
 import { overview } from './overview';
 import { listLeads, type Actor } from './service';
 import { getSetup } from './setup';
@@ -32,10 +33,10 @@ const asSent = <T>(v: unknown) => JSON.parse(JSON.stringify(v)) as T;
 const stamp = () => `${Date.now()}-${Math.random()}`;
 
 export const crmHome = () => read<HomeInitial>(async (a, req) => {
-  const [data, setup, token] = await Promise.all([overview(a, { preset: '30d' }), getSetup(a), getToken({ req })]);
+  const [data, setup, token, guide] = await Promise.all([overview(a, { preset: '30d' }), getSetup(a), getToken({ req }), firstCustomerGuide(a)]);
   return {
     stamp: stamp(), orgId: a.orgId, first: typeof token?.name === 'string' ? token.name.split(' ')[0] : '',
-    data: asSent<HomeInitial['data']>(data), terms: setup.terms, source: setup.labels.source,
+    data: asSent<HomeInitial['data']>(data), terms: setup.terms, source: setup.labels.source, guide,
   };
 });
 

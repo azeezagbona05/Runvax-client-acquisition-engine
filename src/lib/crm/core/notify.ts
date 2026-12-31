@@ -105,7 +105,7 @@ export async function saveNoticeSettings(a: Actor, p: { muted?: unknown; email?:
 // ── The periodic pass ────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Tasks that have come due since the last few passes, told to whoever they are assigned to (or who made them). Also clears old read notices. */
-export async function notifyDueTasks(now = new Date()): Promise<number> {
+export async function notifyDueTasks(now = new Date(), until = Infinity): Promise<number> {
   const tasks = await prisma.crmContactTask.findMany({
     where: { doneAt: null, dueAt: { lte: now, gt: new Date(now.getTime() - 2 * 86_400_000) }, contact: { deletedAt: null } },
     orderBy: { dueAt: 'desc' }, take: 1000, select: { id: true, orgId: true, title: true, dueAt: true, assigneeId: true, createdById: true, contactId: true, contact: { select: { name: true, email: true, phone: true } } },
@@ -115,6 +115,7 @@ export async function notifyDueTasks(now = new Date()): Promise<number> {
   let told = 0;
   for (const t of tasks) {
     if (had.has(keyOf(t))) continue;
+    if (Date.now() > until) break;
     told += await notify(t.orgId, [t.assigneeId ?? t.createdById], { kind: 'task_due', title: `Task due: ${t.title}`, body: t.contact.name || t.contact.email || t.contact.phone, href: `/crm/contacts/${t.contactId}`, key: keyOf(t) });
   }
   await prisma.crmNotification.deleteMany({ where: { createdAt: { lt: new Date(now.getTime() - 90 * 86_400_000) }, readAt: { not: null } } });
