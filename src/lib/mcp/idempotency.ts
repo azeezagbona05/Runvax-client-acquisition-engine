@@ -21,7 +21,7 @@ export async function once<T extends object>(p: { connectionId: string; orgId: s
     if ((e as { code?: string }).code !== 'P2002') throw e;
     const had = await prisma.mcpIdempotency.findUnique({ where: { key: id } });
     if (had && had.argsHash !== argsHash) throw new ToolError('conflict', 'That idempotency_key was already used for a different request. Use a new key.');
-    if (!had || had.result === null) throw new ToolError('conflict', 'The same request is still being processed. Check whether the record exists before trying again.');
+    if (!had || had.result === null) throw new ToolError('conflict', 'This request was already received, but its answer is not available: it is still being processed, or a customer was erased since. Check whether the record exists before trying again.');
     return { result: had.result as T, repeated: true };
   }
   try {
@@ -35,3 +35,11 @@ export async function once<T extends object>(p: { connectionId: string; orgId: s
     throw e;
   }
 }
+
+/** A stored answer can hold a customer's details. When someone is erased, the answers of every connection that has reached this organization are blanked; the row stays, so the request still cannot run twice. */
+export async function forgetAnswers(db: Prisma.TransactionClient, orgId: string): Promise<void> {
+  await db.mcpIdempotency.updateMany({ where: { connection: { orgs: { some: { orgId } } }, result: { not: Prisma.DbNull } }, data: { result: Prisma.DbNull } })
+    .catch((e) => { if ((e as { code?: string }).code !== 'P2021') throw e; }); // migration 71 not applied: nothing was ever stored
+}
+/** Answers past their time, removed by the scheduled job. */
+export const sweepAnswers = async (now = new Date()) => (await prisma.mcpIdempotency.deleteMany({ where: { expiresAt: { lt: now } } })).count;
