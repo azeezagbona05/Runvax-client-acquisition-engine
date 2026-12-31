@@ -11,6 +11,7 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { recordAudit } from '@/lib/audit/service';
+import { forgetAnswers } from '@/lib/mcp/idempotency';
 import { parseWaExternalId } from '@/lib/whatsapp/crm';
 import { parseTgExternalId } from '@/lib/telegram/crm';
 import { changeCapabilities } from './capabilities';
@@ -121,6 +122,7 @@ async function remove(tx: Tx, orgId: string, f: Found) {
     await tx.leadListItem.deleteMany({ where: { orgId, id: { in: part }, kind: 'person' } });
     await tx.leadListItem.updateMany({ where: { orgId, id: { in: part } }, data: { email: null, emailStatus: null, emailBasis: null } });
   });
+  await forgetAnswers(tx, orgId);
   // The activity log keeps what was done, not who it was done to.
   await each([...ids, ...f.leads, ...f.deals, ...f.tasks, ...f.convs.map((c) => c.id), ...f.appts.map((x) => x.id)], (part) => tx.orgAuditLog.updateMany({ where: { orgId, targetId: { in: part }, targetName: { not: null } }, data: { targetName: null } }));
   // Enquiries, history, tasks, opportunities, companies, further emails and suggestions go with the contact.

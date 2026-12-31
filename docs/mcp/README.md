@@ -56,6 +56,7 @@ No tool deletes, sends, launches or publishes. Leads created here do not fire "n
 - One connection covers organizations of one Business Account.
 - Output passes through the tool's output schema, so a field that is not declared is never returned.
 - `McpCallLog` keeps who, which app, organization, tool, result, duration and record ids for 180 days. It never keeps request or answer content. Changes are also written to the organization's audit log.
+- Answers to create requests are kept for up to 24 hours, so a repeated request is not carried out twice. The 15-minute CRM job removes expired ones. Erasing a customer for good blanks the stored answers of every connection to that organization.
 - An app RUNVAX does not recognise is labelled as unchecked, with the address it returns to, and is never redirected to without a click.
 
 ## Adding a tool
