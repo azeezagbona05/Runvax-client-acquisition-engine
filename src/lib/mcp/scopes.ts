@@ -20,6 +20,16 @@ export const SCOPES: ScopeInfo[] = [
   s('campaigns', 'execute', 'Resume paused campaigns', 'Sends real emails: a campaign you started and paused can start sending again.'),
   s('workforce', 'read', 'View your AI Workforce', 'What your AI employees are doing, their schedule and results, including names visitors gave them.'),
   s('workforce', 'update', 'Pause AI employees', 'Switch off a receptionist or visibility agent. Switching one on is only done in RUNVAX.'),
+  s('visibility', 'read', 'View visibility and SEO', 'Website check results, keywords, and how your articles are being read by your site.'),
+  s('content', 'read', 'View articles', 'Articles in every state, including drafts, plus topics and publishing history.'),
+  s('content', 'create', 'Write article drafts', 'New briefs and drafts for you to check. Uses your daily AI allowance.'),
+  s('content', 'update', 'Edit drafts and submit them', 'Change unapproved drafts and send them for approval. Approving is only done in RUNVAX.'),
+  s('content', 'execute', 'Publish approved articles', 'Puts articles that a person has approved on your website, now or at a set time.'),
+  s('conversations', 'read', 'View conversations', 'What customers wrote to your AI receptionist and team, with their contact details.'),
+  s('conversations', 'update', 'Summarise conversations', 'Saves a short summary on the conversation for your team. Uses your daily AI allowance.'),
+  s('appointments', 'read', 'View appointments', 'Your team’s diary, services and free times, with customer names.'),
+  s('appointments', 'create', 'Book appointments', 'Books a customer in. RUNVAX emails them a confirmation.'),
+  s('appointments', 'update', 'Change and cancel appointments', 'Confirm, move or cancel bookings. RUNVAX emails the customer about it.'),
 ];
 const KNOWN = new Set(SCOPES.map((x) => x.id));
 export const allScopes = () => SCOPES.map((x) => x.id);

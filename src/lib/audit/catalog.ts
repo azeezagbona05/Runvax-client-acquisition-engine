@@ -49,7 +49,7 @@ export const ACTIONS_CATALOG: Record<string, Def> = {
   'crm.lead.created': d('crm', 'Created a lead'), 'crm.lead.updated': d('crm', 'Updated a lead'), 'crm.lead.assigned': d('crm', 'Assigned a lead'),
   'crm.contact.created': d('crm', 'Created a contact'), 'crm.contact.updated': d('crm', 'Updated a contact'),
   'crm.company.created': d('crm', 'Created a company'), 'crm.company.updated': d('crm', 'Updated a company'), 'crm.company.merged': d('crm', 'Merged two companies'), 'crm.filter.shared': d('crm', 'Shared a saved filter'),
-  'crm.conversation.assigned': d('crm', 'Assigned a conversation'), 'crm.appointment.created': d('crm', 'Created an appointment'), 'crm.appointment.updated': d('crm', 'Changed an appointment'),
+  'crm.conversation.assigned': d('crm', 'Assigned a conversation'), 'crm.conversation.summarised': d('crm', 'Summarised a conversation'), 'crm.appointment.created': d('crm', 'Created an appointment'), 'crm.appointment.updated': d('crm', 'Changed an appointment'),
   'crm.task.created': d('crm', 'Created a task'), 'crm.task.completed': d('crm', 'Completed a task'), 'crm.task.updated': d('crm', 'Updated a task'), 'crm.exported': d('crm', 'Exported customer records'),
   'crm.contact.merged': d('crm', 'Merged duplicate contacts'), 'crm.contact.identity_added': d('crm', 'Added an email or phone to a contact'), 'crm.contact.identity_removed': d('crm', 'Removed an email or phone from a contact'),
   'crm.contact.erased': d('crm', 'Erased a customer for good'), 'crm.auto_erase.changed': d('crm', 'Changed automatic erasing of archived customers'),
@@ -76,7 +76,7 @@ export const ACTIONS_CATALOG: Record<string, Def> = {
   'ai.settings': d('agents', 'Changed AI settings'),
   // Visibility agent
   'seo.audit.start': d('visibility', 'Started a website scan'), 'seo.audit.done': d('visibility', 'Website scan finished'), 'seo.settings': d('visibility', 'Changed SEO settings'),
-  'content.post.create': d('visibility', 'Created an article'), 'content.post.generate': d('visibility', 'Article generated'), 'content.post.update': d('visibility', 'Edited an article'),
+  'content.post.create': d('visibility', 'Created an article'), 'content.post.submit_review': d('visibility', 'Submitted an article for approval'), 'content.post.request_changes': d('visibility', 'Asked for changes to an article'), 'content.post.unschedule': d('visibility', 'Unscheduled an article'), 'content.post.queued': d('visibility', 'Asked for an article'), 'content.topic.added': d('visibility', 'Added an article topic'), 'content.post.generate': d('visibility', 'Article generated'), 'content.post.update': d('visibility', 'Edited an article'),
   'content.post.review': d('visibility', 'Article quality-checked'), 'content.post.approve': d('visibility', 'Approved an article'), 'content.post.publish': d('visibility', 'Published an article'),
   'content.post.archive': d('visibility', 'Archived an article'), 'content.post.unpublish': d('visibility', 'Unpublished an article'), 'content.post.schedule': d('visibility', 'Scheduled an article'),
   'content.post.failed': d('visibility', 'Scheduled article could not publish'), 'content.settings': d('visibility', 'Changed publishing automation'),

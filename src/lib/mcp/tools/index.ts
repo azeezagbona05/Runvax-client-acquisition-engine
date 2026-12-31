@@ -2,9 +2,13 @@ import { z } from 'zod';
 import { crmCoreEnabled } from '@/lib/crm/core/flag';
 import { reachableOrgs } from '../access';
 import type { ToolDef } from '../registry';
+import { appointmentTools } from './appointments';
 import { campaignTools } from './campaigns';
+import { contentTools } from './content';
+import { conversationTools } from './conversations';
 import { crmTools } from './crm';
 import { prospectingTools } from './prospecting';
+import { visibilityTools } from './visibility';
 import { workforceTools } from './workforce';
 
 const listOrganizations: ToolDef = {
@@ -15,5 +19,5 @@ const listOrganizations: ToolDef = {
 };
 
 /** Every finished tool. A new category is added by adding its file here and its permissions to scopes.ts. */
-export const allTools = (): ToolDef[] => [listOrganizations, ...prospectingTools(), ...(crmCoreEnabled() ? crmTools : []), ...campaignTools(), ...workforceTools()];
+export const allTools = (): ToolDef[] => [listOrganizations, ...prospectingTools(), ...(crmCoreEnabled() ? [...crmTools, ...conversationTools, ...appointmentTools] : []), ...campaignTools(), ...workforceTools(), ...visibilityTools, ...contentTools];
 export const findTool = (name: unknown) => allTools().find((t) => t.name === name);

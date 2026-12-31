@@ -30,7 +30,7 @@ describe('the tool list', () => {
   it('describes every tool fully, and only lists what was allowed', async () => {
     const tools = (await (await post({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, access)).json()).result.tools; expect(tools.length).toBe(allTools().length); expect(tools.length).toBeGreaterThanOrEqual(16);
     for (const t of tools) { expect(t.name).toMatch(/^[a-z_]{3,64}$/); expect(t.description.length).toBeGreaterThan(40); expect(t.inputSchema.type).toBe('object'); expect(t.inputSchema.additionalProperties).toBe(false); expect(t.outputSchema.type).toBe('object'); for (const k of ['readOnlyHint', 'destructiveHint', 'openWorldHint']) expect(typeof t.annotations[k]).toBe('boolean'); }
-    expect(tools.filter((t: { name: string }) => /delete|send|launch|publish/.test(t.name))).toEqual([]);
+    expect(tools.map((t: { name: string }) => t.name).filter((n: string) => /delete|send|launch|publish|approve_|^approve|reply_|^reply/.test(n)).sort()).toEqual(['get_content_publishing_status', 'get_publishing_history', 'publish_approved_content']); // publishing takes only what a person approved
     const ro = await connect([a.org], ['crm:read']); const seen = (await (await post({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, ro.access)).json()).result.tools; expect(seen.every((t: { annotations: { readOnlyHint: boolean } }) => t.annotations.readOnlyHint)).toBe(true);
     const no = await call(ro.access, 'create_lead', { name: 'X' }); expect(no.http).toBe(403); expect(no.headers.get('www-authenticate')).toMatch(/insufficient_scope.*crm:create/); expect(await prisma.mcpCallLog.count({ where: { connectionId: ro.id, status: 'denied' } })).toBe(1);
   });

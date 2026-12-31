@@ -7,7 +7,8 @@ import { manageUrl } from './manage';
 import { checkRecipient } from '@/lib/acquisition/recipientGuard';
 import { loadOrgMailbox } from '@/lib/org/integrations';
 
-const canSend = () => !!(process.env.RESEND_API_KEY || process.env.SMTP_HOST);
+/** Whether RUNVAX can send appointment email at all. */
+export const canSend = () => !!(process.env.RESEND_API_KEY || process.env.SMTP_HOST);
 const from = () => `"${getAppName()}" <${process.env.SMTP_FROM ?? process.env.SMTP_USER ?? 'no-reply@runvax.com'}>`;
 
 export const when = (d: Date, tz: string) => new Intl.DateTimeFormat('en-GB', { timeZone: tz, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(d);
