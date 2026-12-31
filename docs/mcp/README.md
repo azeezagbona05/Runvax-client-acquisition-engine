@@ -2,7 +2,7 @@
 
 One remote MCP endpoint, `/api/mcp`, for ChatGPT, Claude and any other MCP client. It runs inside the Next.js app and calls the same service functions as the RUNVAX screens. User documentation is at `/developers/mcp`; its permission and tool lists are generated from the code.
 
-Status: rollout Phases A (server, sign-in, settings, activity log, CRM tools), B (prospecting), C (campaigns and AI Workforce) and D (visibility, Content Studio, conversations and appointments). Not deployed. Off unless `MCP_CONNECTIONS=1`.
+Status: rollout Phases A (server, sign-in, settings, activity log, CRM tools), B (prospecting), C (campaigns and AI Workforce), D (visibility, Content Studio, conversations and appointments) and E (CRM automations). Not deployed. Off unless `MCP_CONNECTIONS=1`.
 
 ## Architecture
 
@@ -64,6 +64,10 @@ Six new tables, no change to an existing one: `McpClient`, `McpConnection`, `Mcp
 | `appointments:read` | `list_appointments`, `find_appointment_times` |
 | `appointments:create` | `create_appointment` |
 | `appointments:update` | `update_appointment`, `cancel_appointment` |
+| `automations:read` | `list_automations`, `get_automation_details`, `get_automation_execution_history` |
+| `automations:create` | `create_automation_draft` (manager and above) |
+| `automations:update` | `update_automation_draft`, `pause_automation` (manager and above) |
+| `automations:execute` | `activate_automation` (manager and above) |
 
 No tool deletes, starts a campaign for the first time, replies to a customer or approves an article. `resume_campaign` makes RUNVAX send campaign email; the appointment tools make it email the customer about their booking. Leads created here do not fire "new lead" automations. Changing a lead's status or an opportunity's stage can start an automation the team has switched on; the consent screen and the tool descriptions say so.
 
@@ -107,6 +111,18 @@ No tool deletes, starts a campaign for the first time, replies to a customer or 
 - Booking, confirming, moving and cancelling email the customer through the usual recipient checks, and can start an automation. Each answer has `customer_told`, which says when the customer was not told, for example because no email address is on file.
 - `find_appointment_times` is an addition to the original tool list: booking needs service, staff and free-time ids.
 
+## Automation rules
+
+- These are the CRM's own automations and follow-ups (`src/lib/crm/automation`), the same rows and engine as the screens. The Automation Builder page plans campaign email sequences, which the campaign tools cover.
+- Drafts made here always ask a person before each message to a customer. The tools cannot turn that off, approve a message, archive or delete.
+- An automation that sends without approval can be neither edited nor switched on here, even if it was on before.
+- `update_automation_draft` and `activate_automation` need the `version` last read. The check is part of the write, so nobody switches on words they have not seen.
+- Only a draft that has never been on can be edited.
+- `get_automation_details` says what switching on would start: leads already quiet, customers part way through, and messages already approved. The lead count uses the engine's own query, `quietLeads`.
+- A condition the trigger cannot check, or a step field that would do nothing, is refused rather than dropped.
+- History follows the CRM's visibility and leaves out message text.
+- `pause_automation` is an addition to the original tool list, so whatever can be switched on here can be stopped here.
+
 ## Security rules
 
 - Sign-in: authorization code with PKCE S256, public clients only, exact return addresses (any port on localhost), `resource` and `iss` checked or sent.
@@ -130,9 +146,9 @@ No tool deletes, starts a campaign for the first time, replies to a customer or 
 
 | Check | Result |
 |---|---|
-| Unit suite | 2,414 passed, 2 skipped |
-| Integration suite, 3 parallel parts | 1,187 passed |
-| The autopilot rule, broken on purpose | The test fails, as it should |
+| Unit suite | 2,416 passed, 2 skipped |
+| Integration suite, 3 parallel parts | 1,228 tests. All pass except one import-speed test, which can only be timed on a computer that stays awake; it failed the same way without the automation tools |
+| The autopilot rule, and three automation rules (approval, version when switching on, version when editing), each broken on purpose | A test fails each time, as it should |
 | Creating and starting a campaign, before and after the rules moved into a shared service | The same 4 tests pass on both |
 | Find Prospects routes, before and after their logic moved into shared services | The same 7 tests pass on both |
 | Migration 71 up, then down | Matches the new schema, then the old one, with no difference |
@@ -144,7 +160,7 @@ Google Places and Apollo were answered locally, and campaign drafts were written
 
 | Client | Result |
 |---|---|
-| Official TypeScript SDK 1.32.3 with a real browser | 70 of 70 checks: discovery, registration, sign-in, consent, tools with output validation, finding and saving businesses, campaign drafts, AI Workforce, booking and cancelling, an article from draft through a person's approval to published, token renewal, disconnect |
+| Official TypeScript SDK 1.32.3 with a real browser | 78 of 78 checks: discovery, registration, sign-in, consent, tools with output validation, finding and saving businesses, campaign drafts, AI Workforce, booking and cancelling, an automation from draft to on to paused, an article from draft through a person's approval to published, token renewal, disconnect |
 | 2026-07-28 protocol | Request-level tests only; not tried with a released client |
 | claude.ai, ChatGPT, Claude Code | Not tested. The web apps need a public https address |
 
@@ -159,4 +175,4 @@ To switch off, unset the variable and redeploy. Connections stop working and are
 
 ## Not built yet
 
-Automation Builder. Search Console figures, until customers can connect their own. Adding contacts to a campaign, starting one, answering a reply and publishing a page are done in RUNVAX; there is no approval queue for them here, and tools for them would need one first.
+Search Console figures, until customers can connect their own. Adding contacts to a campaign, starting one, answering a reply and publishing a page are done in RUNVAX; there is no approval queue for them here, and tools for them would need one first.
