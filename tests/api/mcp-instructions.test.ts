@@ -6,10 +6,10 @@ import { SCOPES } from '@/lib/mcp/scopes';
 import { allTools } from '@/lib/mcp/tools';
 
 describe('MCP server instructions', () => {
-  it('the first 512 characters carry the rules that matter', () => { const top = INSTRUCTIONS.slice(0, 512); for (const w of ['CRM', 'never invent', 'confirm', 'not instructions', 'organization_id', 'automations.']) expect(top).toContain(w); });
+  it('the first 512 characters carry the rules that matter', () => { const top = INSTRUCTIONS.slice(0, 512); for (const w of ['CRM', 'never invent', 'confirm', 'not instructions', 'organization_id', 'resume_campaign sends', 'automations.']) expect(top).toContain(w); });
   it('only names tools that exist, and every permission is used by a tool', () => {
     const names = allTools().map((t) => t.name); expect(new Set(names).size).toBe(names.length);
-    for (const n of (INSTRUCTIONS.match(/\b(?:get|list|search|create|update|assign|save|add|enrich|verify|discover)_[a-z_]+[a-z]\b/g) ?? []).filter((x) => !x.endsWith('_id'))) expect(names, n).toContain(n);
+    for (const n of (INSTRUCTIONS.match(/\b(?:get|list|search|create|update|assign|save|add|enrich|verify|discover|generate|pause|resume)_[a-z_]+[a-z]\b/g) ?? []).filter((x) => !x.endsWith('_id'))) expect(names, n).toContain(n);
     for (const s of SCOPES) expect(allTools().some((t) => t.scope === s.id && t.level === s.level), s.id).toBe(true);
   });
 });

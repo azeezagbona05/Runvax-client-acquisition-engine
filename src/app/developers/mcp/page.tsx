@@ -34,7 +34,7 @@ export default function McpDocs() {
     <div style={{ background: '#fff', minHeight: '100dvh' }}>
       <main style={{ maxWidth: 860, margin: '0 auto', padding: '56px 16px 96px', fontSize: 15, lineHeight: 1.6, color: '#1f2937' }}>
         <h1 style={{ fontSize: 30, fontWeight: 800, margin: 0 }}>RUNVAX in ChatGPT and Claude</h1>
-        <p style={{ color: '#4b5563', margin: '10px 0' }}>Connect RUNVAX once, then ask your AI assistant to find new prospects, or to look up and update your leads, customers, pipeline and tasks. It works with any app that supports the Model Context Protocol (MCP).</p>
+        <p style={{ color: '#4b5563', margin: '10px 0' }}>Connect RUNVAX once, then ask your AI assistant to find new prospects, to look up and update your leads, customers, pipeline and tasks, to draft campaigns and read their results, or to check on your AI Workforce. It works with any app that supports the Model Context Protocol (MCP).</p>
         <pre style={pre}>{url}</pre>
 
         <h2 style={h2}>Connect ChatGPT</h2>

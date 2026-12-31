@@ -2,13 +2,13 @@
 
 One remote MCP endpoint, `/api/mcp`, for ChatGPT, Claude and any other MCP client. It runs inside the Next.js app and calls the same service functions as the RUNVAX screens. User documentation is at `/developers/mcp`; its permission and tool lists are generated from the code.
 
-Status: rollout Phases A (server, sign-in, settings, activity log, CRM tools) and B (prospecting). Not deployed. Off unless `MCP_CONNECTIONS=1`.
+Status: rollout Phases A (server, sign-in, settings, activity log, CRM tools), B (prospecting) and C (campaigns and AI Workforce). Not deployed. Off unless `MCP_CONNECTIONS=1`.
 
 ## Architecture
 
 ```
 AI client -> /api/mcp (origin, token, size) -> server.ts (protocol) -> run.ts (limit, input, organization, role, timeout, output, log)
-          -> tools/*.ts (thin) -> existing services (src/lib/crm, src/lib/prospecting) -> MySQL
+          -> tools/*.ts (thin) -> existing services (src/lib/crm, prospecting, campaigns, studio, agents) -> MySQL
 ```
 
 | File in `src/lib/mcp` | Job |
@@ -16,6 +16,7 @@ AI client -> /api/mcp (origin, token, size) -> server.ts (protocol) -> run.ts (l
 | `server.ts` | Protocol only. Speaks 2026-07-28 (stateless) and the `initialize` versions 2025-11-25 to 2024-11-05 |
 | `oauth/` | App registration, consent request checks, codes and tokens |
 | `connections.ts`, `access.ts` | What was shared; which organization and role apply to this call |
+| `workspace.ts` | Limits campaign and AI Workforce reads to the checked organization |
 | `registry.ts`, `tools/` | Tool definitions (zod in, zod out, permission, minimum role, version) |
 | `run.ts` | The one path every tool call takes |
 | `idempotency.ts` | A repeated create returns the first answer |
@@ -47,8 +48,14 @@ Six new tables, no change to an existing one: `McpClient`, `McpConnection`, `Mcp
 | `crm:read` | `list_team_members`, `search_leads`, `search_customers`, `get_lead_details`, `get_pipeline`, `list_crm_tasks`, `get_crm_activities`, `get_customer_timeline` |
 | `crm:create` | `create_lead`, `create_leads` (25 at most), `create_opportunity`, `create_crm_task`, `save_businesses_to_crm` (40 at most) |
 | `crm:update` | `update_lead`, `assign_lead`, `update_opportunity`, `update_crm_task` |
+| `campaigns:read` | `list_campaigns`, `get_campaign_details`, `get_campaign_performance`, `get_campaign_replies` |
+| `campaigns:create` | `generate_campaign_draft` |
+| `campaigns:update` | `update_campaign_draft`, `pause_campaign` |
+| `campaigns:execute` | `resume_campaign` |
+| `workforce:read` | `list_ai_employees`, `get_ai_employee_details`, `get_ai_employee_status`, `get_ai_employee_activity`, `get_ai_employee_performance`, `get_work_schedule`, `get_agent_execution_history` (manager and above) |
+| `workforce:update` | `pause_ai_employee` |
 
-No tool deletes, sends, launches or publishes. Leads created here do not fire "new lead" automations. Changing a lead's status or an opportunity's stage can start an automation the team has switched on; the consent screen and the tool descriptions say so.
+No tool deletes, publishes or starts a campaign for the first time. `resume_campaign` is the only one that makes RUNVAX send. Leads created here do not fire "new lead" automations. Changing a lead's status or an opportunity's stage can start an automation the team has switched on; the consent screen and the tool descriptions say so.
 
 ## Prospecting rules
 
@@ -59,7 +66,19 @@ No tool deletes, sends, launches or publishes. Leads created here do not fire "n
 - `discover_prospects` uses the person's own Apollo key and returns no contact details. Paid email reveals are not available as a tool.
 - `verify_contact_email` checks the domain only and says so. Emails an assistant adds to a list are saved as unverified.
 - `enrich_prospect` may take 50 seconds, so the route allows 60.
-- Connections made before these permissions existed must reconnect to get them.
+- Connections made before a permission existed must reconnect to get it.
+
+## Campaign and AI Workforce rules
+
+- Campaign tools cover both kinds: email campaigns (`OutreachCampaign`) and Campaign Studio (`CampaignStudio`, called marketing). Pause, resume and replies apply to email only.
+- Creating and starting rules live in `src/lib/campaigns/email.ts`, shared with the campaign pages.
+- `generate_campaign_draft` uses the app's own planners and the person's daily AI allowance. It adds no contacts and no landing page.
+- `update_campaign_draft` works only on a campaign that has never been started, checked again in the write itself. So an assistant's words are never sent before a person has pressed Run.
+- In marketing drafts, ad lines claiming a price, number, award or guarantee that is not in the brief are dropped and reported.
+- `resume_campaign` needs its own permission, a campaign a person already started, a plan with sending, the right role or ownership, a connected mailbox and someone left to send to. The scheduled run then applies the daily limit, sending hours and opt-outs.
+- While `ORG_SCOPED_READS` is off, people see only their own campaigns here, as on the screens.
+- AI Workforce tools read `loadTeam`, the same function as the screen. Instructions, knowledge and secrets are never returned.
+- An AI employee can be paused but not switched on: RUNVAX has a person confirm its setup and knowledge first.
 
 ## Security rules
 
@@ -84,18 +103,19 @@ No tool deletes, sends, launches or publishes. Leads created here do not fire "n
 | Check | Result |
 |---|---|
 | Unit suite | 2,414 passed, 2 skipped |
-| Integration suite, 3 parallel parts | 1,151 passed |
+| Integration suite, 3 parallel parts | 1,170 passed |
+| Creating and starting a campaign, before and after the rules moved into a shared service | The same 4 tests pass on both |
 | Find Prospects routes, before and after their logic moved into shared services | The same 7 tests pass on both |
 | Migration 71 up, then down | Matches the new schema, then the old one, with no difference |
 | Typecheck, production build | Clean |
 
-Google Places and Apollo were answered locally. No test contacted either service.
+Google Places and Apollo were answered locally, and campaign drafts were written by the built-in planner. No test contacted Google, Apollo, an AI provider or a mail server.
 
 ## Client compatibility
 
 | Client | Result |
 |---|---|
-| Official TypeScript SDK 1.32.3 with a real browser | 32 of 32 checks: discovery, registration, sign-in, consent, 14 tools with output validation, finding and saving businesses, token renewal, disconnect |
+| Official TypeScript SDK 1.32.3 with a real browser | 51 of 51 checks: discovery, registration, sign-in, consent, tools with output validation, finding and saving businesses, campaign drafts, AI Workforce, token renewal, disconnect |
 | 2026-07-28 protocol | Request-level tests only; not tried with a released client |
 | claude.ai, ChatGPT, Claude Code | Not tested. The web apps need a public https address |
 
@@ -110,4 +130,4 @@ To switch off, unset the variable and redeploy. Connections stop working and are
 
 ## Not built yet
 
-Campaign Studio, AI Workforce, Visibility and SEO, Content Studio, conversations and appointments, Automation Builder. There is no approval queue for sends or publishing, because no tool here does either; those tools need one first.
+Visibility and SEO, Content Studio, conversations and appointments, Automation Builder. Adding contacts to a campaign, starting one, answering a reply and publishing a page are done in RUNVAX; there is no approval queue for them here, and tools for them would need one first.
