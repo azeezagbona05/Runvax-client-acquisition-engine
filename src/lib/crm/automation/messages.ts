@@ -12,6 +12,7 @@ import { windowOpen } from '@/lib/whatsapp/window';
 import { parseTgExternalId, sendStaffReply as sendTelegram, StaffSendError } from '@/lib/telegram/crm';
 import { logInteraction } from '../core/service';
 import { MESSAGE_MODES, type MessageConfig } from './constants';
+import { letBackIn } from '../core/doNotContact';
 
 export type Channel = (typeof MESSAGE_MODES)[number];
 export const isMessage = (mode: string): mode is Channel => (MESSAGE_MODES as readonly string[]).includes(mode);
@@ -136,6 +137,7 @@ export async function setChatChoice(orgId: string, contactId: string, channel: C
     await logInteraction(prisma, { orgId, contactId, kind: 'optout', summary: optedOut ? `Automatic ${CHANNEL_NAME[channel]} messages were switched off by your team.` : `Automatic ${CHANNEL_NAME[channel]} messages were switched back on by your team (the customer asked to hear from you again).`, actorId });
   }
   if (optedOut) await stopChannelRuns(orgId, contactId, channel);
+  else if (channel === 'whatsapp') await letBackIn(orgId, contactId, 'phone');
 }
 
 /** Remember it for this person on this number or bot, and end the automations that would message them there. Answering their own messages is not affected. */

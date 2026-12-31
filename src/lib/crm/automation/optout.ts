@@ -4,6 +4,7 @@ import { getAppUrl } from '@/lib/url';
 import { logInteraction } from '../core/service';
 import { contactByIdentity } from '../core/identities';
 import { stopChannelRuns } from './messages';
+import { letBackIn } from '../core/doNotContact';
 
 function secret(): string {
   const s = process.env.NEXTAUTH_SECRET || process.env.CRON_SECRET;
@@ -46,6 +47,7 @@ export async function setEmailOptOut(orgId: string, contactId: string, optedOut:
     if (!c.emailOptOutAt) await logInteraction(prisma, { orgId, contactId, kind: 'optout', summary: via === 'link' ? 'Unsubscribed from automated email using the link in an email.' : via === 'reply' ? 'Asked in a reply not to be emailed again. Automated email has stopped.' : 'Marked as unsubscribed from automated email by your team.', actorId });
   } else {
     // "Switch back on" must also lift the campaign unsubscribe in this organization, or nothing could be sent. Those leads are not resumed.
+    await letBackIn(orgId, contactId, 'email');
     const lifted = c.emailNorm
       ? (await prisma.outreachLead.updateMany({ where: { orgId, email: c.emailNorm, OR: [{ status: 'unsubscribed' }, { unsubscribedAt: { not: null } }] }, data: { status: 'skipped', unsubscribedAt: null, error: 'Opted back in by your team' } })).count
       : 0;

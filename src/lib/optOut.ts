@@ -6,8 +6,10 @@
  *
  *  - A campaign unsubscribe counts for the sender's own campaigns and for their whole organization.
  *  - A CRM unsubscribe counts for that organization.
+ *  - So does having been erased from that organization's CRM.
  */
 import { prisma } from '@/lib/prisma';
+import { keptOut } from '@/lib/crm/core/doNotContact';
 
 export interface OptOutScope {
   /** The account whose mailbox or campaign is sending. */
@@ -23,7 +25,7 @@ export async function optedOutEmails(scope: OptOutScope, emails: string[]): Prom
   const orgId = scope.orgId
     ?? (scope.userId ? (await prisma.organization.findUnique({ where: { legacyOwnerUserId: scope.userId }, select: { id: true } }))?.id ?? null : null);
 
-  const [leads, contacts, further] = await Promise.all([
+  const [leads, contacts, further, erased] = await Promise.all([
     prisma.outreachLead.findMany({
       where: {
         email: { in: wanted },
@@ -37,8 +39,9 @@ export async function optedOutEmails(scope: OptOutScope, emails: string[]): Prom
     orgId ? prisma.crmContact.findMany({ where: { orgId, emailNorm: { in: wanted }, emailOptOutAt: { not: null } }, select: { emailNorm: true } }) : [],
     // A person who unsubscribed has done so for every address we know them by.
     orgId ? prisma.crmContactIdentity.findMany({ where: { orgId, kind: 'email', norm: { in: wanted }, contact: { emailOptOutAt: { not: null } } }, select: { norm: true } }) : [],
+    orgId ? keptOut(orgId, wanted.map((norm) => ({ kind: 'email' as const, norm }))) : [],
   ]);
-  return new Set([...leads.map((l) => l.email.toLowerCase()), ...contacts.map((c) => c.emailNorm!.toLowerCase()), ...further.map((c) => c.norm)]);
+  return new Set([...leads.map((l) => l.email.toLowerCase()), ...contacts.map((c) => c.emailNorm!.toLowerCase()), ...further.map((c) => c.norm), ...erased.map((d) => d.norm)]);
 }
 
 export async function isOptedOut(scope: OptOutScope, email: string): Promise<boolean> {
