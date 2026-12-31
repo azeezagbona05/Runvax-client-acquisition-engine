@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { Check, Loader2, X } from 'lucide-react';
 import { capsOf, ROLE_LABEL } from './roles';
@@ -9,6 +10,7 @@ interface Detail {
   contact: { id: string; email: string; name: string | null; business: string | null; website: string | null; stage: string | null; campaign: { name: string }; demoAt: string | null; dealValue: number | null; unsubscribed: boolean; appointmentOutcome: string | null; assigneeId: string | null; assigneeName: string | null };
   tasks: Array<{ id: string; title: string; dueAt: string | null; doneAt: string | null; assigneeName: string | null }>;
   timeline: Array<{ at: string; kind: string; text: string; by?: string | null }>;
+  crmContactId: string | null;
   users: Person[]; me: { id: string; role: string; orgRole?: string; mode?: string };
 }
 const KIND: Record<string, string> = { email: 'Email', open: 'Opened', click: 'Clicked', reply: 'Reply', note: 'Note', call: 'Call', whatsapp: 'WhatsApp', meeting: 'Meeting', system: 'Update' };
@@ -33,6 +35,7 @@ export default function ContactPanel({ id, onClose, onChanged }: { id: string; o
         {err && <div role="alert" className="acq-notice">{err}</div>}
         {ro && caps && <div className="acq-notice">You are a {ROLE_LABEL[caps.role]}: this contact is read-only for you.</div>}
         {!d ? <Loader2 className="animate-spin" size={18} /> : <>
+          {d.crmContactId && <p style={{ fontSize: 13 }} className="acq-faint">Notes and tasks are kept with this customer in the CRM. <Link className="acq-link" href={`/crm/contacts/${d.crmContactId}`}>Open the full record</Link></p>}
           {d.contact.unsubscribed && <div className="acq-notice">This contact opted out of emails. Do not email them.</div>}
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
             <label style={{ fontSize: 13 }}>Owner <select className="acq-input" style={{ height: 34, width: 'auto' }} value={d.contact.assigneeId ?? ''} disabled={busy || ro} onChange={(e) => void run(() => call(`/api/crm/contacts/${id}`, send('PATCH', { assigneeId: e.target.value || null })))}>

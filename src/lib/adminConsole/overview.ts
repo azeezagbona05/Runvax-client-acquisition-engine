@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma';
+import { jobHealth, type JobHealth } from '@/lib/jobWatch';
 
 const DAY = 86_400_000;
 export const OVERVIEW_WINDOWS = [7, 30, 90] as const;
@@ -29,7 +30,7 @@ export async function getOverview(days: number) {
     leadsNew, apptsNew, waMsgs, tgUpdates,
     paymentsOk, paymentsFailed, trialsStarted, refundsPending,
     ticketsOpen, webhookFailed, apiKeysActive, apiKeysRevoked,
-    recentUsers, recentPayments, signupRows,
+    recentUsers, recentPayments, signupRows, jobs,
   ] = await Promise.all([
     prisma.user.count(),
     prisma.user.count({ where: { createdAt: { gte: since } } }),
@@ -60,6 +61,7 @@ export async function getOverview(days: number) {
     prisma.user.findMany({ orderBy: { createdAt: 'desc' }, take: 6, select: { id: true, name: true, email: true, plan: true, createdAt: true } }),
     prisma.payment.findMany({ orderBy: { paidAt: 'desc' }, take: 6, select: { id: true, reference: true, plan: true, amount: true, currency: true, status: true, paidAt: true, user: { select: { email: true } } } }),
     prisma.user.findMany({ where: { createdAt: { gte: since } }, select: { createdAt: true } }),
+    safe<JobHealth[] | null>(jobHealth(new Date(now)), null),
   ]);
 
   const byPlan = toMap(usersByPlan, (r) => r.plan);
@@ -75,7 +77,7 @@ export async function getOverview(days: number) {
   const wa = toMap(waMsgs as { direction: string; _count: { _all: number } }[], (r) => r.direction);
 
   return {
-    windowDays: days, generatedAt: new Date(now).toISOString(), since: since.toISOString(), sinceDay: day.toISOString(),
+    jobs, windowDays: days, generatedAt: new Date(now).toISOString(), since: since.toISOString(), sinceDay: day.toISOString(),
     business: {
       users: { total: usersTotal, new: usersNew, suspended: usersSuspended, verified: usersVerified, free: byPlan.free ?? 0, paid: paidUsers, byPlan },
       organizations: { total: Object.values(orgStatus).reduce((a, b) => a + b, 0), new: orgsNew, byStatus: orgStatus },

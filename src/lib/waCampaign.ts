@@ -92,11 +92,11 @@ export async function sendWhatsAppBatch(userId: string, campaignId: string, acce
 
   const rows = await prisma.leadWhatsApp.findMany({
     where: { campaignId, sentAt: null, error: null, lead: { unsubscribedAt: null, repliedAt: null, status: { notIn: ['unsubscribed', 'skipped'] }, OR: [{ outcome: null }, { outcome: { not: 'not_interested' } }] } },
-    include: { lead: { select: { id: true, email: true, name: true, business: true } } }, orderBy: { createdAt: 'asc' }, take: Math.min(WA_BATCH, room),
+    include: { lead: { select: { id: true, orgId: true, email: true, name: true, business: true } } }, orderBy: { createdAt: 'asc' }, take: Math.min(WA_BATCH, room),
   });
   let sent = 0, failed = 0, blocked = 0;
   for (const r of rows) {
-    const verdict = await checkRecipient(r.userId, { email: r.lead.email, phone: r.phone });
+    const verdict = await checkRecipient(r.userId, { email: r.lead.email, phone: r.phone, orgId: r.lead.orgId });
     if (!verdict.allowed) {
       if (verdict.code === 'check_unavailable') return { error: verdict.message };
       await prisma.leadWhatsApp.update({ where: { id: r.id }, data: { error: verdict.message.slice(0, 480) } });

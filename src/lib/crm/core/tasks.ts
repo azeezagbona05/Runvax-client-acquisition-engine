@@ -10,7 +10,7 @@ import { listRuns } from '../automation/service';
 import { OPEN_LEAD_STATUSES } from './normalize';
 export { todayBounds };
 
-export const TASK_SOURCES = ['manual', 'profile', 'conversation', 'suggestion'] as const;
+export const TASK_SOURCES = ['manual', 'profile', 'conversation', 'suggestion', 'campaign'] as const;
 export type TaskView = 'due' | 'upcoming' | 'overdue' | 'done';
 const contactVis = visibleContacts;
 const scope = (a: Actor): Prisma.CrmContactTaskWhereInput => ({ orgId: a.orgId, contact: { deletedAt: null, ...contactVis(a) } });
@@ -131,6 +131,15 @@ export async function updateTask(a: Actor, id: string, p: { done?: unknown; titl
   if (p.done && !task.doneAt) await addNext(a, updated);
   if (updated.assigneeId !== task.assigneeId && !updated.doneAt) await notifyAssigned(a.orgId, updated.assigneeId, a.userId, { id: `task:${id}`, label: updated.title, href: `/crm/contacts/${task.contactId}`, at: updated.updatedAt });
   return updated;
+}
+
+/** Whoever added a task may delete it, and so may managers. The customer's history keeps the line saying it was added. */
+export async function deleteTask(a: Actor, id: string) {
+  if (!canWrite(a)) throw new CrmError(403, 'Your role is read-only.');
+  const task = await prisma.crmContactTask.findFirst({ where: { AND: [{ id }, scope(a)] }, select: { id: true, createdById: true } });
+  if (!task) throw new CrmError(404, 'Task not found');
+  if (!canSeeAll(a) && task.createdById !== a.userId) throw new CrmError(403, 'Only the person who made this task, or a manager, can delete it.');
+  await prisma.crmContactTask.delete({ where: { id: task.id } });
 }
 
 /**

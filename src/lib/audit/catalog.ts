@@ -52,6 +52,7 @@ export const ACTIONS_CATALOG: Record<string, Def> = {
   'crm.conversation.assigned': d('crm', 'Assigned a conversation'), 'crm.appointment.created': d('crm', 'Created an appointment'), 'crm.appointment.updated': d('crm', 'Changed an appointment'),
   'crm.task.created': d('crm', 'Created a task'), 'crm.task.completed': d('crm', 'Completed a task'), 'crm.task.updated': d('crm', 'Updated a task'), 'crm.exported': d('crm', 'Exported customer records'),
   'crm.contact.merged': d('crm', 'Merged duplicate contacts'), 'crm.contact.identity_added': d('crm', 'Added an email or phone to a contact'), 'crm.contact.identity_removed': d('crm', 'Removed an email or phone from a contact'),
+  'crm.contact.erased': d('crm', 'Erased a customer for good'), 'crm.auto_erase.changed': d('crm', 'Changed automatic erasing of archived customers'),
   'crm.contact.company_changed': d('crm', 'Changed a contact’s company'), 'crm.duplicate.dismissed': d('crm', 'Marked contacts as not duplicates'),
   'crm.consent.opted_out': d('crm', 'Recorded an unsubscribe'), 'crm.consent.opted_in': d('crm', 'Switched automated email back on for a contact'),
   'crm.deal.created': d('crm', 'Added an opportunity'), 'crm.deal.updated': d('crm', 'Changed an opportunity'), 'crm.deal.moved': d('crm', 'Moved an opportunity'), 'crm.deal.removed': d('crm', 'Removed an opportunity'),
@@ -158,7 +159,7 @@ export const actionsIn = (c: Category) => Object.entries(ACTIONS_CATALOG).filter
  */
 export type Stream = 'activity' | 'security';
 const SECURITY_CATEGORIES: readonly Category[] = ['security', 'developer', 'infrastructure', 'billing'];
-const SECURITY_ACTIONS = new Set(['prospect.deleted', 'prospect.exported', 'crm.exported', 'campaign.sender_changed', 'agent.permissions_changed', 'content.settings', 'audit.exported', 'org.created']);
+const SECURITY_ACTIONS = new Set(['prospect.deleted', 'prospect.exported', 'crm.exported', 'crm.contact.erased', 'crm.auto_erase.changed', 'campaign.sender_changed', 'agent.permissions_changed', 'content.settings', 'audit.exported', 'org.created']);
 export function streamOf(action: string): Stream {
   const c = categoryOf(action);
   if (SECURITY_CATEGORIES.includes(c) && !action.startsWith('webhook.') && !action.startsWith('api.')) return 'security';
