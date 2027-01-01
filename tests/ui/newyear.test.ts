@@ -1,25 +1,32 @@
 // @vitest-environment jsdom
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
-import { liftNewYearCover, markNewYearSeen, NEW_YEAR_ENDS, NEW_YEAR_SCRIPT, newYearWaiting } from '@/lib/newyear/gate';
+import { liftNewYearCover, NEW_YEAR_ENDS, NEW_YEAR_SCRIPT, newYearWaiting } from '@/lib/newyear/gate';
 import { numberBox } from '@/lib/newyear/scene';
 
-const visit = (url = '/', ua = 'Mozilla/5.0 (Macintosh) Chrome/140 Safari/537.36', webdriver = false) => {
+const visit = (url = '/', ua = 'Mozilla/5.0 (Macintosh) Chrome/140 Safari/537.36', webdriver = false, from = '', type = 'navigate') => {
   liftNewYearCover();
   window.history.replaceState(null, '', url);
   vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(ua);
   Object.defineProperty(navigator, 'webdriver', { value: webdriver, configurable: true });
+  vi.spyOn(document, 'referrer', 'get').mockReturnValue(from);
+  Object.defineProperty(performance, 'getEntriesByType', { value: () => [{ type }], configurable: true });
   new Function(NEW_YEAR_SCRIPT)();
   return newYearWaiting();
 };
 
 describe('Welcome to 2027: who meets it', () => {
-  beforeEach(() => { localStorage.clear(); vi.useFakeTimers(); vi.setSystemTime(new Date('2027-01-02T10:00:00Z')); });
+  beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2027-01-02T10:00:00Z')); });
   afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); window.history.replaceState(null, '', '/'); });
 
-  it('plays on a first visit and not again', () => {
+  it('plays every time the page is opened or refreshed', () => {
     expect(visit()).toBe(true);
-    markNewYearSeen();
-    expect(visit()).toBe(false);
+    expect(visit()).toBe(true);
+    expect(visit('/', undefined, false, 'https://www.google.com/')).toBe(true);
+    expect(visit('/', undefined, false, `${location.origin}/blog`, 'reload')).toBe(true);
+  });
+  it('does not interrupt someone already looking around', () => {
+    expect(visit('/', undefined, false, `${location.origin}/blog`)).toBe(false);
+    expect(visit('/', undefined, false, '', 'back_forward')).toBe(false);
   });
   it('stops when January ends', () => {
     vi.setSystemTime(NEW_YEAR_ENDS);
@@ -31,9 +38,8 @@ describe('Welcome to 2027: who meets it', () => {
     expect(visit('/#pricing')).toBe(false);
   });
   it('the preview address always plays it', () => {
-    markNewYearSeen();
-    expect(visit('/?welcome=2027')).toBe(true);
-    expect(visit('/?welcome=20270')).toBe(false);
+    expect(visit('/?welcome=2027', undefined, false, `${location.origin}/blog`)).toBe(true);
+    expect(visit('/?welcome=20270', undefined, false, `${location.origin}/blog`)).toBe(false);
   });
 });
 

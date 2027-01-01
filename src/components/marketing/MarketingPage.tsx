@@ -40,7 +40,7 @@ function SectionHead({ kicker, title, children }: { kicker: string; title: React
 export default function MarketingPage({ pricing }: { pricing: HomePricing }) {
   return (
     <div className="mk" id="top">
-      {/* Welcome to 2027: first visits in January. Remove these two lines and both newyear folders afterwards. */}
+      {/* Welcome to 2027: each time the page is opened in January. Remove these two lines and both newyear folders afterwards. */}
       <script dangerouslySetInnerHTML={{ __html: NEW_YEAR_SCRIPT }} />
       <NewYear />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }} />

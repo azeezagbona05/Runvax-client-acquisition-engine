@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { isWeakDevice } from '@/lib/unveil/core';
-import { COVER_MS, liftNewYearCover, markNewYearSeen, newYearWaiting } from '@/lib/newyear/gate';
+import { COVER_MS, liftNewYearCover, newYearWaiting } from '@/lib/newyear/gate';
 import type { Scene } from '@/lib/newyear/scene';
 import './newyear.css';
 
@@ -11,7 +11,7 @@ const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLa
 /** Nobody is held here: with no mouse, touch or key for this long after the number lands, the page opens by itself. */
 const IDLE_MS = 14000;
 
-/** "Welcome to 2027", met before the landing page on a first visit. The page itself is already there underneath. */
+/** "Welcome to 2027", met before the landing page each time it is opened. The page itself is already there underneath. */
 export default function NewYear() {
   const [open, setOpen] = useState(false);
   const [still, setStill] = useState(false);
@@ -43,7 +43,6 @@ export default function NewYear() {
   const leave = useCallback(() => {
     if (gone.current) return;
     gone.current = true;
-    markNewYearSeen();
     setLeaving(true);
     scene.current?.leave();
     window.setTimeout(() => { dialog.current?.close?.(); setOpen(false); }, scene.current ? 1150 : 260);
