@@ -13,6 +13,8 @@ import PhoneHome from './PhoneHome';
 import PricingPlans from './PricingPlans';
 import Vignette from './Vignettes';
 import { AUDIENCES, CONSULTANT_STEPS, FAQS, HERO_SHOT, JOURNEY, PILLARS, SIGNIN, SIGNUP } from './content';
+import NewYear from './newyear/NewYear';
+import { NEW_YEAR_SCRIPT } from '@/lib/newyear/gate';
 import type { HomePricing } from './pricing';
 import './marketing.css';
 
@@ -38,6 +40,9 @@ function SectionHead({ kicker, title, children }: { kicker: string; title: React
 export default function MarketingPage({ pricing }: { pricing: HomePricing }) {
   return (
     <div className="mk" id="top">
+      {/* Welcome to 2027: first visits in January. Remove these two lines and both newyear folders afterwards. */}
+      <script dangerouslySetInnerHTML={{ __html: NEW_YEAR_SCRIPT }} />
+      <NewYear />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }} />
       <Header />
       <ScrollFx />

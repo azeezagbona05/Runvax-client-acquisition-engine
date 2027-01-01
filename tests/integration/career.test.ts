@@ -16,7 +16,8 @@ import * as suggest from '@/app/api/career/suggest/route';
 import * as rewrite from '@/app/api/career/rewrite/route';
 
 const P = (t: string) => `<w:p><w:r><w:t>${t}</w:t></w:r></w:p>`;
-const CV = ['Ada Obi', 'ada.obi@example.com | Lagos, Nigeria', 'Experience', '', 'Frontend Developer | Bright Labs', 'Jan 2021 - Present', '- Built a React dashboard used by 300 customers', '', 'Education', 'BSc Computer Science', 'University of Lagos, 2018', '', 'Skills', 'React, TypeScript'];
+// The start date moves with the calendar, so the CV always shows five years of experience ("mid").
+const CV = ['Ada Obi', 'ada.obi@example.com | Lagos, Nigeria', 'Experience', '', 'Frontend Developer | Bright Labs', `Jan ${new Date().getUTCFullYear() - 5} - Present`, '- Built a React dashboard used by 300 customers', '', 'Education', 'BSc Computer Science', 'University of Lagos, 2018', '', 'Skills', 'React, TypeScript'];
 const docx = () => zipSync({ 'word/document.xml': strToU8(`<w:document><w:body>${CV.map(P).join('')}</w:body></w:document>`) });
 const req = (url: string, init?: RequestInit) => new NextRequest('http://x' + url, init as never);
 const j = (body: unknown, method = 'PUT') => ({ method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
