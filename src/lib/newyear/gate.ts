@@ -1,7 +1,7 @@
 /** Who meets the "Welcome to 2027" scene before the public home page. */
 
-/** The first moment it no longer plays. After this the component, scene and styles can simply be deleted. */
-export const NEW_YEAR_ENDS = Date.UTC(2027, 1, 1);
+/** The first moment it no longer plays: 15 January is the last day, in Lagos time (UTC+1). After this the component, scene and styles can simply be deleted. */
+export const NEW_YEAR_ENDS = Date.UTC(2027, 0, 15, 23);
 /** The cover lifts by itself after this long, and a scene that loads later than this does not interrupt. */
 export const COVER_MS = 8000;
 
