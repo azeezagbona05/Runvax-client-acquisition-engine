@@ -25,7 +25,7 @@ export const metadata: Metadata = {
 };
 
 export default async function PricingLayout({ children }: { children: React.ReactNode }) {
-  // Pricing is switched off for the launch — see src/lib/promo.ts.
-  if (!(await getSiteSettings()).pricingVisible) redirect('/');
+  // Pricing is switched off for the launch — see src/lib/promo.ts. The home page's pricing section shows the launch plans meanwhile.
+  if (!(await getSiteSettings()).pricingVisible) redirect('/#pricing');
   return <>{children}</>;
 }

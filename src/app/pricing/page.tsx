@@ -7,7 +7,8 @@ export const dynamic = 'force-dynamic';
 
 /** The public price list: the Business Account plans as set in Super Admin. Checkout happens in Billing & Plans, after sign-in. */
 export default async function PricingPage() {
-  if (!businessBillingOn()) redirect('/');
+  // Until Business Account billing is switched on, the plans live in the home page's pricing section.
+  if (!businessBillingOn()) redirect('/#pricing');
   const plans = await prisma.billingPlan.findMany({ where: { isActive: true, isPublic: true }, orderBy: { sortOrder: 'asc' } });
   return (
     <main style={{ minHeight: '100vh', background: '#f8f7fc', color: '#111827', padding: '48px 16px' }}>
