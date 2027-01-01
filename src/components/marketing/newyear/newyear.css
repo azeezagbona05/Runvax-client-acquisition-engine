@@ -1,0 +1,54 @@
+/* "Welcome to 2027". The number itself is drawn on the canvas; --top and --bottom say where, and the words sit around it. */
+
+/* Before its code has started (see NEW_YEAR_SCRIPT). Gives up after 8s so a failed load never stays covered. */
+html[data-newyear] body::after { content: ''; position: fixed; inset: 0; z-index: 2147483000; background: #05040f; animation: ny-cover-out 0s 8s forwards; }
+@keyframes ny-cover-out { to { visibility: hidden; } }
+
+.ny { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden; outline: none;
+  background: #05040f; color: #f4f3ff; touch-action: none; user-select: none; -webkit-user-select: none; transition: opacity .7s ease .4s; }
+.ny::backdrop { background: transparent; }
+.ny.is-leaving { opacity: 0; pointer-events: none; }
+.ny.is-still { transition: opacity .25s ease; }
+.ny-sky { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+/* Film bars that draw back when the year arrives. */
+.ny-bar { position: absolute; inset-inline: 0; height: 11vh; background: #000; transition: transform 1.3s cubic-bezier(.7, 0, .2, 1); pointer-events: none; }
+.ny-bar-a { top: 0; } .ny-bar-b { bottom: 0; }
+.ny.is-on .ny-bar-a { transform: translateY(-101%); } .ny.is-on .ny-bar-b { transform: translateY(101%); }
+
+.ny-head { position: absolute; inset: 0 0 auto; display: flex; align-items: center; justify-content: space-between; padding: calc(16px + env(safe-area-inset-top)) clamp(18px, 3vw, 36px) 0; pointer-events: none; }
+.ny-logo { display: inline-flex; align-items: center; gap: 10px; font-weight: 800; letter-spacing: .06em; }
+.ny-logo img { width: 30px; height: 30px; object-fit: contain; padding: 4px; border-radius: 8px; background: #fff; }
+.ny-skip { pointer-events: auto; min-height: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .22); background: rgba(5, 4, 15, .45); color: #fff; font-size: .92rem; font-weight: 600; cursor: pointer; }
+.ny-skip:hover { background: rgba(255, 255, 255, .14); }
+
+.ny-title, .ny-foot { position: absolute; inset-inline: 0; text-align: center; pointer-events: none; opacity: 0; transition: opacity .5s ease; }
+.ny-title { top: 0; height: var(--top, 34%); margin: 0; display: flex; align-items: flex-end; justify-content: center; padding-bottom: clamp(14px, 3vh, 30px); }
+.ny-title span { font-size: clamp(1.15rem, 2.5vw, 2rem); font-weight: 500; letter-spacing: .34em; text-indent: .34em; text-transform: uppercase; color: #ece7ff; text-shadow: 0 0 30px rgba(168, 120, 255, .8); }
+.ny-year { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.ny-foot { top: var(--bottom, 60%); padding: clamp(16px, 3.4vh, 34px) 24px 0; display: flex; flex-direction: column; align-items: center; gap: clamp(14px, 2.6vh, 24px); }
+.ny-line { margin: 0; max-width: min(60ch, 84vw); font-size: clamp(1.05rem, 1.7vw, 1.4rem); line-height: 1.4; font-weight: 500; text-wrap: balance; color: #fff; text-shadow: 0 1px 18px rgba(5, 4, 15, .9); }
+.ny-enter { pointer-events: auto; display: inline-flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 28px; border: 0; border-radius: 999px; background: #fff; color: #2e1065; font-size: 1.02rem; font-weight: 700; cursor: pointer; box-shadow: 0 0 0 1px rgba(255, 255, 255, .5), 0 14px 50px -8px rgba(255, 190, 130, .75); transition: transform .2s ease, box-shadow .2s ease; }
+.ny-enter:hover { transform: translateY(-2px); box-shadow: 0 0 0 1px #fff, 0 18px 60px -6px rgba(255, 190, 130, 1); }
+.mk .ny:focus-visible { outline: none; border-radius: 0; }
+.mk .ny :is(.ny-enter, .ny-skip):focus-visible { outline: 2px solid #c4b5fd; outline-offset: 4px; border-radius: 999px; }
+.ny-hint { position: absolute; inset: auto 0 calc(14px + env(safe-area-inset-bottom)); margin: 0; text-align: center; pointer-events: none; font-size: .86rem; color: #cfc6f2; opacity: 0; transition: opacity .8s ease 1.4s; }
+
+.ny.is-on :is(.ny-title, .ny-foot, .ny-hint) { opacity: 1; }
+.ny.is-on .ny-title span { animation: ny-track 1.5s cubic-bezier(.16, 1, .3, 1) both; }
+.ny.is-on .ny-foot > * { animation: ny-rise 1s cubic-bezier(.16, 1, .3, 1) both .45s; }
+.ny.is-on .ny-foot > :nth-child(2) { animation-delay: .6s; }
+.ny.is-leaving :is(.ny-title, .ny-foot, .ny-head, .ny-hint) { opacity: 0; transition: opacity .3s ease; }
+@keyframes ny-track { from { opacity: 0; letter-spacing: .9em; filter: blur(12px); } }
+@keyframes ny-rise { from { opacity: 0; transform: translateY(18px); } }
+
+/* Short screens, such as a phone on its side: the number takes most of the height. */
+@media (max-height: 480px) { .ny-hint { display: none; } .ny-foot { gap: 10px; padding-top: 10px; } .ny-enter { min-height: 44px; } .ny-title { padding-bottom: 8px; } }
+
+/* No motion, or no graphics card to draw with: the same picture, painted once. */
+.ny.is-still { display: flex; flex-direction: column; align-items: center; justify-content: center; background: radial-gradient(90% 42% at 50% 104%, rgba(255, 190, 130, .85), rgba(190, 80, 200, .45) 42%, transparent 75%), radial-gradient(120% 90% at 50% 100%, #2c1266, #05040f 70%); }
+.ny.is-still :is(.ny-sky, .ny-bar) { display: none; }
+.ny.is-still :is(.ny-title, .ny-foot) { position: static; height: auto; }
+.ny.is-still .ny-title { flex-direction: column; align-items: center; gap: 8px; padding: 0; }
+.ny.is-still .ny-year { position: static; width: auto; height: auto; clip-path: none; font-size: clamp(6rem, 25vw, 17rem); line-height: 1; font-weight: 800; letter-spacing: -.04em; background: linear-gradient(#d9ccff, #ffd9ea 55%, #ffb36b); -webkit-background-clip: text; background-clip: text; color: transparent; }
+@media (prefers-reduced-motion: reduce) { .ny, .ny *, .ny.is-on .ny-title span, .ny.is-on .ny-foot > * { animation: none !important; transition: none !important; } }
