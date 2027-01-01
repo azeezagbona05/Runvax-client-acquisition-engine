@@ -6,7 +6,8 @@
  * archived for that long since it was switched on.
  *
  * Not touched, because it is not ours or not about the person: the company record, what is in the business's own mailbox, WhatsApp or Telegram, anonymous
- * form statistics, and database backups until they expire.
+ * form statistics, and database backups until they expire. Sales, payments, invoices and receipts are financial records the business has to keep: they stay,
+ * with the name they were made out to, no longer linked to a customer. Portal access, portal messages and files go.
  */
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
@@ -35,7 +36,7 @@ async function collect(db: Db, orgId: string, contactId: string) {
   const ids = [contactId];
   for (let from = ids; from.length && ids.length < 500;) { from = (await db.crmContact.findMany({ where: { orgId, mergedIntoId: { in: from }, id: { notIn: ids } }, select: { id: true } })).map((c) => c.id); ids.push(...from); }
   const mine = { orgId, contactId: { in: ids } };
-  const [people, identities, convs, appts, leads, deals, tasks, notes, runs, waLinked, tgLinked, org, country] = await Promise.all([
+  const [people, identities, convs, appts, leads, deals, tasks, notes, runs, sales, files, waLinked, tgLinked, org, country] = await Promise.all([
     db.crmContact.findMany({ where: { orgId, id: { in: ids } }, select: { email: true, phone: true } }),
     db.crmContactIdentity.findMany({ where: mine, select: { kind: true, value: true } }),
     db.crmConversation.findMany({ where: mine, select: { id: true, chatId: true } }),
@@ -45,6 +46,7 @@ async function collect(db: Db, orgId: string, contactId: string) {
     db.crmContactTask.findMany({ where: mine, select: { id: true } }),
     db.crmInteraction.count({ where: mine }),
     db.crmAutomationRun.findMany({ where: mine, select: { id: true } }),
+    db.crmSale.count({ where: mine }), db.crmFile.count({ where: { ...mine, deletedAt: null, kind: { in: ['customer', 'sale'] } } }),
     db.whatsAppContact.findMany({ where: { orgId, crmContactId: { in: ids } }, select: { phoneRowId: true, waId: true } }),
     db.telegramContact.findMany({ where: { orgId, crmContactId: { in: ids } }, select: { botId: true, telegramUserId: true } }),
     db.organization.findUnique({ where: { id: orgId }, select: { legacyOwnerUserId: true } }),
@@ -73,18 +75,18 @@ async function collect(db: Db, orgId: string, contactId: string) {
   // List entries keep a phone as it was typed, so that is how it is looked for.
   const typed = [...people.map((p) => p.phone), ...identities.filter((i) => i.kind === 'phone').map((i) => i.value)].filter((p): p is string => !!p && details.some((d) => d.kind === 'phone' && d.norm === normPhone(p, country)));
   const listed = emails.length || typed.length ? (await db.leadListItem.findMany({ where: { orgId, OR: [{ email: { in: emails } }, { kind: 'person', phone: { in: typed } }] }, select: { id: true, kind: true } })) : [];
-  return { ids, details, emails, convs, chatIds, appts, leads: leads.map((l) => l.id), deals: deals.map((d) => d.id), tasks: tasks.map((t) => t.id), notes, runs: runs.map((r) => r.id), wa: Array.from(wa.values()), tg: Array.from(tg.values()), outreach, listed };
+  return { ids, details, emails, convs, chatIds, appts, leads: leads.map((l) => l.id), deals: deals.map((d) => d.id), tasks: tasks.map((t) => t.id), notes, runs: runs.map((r) => r.id), sales, files, wa: Array.from(wa.values()), tg: Array.from(tg.values()), outreach, listed };
 }
 type Found = Awaited<ReturnType<typeof collect>>;
 const upcoming = (f: Found) => f.appts.filter((x) => x.startsAt && x.startsAt > new Date() && ['confirmed', 'pending_confirmation', 'requested'].includes(x.status)).length;
-const counts = (f: Found) => ({ enquiries: f.leads.length, notes: f.notes, conversations: f.convs.length, appointments: f.appts.length, tasks: f.tasks.length, opportunities: f.deals.length, automations: f.runs.length, campaignContacts: f.outreach.length, listEntries: f.listed.length });
+const counts = (f: Found) => ({ enquiries: f.leads.length, notes: f.notes, conversations: f.convs.length, appointments: f.appts.length, tasks: f.tasks.length, opportunities: f.deals.length, automations: f.runs.length, files: f.files, campaignContacts: f.outreach.length, listEntries: f.listed.length });
 
 export async function erasePreview(a: Actor, contactId: string) {
   ownerOnly(a);
   const c = await prisma.crmContact.findFirst({ where: { id: contactId, orgId: a.orgId, mergedIntoId: null }, select: { id: true, name: true, email: true, phone: true } });
   if (!c) throw new CrmError(404, 'Contact not found');
   const f = await collect(prisma, a.orgId, contactId);
-  return { label: labelOf(c), counts: counts(f), upcoming: upcoming(f), googleEvents: f.appts.filter((x) => x.gcalCalendarId).length };
+  return { label: labelOf(c), counts: counts(f), kept: f.sales, upcoming: upcoming(f), googleEvents: f.appts.filter((x) => x.gcalCalendarId).length };
 }
 
 /** Long lists are worked in pieces, so one very busy customer does not make a statement the database refuses. */
@@ -122,6 +124,12 @@ async function remove(tx: Tx, orgId: string, f: Found) {
     await tx.leadListItem.deleteMany({ where: { orgId, id: { in: part }, kind: 'person' } });
     await tx.leadListItem.updateMany({ where: { orgId, id: { in: part } }, data: { email: null, emailStatus: null, emailBasis: null } });
   });
+  await tx.crmPortalAccess.deleteMany({ where: { orgId, contactId: { in: ids } } });
+  await tx.crmPortalInvite.deleteMany({ where: { orgId, contactId: { in: ids } } });
+  await tx.crmPortalMessage.deleteMany({ where: { orgId, contactId: { in: ids } } });
+  await tx.crmFile.deleteMany({ where: { orgId, contactId: { in: ids }, kind: { in: ['customer', 'sale'] } } });
+  await tx.crmFile.updateMany({ where: { orgId, contactId: { in: ids } }, data: { contactId: null, shared: false } });
+  await tx.crmSale.updateMany({ where: { orgId, contactId: { in: ids } }, data: { contactId: null, notes: null } });
   await forgetAnswers(tx, orgId);
   // The activity log keeps what was done, not who it was done to.
   await each([...ids, ...f.leads, ...f.deals, ...f.tasks, ...f.convs.map((c) => c.id), ...f.appts.map((x) => x.id)], (part) => tx.orgAuditLog.updateMany({ where: { orgId, targetId: { in: part }, targetName: { not: null } }, data: { targetName: null } }));

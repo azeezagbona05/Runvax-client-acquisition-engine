@@ -6,6 +6,7 @@
  * Nobody gains or loses sight of an older note that way. What was written on the campaign screen stays readable to those who can open that campaign
  * contact, and one that would become readable to a different colleague is left where it is unless the manager says otherwise.
  */
+import { resolveAccess } from '../sales/access';
 import { prisma } from '@/lib/prisma';
 import { atLeast, isRole } from '@/lib/org/roles';
 import type { CrmContext } from '../access';
@@ -29,10 +30,10 @@ const NOTES = { in: ['note', 'call'] };
 export async function crmActor(ctx: Pick<Ctx, 'userId' | 'orgId'>): Promise<Actor | null> {
   if (!crmCoreEnabled() || !ctx.orgId) return null;
   const m = await prisma.membership.findFirst({ where: { orgId: ctx.orgId, userId: ctx.userId, status: 'active', org: { status: 'active' } }, select: { role: true } });
-  return m && isRole(m.role) ? { orgId: ctx.orgId, userId: ctx.userId, role: m.role } : null;
+  return m && isRole(m.role) ? { orgId: ctx.orgId, userId: ctx.userId, role: m.role, access: await resolveAccess(ctx.orgId, ctx.userId, m.role) } : null;
 }
 /** For a record the campaign screen has already decided this person may change. */
-const trusted = (a: Actor): Actor => ({ ...a, role: 'manager' });
+const trusted = (a: Actor): Actor => ({ orgId: a.orgId, userId: a.userId, role: 'manager' });
 
 const chunks = <T,>(rows: T[], n: number): T[][] => Array.from({ length: Math.ceil(rows.length / n) }, (_, i) => rows.slice(i * n, (i + 1) * n));
 

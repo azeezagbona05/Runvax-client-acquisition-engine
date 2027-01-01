@@ -2,7 +2,7 @@
  * Organization isolation, on a REAL disposable MySQL: every /api/crm-core route is found by listing the files, so a new one is covered the day it is added.
  * Each is called with another organization's record ids. Nothing may be read, and nothing may change.
  */
-import { it, vi, expect, beforeAll } from 'vitest';
+import { it, vi, expect, beforeAll, afterAll } from 'vitest';
 import { createHash } from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 const { st, guard } = vi.hoisted(() => { const st = { uid: '' as string }; return { st, guard: async () => (st.uid ? { ok: true, userId: st.uid } : { ok: false, response: new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 }) }) }; });
@@ -15,6 +15,15 @@ import { saveCompany, linkContactToCompany, createField } from '@/lib/crm/core/q
 import { createOpportunity, listPipelines } from '@/lib/crm/core/pipeline';
 import { createTask } from '@/lib/crm/core/tasks';
 import { saveService, saveStaff, saveSettings } from '@/lib/crm/scheduling/config';
+import { saveProduct, saveCategory, saveUnit } from '@/lib/crm/sales/catalogue';
+import { createSale } from '@/lib/crm/sales/sales';
+import { createInvoice } from '@/lib/crm/sales/invoices';
+import { recordPayment } from '@/lib/crm/sales/payments';
+import { saveRule } from '@/lib/crm/sales/commission';
+import { saveRole } from '@/lib/crm/sales/team';
+import { uploadFile } from '@/lib/crm/sales/files';
+import { saveSalesSettings } from '@/lib/crm/sales/settings';
+import { wipeOrgs } from '../helpers/crmSales';
 import { saveAutomation } from '@/lib/crm/automation/service';
 // @ts-expect-error Vite replaces this at build time; the app's own types do not know it.
 const mods: Record<string, () => Promise<any>> = import.meta.glob('/src/app/api/crm-core/**/route.ts');
@@ -46,14 +55,27 @@ async function seed(slug: string, mark: string, pre: string): Promise<Ids> {
   a.import = (await prisma.crmImport.create({ data: { orgId: org, userId: O, status: 'running', csv: `email\n${mark}3@x.test`, options: { mapping: ['email'] }, total: 1, problems: [{ row: 2, reason: mark }] } })).id;
   await prisma.crmNotificationPref.create({ data: { orgId: org, userId: `${pre}_h`, muted: ['assigned'], email: [] } });
   await prisma.crmConversation.update({ where: { id: a.conv }, data: { handoffAt: new Date(1_700_000_000_000) } });
+  await saveSalesSettings(w, { businessName: `${mark} Shop`, taxId: mark }); a.unit = (await saveUnit(w, null, { name: `${mark} box` })).id; a.category = (await saveCategory(w, null, `${mark} things`)).id;
+  a.product = (await saveProduct(w, null, { name: `${mark} lamp`, unitId: a.unit, categoryId: a.category, price: 10, cost: 4 })).id; a.rule = (await saveRule(w, null, { name: `${mark} rule`, basis: 'collected', value: 10 })).id; a.role = (await saveRole(w, null, { name: `${mark} role`, perms: ['sales.view'] })).id;
+  a.sale = (await createSale(w, { contactId: a.contact, salespersonId: `${pre}_h`, status: 'confirmed', notes: mark, items: [{ productId: a.product, quantity: 3 }] })).id; a.payment = (await recordPayment(w, a.sale, { amount: 10, method: 'cash', confirm: true, reference: mark })).id; await recordPayment(w, a.sale, { amount: 5, method: 'card' });
+  a.invoice = (await createInvoice(w, a.sale, { issue: true })).id; a.receipt = (await prisma.crmReceipt.findUniqueOrThrow({ where: { paymentId: a.payment } })).id; a.commission = (await prisma.crmCommission.findFirstOrThrow({ where: { saleId: a.sale } })).id;
+  a.file = (await uploadFile(w, { kind: 'sale', name: `${mark}.pdf`, bytes: Buffer.from(`%PDF-1.4 ${mark}`), saleId: a.sale, shared: true })).id; await prisma.crmPortalInvite.create({ data: { orgId: org, contactId: a.contact, email: 'p@x.test', tokenHash: createHash('sha256').update(slug).digest('hex'), expiresAt: new Date(Date.now() + 864e5) } });
+  await prisma.crmPortalAccess.create({ data: { orgId: org, contactId: a.contact2, userId: `${pre}_p` } }); await prisma.crmPortalMessage.create({ data: { orgId: org, contactId: a.contact2, body: mark } });
   a.suggestion = `handoff:${a.conv}:1700000000000`; return a;
 }
-const TABLES = ['CrmContact', 'CrmLead', 'CrmCompany', 'CrmContactCompany', 'CrmInteraction', 'CrmDuplicate', 'CrmCustomField', 'CrmConversation', 'CrmConversationNote', 'CrmAppointment', 'CrmService', 'CrmStaff', 'CrmAutomation', 'CrmAutomationRun', 'CrmAutomationSend', 'CrmContactTask', 'CrmPipeline', 'CrmStage', 'CrmOpportunity', 'CrmSchedulingSettings', 'CrmProfile', 'CrmStageChange', 'CrmContactIdentity', 'CrmNotification', 'CrmNotificationPref', 'CrmSuggestionDecision', 'CrmSavedFilter', 'CrmImport', 'CrmDoNotContact'];
+const TABLES = ['CrmContact', 'CrmLead', 'CrmCompany', 'CrmContactCompany', 'CrmInteraction', 'CrmDuplicate', 'CrmCustomField', 'CrmConversation', 'CrmConversationNote', 'CrmAppointment', 'CrmService', 'CrmStaff', 'CrmAutomation', 'CrmAutomationRun', 'CrmAutomationSend', 'CrmContactTask', 'CrmPipeline', 'CrmStage', 'CrmOpportunity', 'CrmSchedulingSettings', 'CrmProfile', 'CrmStageChange', 'CrmContactIdentity', 'CrmNotification', 'CrmNotificationPref', 'CrmSuggestionDecision', 'CrmSavedFilter', 'CrmImport', 'CrmDoNotContact', 'CrmUnit', 'CrmProductCategory', 'CrmProduct', 'CrmSale', 'CrmSaleItem', 'CrmPayment', 'CrmInvoice', 'CrmReceipt', 'CrmCommission', 'CrmCommissionRule', 'CrmRole', 'CrmTeamProfile', 'CrmFile', 'CrmPortalInvite', 'CrmPortalAccess', 'CrmPortalMessage', 'Membership', 'Invitation'];
 async function snap(org: string) { const out: Record<string, string> = {}; for (const t of TABLES) { const rows = t === 'CrmContactCompany' ? await prisma.$queryRawUnsafe(`SELECT cc.* FROM CrmContactCompany cc JOIN CrmContact c ON c.id=cc.contactId WHERE c.orgId=? ORDER BY 1,2`, org) : await prisma.$queryRawUnsafe(`SELECT * FROM ${t} WHERE orgId=? ORDER BY id`, org); out[t] = createHash('md5').update(JSON.stringify(rows, (_, v) => (typeof v === 'bigint' ? String(v) : v))).digest('hex'); } return out; }
-const PARAM = (path: string, a: Ids) => path.includes('/import/[id]') ? a.import : path.includes('/runs/[id]') ? a.run : path.includes('/sends/') ? a.send : path.includes('/automations/') ? a.auto : path.includes('/companies/[id]') ? a.company : path.includes('/contacts/') ? a.contact : path.includes('/conversations/') ? a.conv : path.includes('/leads/') ? a.lead : path.includes('/opportunities/') ? a.opp : path.includes('/pipelines/') ? a.pipeline : path.includes('/appointments/') ? a.appt : path.includes('/tasks/') ? a.task : '';
+const PARAM = (path: string, a: Ids) => path.includes('/sales/[id]') ? a.sale : path.includes('/payments/[id]') ? a.payment : path.includes('/invoices/[id]') ? a.invoice : path.includes('/receipts/[id]') ? a.receipt : path.includes('/products/[id]') ? a.product : path.includes('/files/[id]') ? a.file : path.includes('/import/[id]') ? a.import : path.includes('/runs/[id]') ? a.run : path.includes('/sends/') ? a.send : path.includes('/automations/') ? a.auto : path.includes('/companies/[id]') ? a.company : path.includes('/contacts/') ? a.contact : path.includes('/conversations/') ? a.conv : path.includes('/leads/') ? a.lead : path.includes('/opportunities/') ? a.opp : path.includes('/pipelines/') ? a.pipeline : path.includes('/appointments/') ? a.appt : path.includes('/tasks/') ? a.task : '';
 const start = () => new Date(Date.now() + 2 * 864e5).toISOString();
 function bodies(path: string, m: string, a: Ids, own: Ids): any[] {
   if (m === 'GET') return [undefined]; const s = (...x: string[]) => x.map((action) => ({ action }));
+  if (path.includes('/sales/[id]/payments')) return [{ amount: 1, method: 'cash' }, { amount: 1, method: 'cash', confirm: true }]; if (path.includes('/sales/[id]')) return [{ action: 'status', to: 'pending' }, { action: 'cancel', reason: 'hacked' }, { notes: 'hacked' }, { salespersonId: own.member }, { items: [{ productId: own.product, quantity: 1 }] }];
+  if (path.includes('/sales/route')) return [{ contactId: a.contact, items: [] }, { contactId: own.contact, items: [{ productId: a.product, quantity: 1 }] }, { contactId: own.contact, salespersonId: a.member, items: [] }, { contactId: own.contact, opportunityId: a.opp, items: [] }, { contactId: own.contact, leadId: a.lead, items: [] }];
+  if (path.includes('/payments/[id]')) return ['confirm', 'reject', 'refund', 'reverse', 'receipt'].map((action) => ({ action, reason: 'hacked' })); if (path.includes('/invoices/[id]')) return ['issue', 'send', 'remind', 'due', 'cancel'].map((action) => ({ action, reason: 'hacked', dueAt: start(), to: 'hacked@x.test' })); if (path.includes('/invoices/route')) return [{ saleId: a.sale, issue: true }]; if (path.includes('/receipts/[id]')) return [{ to: 'hacked@x.test' }];
+  if (path.includes('/products/')) return [{ name: 'hacked', price: 1, active: false }, { name: 'hacked', price: 1, unitId: a.unit }, { name: 'hacked', price: 1, categoryId: a.category }, { name: 'hacked', price: 1, imageFileId: a.file }]; if (path.includes('/catalogue')) return m === 'DELETE' ? [{ id: a.category }] : [{ what: 'category', id: a.category, name: 'hacked' }, { what: 'unit', id: a.unit, name: 'hacked' }];
+  if (path.includes('/commission-rules')) return [{ id: a.rule, name: 'hacked', value: 99 }, { name: 'hacked', basis: 'sale', value: 1, productId: a.product }, { name: 'hacked', basis: 'sale', value: 1, userId: a.member }]; if (path.includes('/commissions')) return [{ ids: [a.commission], action: 'approve' }, { ids: [a.commission], action: 'pay' }];
+  if (path.includes('/sales-team/roles')) return m === 'DELETE' ? [{ id: a.role }] : [{ id: a.role, name: 'hacked', perms: [] }]; if (path.includes('/sales-team')) return m === 'PATCH' ? [{ userId: a.member, choice: 'admin' }, { userId: a.member, reportsToId: own.member }, { userId: own.member, choice: a.role }, { userId: own.member, reportsToId: a.member }] : [{ email: 'hacked@x.test', choice: a.role }, { email: 'hacked@x.test', choice: 'agent', reportsToId: a.member }];
+  if (path.includes('/sales-settings')) return [{ businessName: 'hacked' }, { logoFileId: a.file }]; if (path.includes('/files/[id]')) return [{ name: 'hacked', shared: false }]; if (path.includes('/contacts/[id]/messages')) return [{ text: 'hacked' }]; if (path.includes('/contacts/[id]/portal')) return [{}];
   if (path.includes('/conversations/[id]/route')) return [...s('takeover', 'release', 'resolve', 'reopen', 'summarise'), { action: 'assign', assigneeId: own.member }, { action: 'note', text: 'hacked' }];
   if (path.includes('/conversations/[id]/reply')) return [{ text: 'hacked' }]; if (path.includes('send-template')) return [{ templateId: 'x', params: [] }];
   if (path.includes('/appointments/[id]')) return [...s('confirm', 'cancel', 'complete', 'no_show'), { action: 'notes', notes: 'hacked' }, { action: 'reschedule', start: start() }, { action: 'schedule', serviceId: a.service, staffId: a.staff, start: start() }];
@@ -73,12 +95,13 @@ function bodies(path: string, m: string, a: Ids, own: Ids): any[] {
   return [{ name: 'hacked', title: 'hacked', status: 'lost', done: true, stageId: a.stage, website: '', csv: 'name,email\nz,z@x.test', commit: true, tag: 'none', to: 'x', businessType: 'general' }];
 }
 async function call(path: string, m: string, uid: string, org: string, a: Ids, own: Ids, b: any) {
-  st.uid = uid; const mod: any = await mods[path](); const qs = m === 'GET' ? `?contactId=${a.contact}&serviceId=${a.service}&metric=leads&key=leads&entity=${path.includes('saved-filters') ? 'leads' : 'contacts'}&pipelineId=${a.pipeline}&kind=contacts&limit=100&q=` : '';
+  st.uid = uid; const mod: any = await mods[path](); const qs = m === 'GET' ? `?contactId=${a.contact}&serviceId=${a.service}&metric=leads&key=leads&entity=${path.includes('saved-filters') ? 'leads' : 'contacts'}&pipelineId=${a.pipeline}&kind=contacts&limit=100&saleId=${a.sale}&productId=${a.product}&report=lines&q=` : '';
   const r = await mod[m](new NextRequest(`http://x/api${qs}`, { method: m, headers: { 'content-type': 'application/json', 'x-org-id': org, cookie: `rvx_org=${org}` }, ...(b ? { body: JSON.stringify(b) } : {}) }), { params: { id: PARAM(path, a), messageId: 'm' } });
   return { status: r.status, text: await r.text() };
 }
+afterAll(() => wipeOrgs(['mx-a', 'mx-b'])); // an organization with sales cannot simply be deleted, so other suites must not inherit one
 beforeAll(async () => {
-  await prisma.organization.deleteMany({ where: { slug: { in: ['mx-a', 'mx-b'] } } }); await prisma.customAgent.deleteMany({ where: { userId: { startsWith: 'mxa_' } } }); await prisma.customAgent.deleteMany({ where: { userId: { startsWith: 'mxb_' } } }); await prisma.user.deleteMany({ where: { OR: [{ id: { startsWith: 'mxa_' } }, { id: { startsWith: 'mxb_' } }] } });
+  await wipeOrgs(['mx-a', 'mx-b']); await prisma.customAgent.deleteMany({ where: { userId: { startsWith: 'mxa_' } } }); await prisma.customAgent.deleteMany({ where: { userId: { startsWith: 'mxb_' } } }); await prisma.user.deleteMany({ where: { OR: [{ id: { startsWith: 'mxa_' } }, { id: { startsWith: 'mxb_' } }] } });
   for (const p of ['mxa', 'mxb']) for (const u of ['o', 'g', 'h', 'v']) await prisma.user.create({ data: { id: `${p}_${u}`, email: `${p}_${u}@t.test`, name: u, emailVerified: new Date() } });
   ids.A = await seed('mx-a', MARK, 'mxa'); ids.B = await seed('mx-b', 'OWNB', 'mxb');
 }, 60000);
@@ -104,6 +127,9 @@ it('another organization reads and changes nothing', async () => {
   expect(await prisma.crmOpportunity.count({ where: { orgId, OR: [{ companyId: a.company }, { stageId: a.stage }, { leadId: a.lead }, { assigneeId: a.member }, { contactId: a.contact }] } })).toBe(0);
   expect(await prisma.crmContactTask.count({ where: { orgId, OR: [{ contactId: a.contact }, { leadId: a.lead }, { opportunityId: a.opp }, { assigneeId: a.member }] } })).toBe(0);
   expect(await prisma.crmAppointment.count({ where: { orgId, OR: [{ contactId: a.contact }, { serviceId: a.service }, { staffId: a.staff }] } })).toBe(0);
+  expect(await prisma.crmSale.count({ where: { orgId, OR: [{ contactId: a.contact }, { salespersonId: a.member }, { opportunityId: a.opp }, { leadId: a.lead }, { items: { some: { productId: a.product } } }] } })).toBe(0);
+  expect(await prisma.crmProduct.count({ where: { orgId, OR: [{ unitId: a.unit }, { categoryId: a.category }, { imageFileId: a.file }] } })).toBe(0); expect(await prisma.crmCommissionRule.count({ where: { orgId, OR: [{ productId: a.product }, { userId: a.member }] } })).toBe(0);
+  expect(await prisma.crmTeamProfile.count({ where: { orgId, OR: [{ roleKey: a.role }, { reportsToId: a.member }] } })).toBe(0); expect(await prisma.crmSalesSettings.count({ where: { orgId, logoFileId: a.file } })).toBe(0);
   expect(await prisma.crmContactCompany.count({ where: { OR: [{ companyId: a.company, contactId: ids.B.contact }, { contactId: a.contact, companyId: ids.B.company }] } })).toBe(0);
 }, 90_000);
 it('signed out: every route refuses', async () => {
@@ -115,7 +141,7 @@ it('a viewer changes nothing', async () => {
   expect(r.tags((c) => !c.tag.startsWith('GET') && c.status < 300)).toEqual([]); expect(r.changed).toEqual([]); expect(r.tags((c) => c.status >= 500)).toEqual([]);
 }, 90_000);
 it("an agent cannot open or change a colleague's customer", async () => {
-  const r = await attack('mxa_g', ids.A, (p) => /\/(contacts|leads|conversations|opportunities|tasks|runs|sends)\/.*\[id\]/.test(p));
+  const r = await attack('mxa_g', ids.A, (p) => /\/(contacts|leads|conversations|opportunities|tasks|runs|sends|sales|payments|invoices|receipts|files)\/.*\[id\]/.test(p));
   expect(r.calls.length).toBeGreaterThan(15);
   expect(r.tags((c) => c.leak || c.status < 300 || c.status >= 500)).toEqual([]);
   // The diary is shared, so appointments can be read, but not changed.

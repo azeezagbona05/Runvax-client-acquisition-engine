@@ -28,7 +28,7 @@ const appointment = z.object(shape);
 type Row = { id: string; status: string; serviceName: string | null; serviceId: string | null; staffId: string | null; staffName: string | null; contactId: string; contact: { name: string | null; email: string | null; phone: string | null } | null; startsAt: Date | null; endsAt: Date | null; notes: string | null };
 const show = (r: Row, tz: string, canChange: boolean) => ({ appointment_id: r.id, status: r.status, service: r.serviceName, service_id: r.serviceId, staff_id: r.staffId, staff: r.staffName, customer_id: r.contactId, customer: r.contact && (r.contact.name || r.contact.email || r.contact.phone), starts_at: iso(r.startsAt), ends_at: iso(r.endsAt), local_time: r.startsAt && when(r.startsAt, tz), notes: r.notes, can_change: canChange, open_in_runvax: `${getAppUrl()}/crm/appointments/${r.id}` });
 
-const bookAs = ({ actor }: ToolContext): BookCtx => ({ orgId: actor.orgId, userId: actor.userId, role: actor.role, source: 'manual', byStaff: true });
+const bookAs = ({ actor }: ToolContext): BookCtx => ({ ...actor, source: 'manual', byStaff: true });
 /** The appointment as it is now. `tells`: this step has RUNVAX email the customer. */
 async function result(ctx: ToolContext, appointment_id: string, tells: boolean) {
   const [{ appointment: r, canChange }, { timezone }] = await Promise.all([getAppointment(ctx.actor, appointment_id), getSettings(ctx.actor.orgId)]);

@@ -15,7 +15,7 @@ export const GET = (req: NextRequest) => crmRoute(req, 'viewer', async (a) => {
 
 /** { contactId, serviceId, staffId, start, notes?, pending? } books; { request: true, contactId, serviceId?, note? } records a request with no time. */
 export const POST = (req: NextRequest) => crmRoute(req, 'agent', async (a) => {
-  const b = await body(req); const ctx: BookCtx = { orgId: a.orgId, userId: a.userId, role: a.role, source: 'manual', byStaff: true };
+  const b = await body(req); const ctx: BookCtx = { ...a, source: 'manual', byStaff: true };
   if (b.request === true) return NextResponse.json(await requestAppointment(ctx, { contactId: String(b.contactId ?? ''), serviceId: b.serviceId ? String(b.serviceId) : null, note: b.note }), { status: 201 });
   if (!b.contactId || !b.serviceId || !b.staffId || !b.start) throw new CrmError(400, 'Choose a customer, service, person and time.');
   const appt = await book(ctx, { contactId: String(b.contactId), serviceId: String(b.serviceId), staffId: String(b.staffId), start: String(b.start), notes: b.notes, status: b.pending === true ? 'pending_confirmation' : undefined });

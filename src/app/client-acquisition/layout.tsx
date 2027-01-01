@@ -6,6 +6,7 @@ import AcqProvider from '@/components/acq/AcqProvider';
 import AcqShell from '@/components/acq/AcqShell';
 import { OrgProvider } from '@/context/OrgContext';
 import { crmCoreEnabled } from '@/lib/crm/core/flag';
+import { crmSalesEnabled } from '@/lib/crm/sales/flag';
 import { PRE_PAINT_SCRIPT } from '@/lib/unveil/core';
 import '@/components/acq/unveil/unveil.css';
 
@@ -20,7 +21,7 @@ export default function ClientAcquisitionLayout({ children }: { children: ReactN
       <script dangerouslySetInnerHTML={{ __html: PRE_PAINT_SCRIPT }} />
       <OrgProvider>
         <AcqProvider>
-          <AcqShell crm={crmCoreEnabled()} whatsapp={whatsappStudioEnabled()}>{children}</AcqShell>
+          <AcqShell crm={crmCoreEnabled()} sales={crmSalesEnabled()} whatsapp={whatsappStudioEnabled()}>{children}</AcqShell>
         </AcqProvider>
       </OrgProvider>
     </>

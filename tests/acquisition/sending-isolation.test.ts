@@ -204,7 +204,9 @@ describe('tripwire: every server route that messages prospects uses the guard', 
   // src/app/api/sales-enquiry/route.ts: a website visitor's own enquiry, sent only to RUNVAX's sales address (never to the address typed in).
   // src/lib/ops.ts: operational alerts (failed payments, stopped jobs) go only to the admin addresses on ADMIN_EMAILS.
   // src/lib/crm/core/notify.ts: tells an organization's OWN members about work that is theirs; the address always comes from an active membership, never from a customer record.
+  // src/lib/crm/sales/team.ts: an administrator inviting a colleague to work in the organization; the address is typed by them, never taken from a customer record, and limited to 50 a day.
   const NOT_PROSPECT_FACING = new Set([
+    'src/lib/crm/sales/team.ts',
     'src/lib/crm/core/notify.ts',
     'src/lib/ops.ts',
     'src/app/api/sales-enquiry/route.ts',
@@ -221,7 +223,7 @@ describe('tripwire: every server route that messages prospects uses the guard', 
     expect(senders.length).toBeGreaterThan(10);
     const prospectFacing = senders.map(rel).filter((f) => !NOT_PROSPECT_FACING.has(f)).sort();
     // A NEW sender must be classified: guard it, or add it to the list above with a reason.
-    expect(prospectFacing).toEqual(['src/app/api/client-acquisition/replies/[id]/respond/route.ts', 'src/app/api/proposal/route.ts', 'src/app/api/proposal/send-email/route.ts', 'src/app/api/send-email/route.ts', 'src/app/api/whatsapp/send/route.ts', 'src/lib/crm/automation/engine.ts', 'src/lib/crm/scheduling/notify.ts', 'src/lib/outreachSender.ts', 'src/lib/waCampaign.ts']);
+    expect(prospectFacing).toEqual(['src/app/api/client-acquisition/replies/[id]/respond/route.ts', 'src/app/api/proposal/route.ts', 'src/app/api/proposal/send-email/route.ts', 'src/app/api/send-email/route.ts', 'src/app/api/whatsapp/send/route.ts', 'src/lib/crm/automation/engine.ts', 'src/lib/crm/portal/staff.ts', 'src/lib/crm/sales/documents.ts', 'src/lib/crm/scheduling/notify.ts', 'src/lib/outreachSender.ts', 'src/lib/waCampaign.ts']);
     for (const f of prospectFacing) {
       const src = fs.readFileSync(path.resolve(ROOT, '..', f), 'utf8');
       expect(src, f).toMatch(/checkRecipient\(/);

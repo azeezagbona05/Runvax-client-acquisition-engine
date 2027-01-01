@@ -2,13 +2,13 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { ORG_CHANGED_EVENT } from '@/context/OrgContext';
 
-export async function api<T = Record<string, unknown>>(url: string, init?: { method: string; body?: unknown }): Promise<{ ok: true; j: T } | { ok: false; error: string }> {
+export async function api<T = Record<string, unknown>>(url: string, init?: { method: string; body?: unknown }): Promise<{ ok: true; j: T } | { ok: false; error: string; code?: string }> {
   try {
     const r = await fetch(url, init ? { method: init.method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(init.body ?? {}) } : { cache: 'no-store' });
-    const j = (await r.json().catch(() => ({}))) as T & { error?: string };
+    const j = (await r.json().catch(() => ({}))) as T & { error?: string; code?: string };
     if (r.status === 401) return { ok: false, error: 'Please sign in to use the CRM.' };
     if (r.status === 404 && (j as { error?: string }).error === 'Not found') return { ok: false, error: 'The CRM is not switched on for this account yet.' };
-    return r.ok ? { ok: true, j } : { ok: false, error: j.error ?? 'That did not work.' };
+    return r.ok ? { ok: true, j } : { ok: false, error: j.error ?? 'That did not work.', code: j.code };
   } catch { return { ok: false, error: 'Could not reach the server.' }; }
 }
 

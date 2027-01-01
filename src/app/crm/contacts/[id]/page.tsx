@@ -15,6 +15,8 @@ import Reach from '@/components/crm/Reach';
 import Deals, { type Deal } from '@/components/crm/Deals';
 import Suggestions, { type Suggestion } from '@/components/crm/Suggestions';
 import Qualification, { type LeadFit } from '@/components/crm/Qualification';
+import CustomerSales from '@/components/crm/sales/CustomerSales';
+import { useSalesOn } from '@/components/crm/sales/Flag';
 import { Card, Skeleton } from '@/components/acq/ui';
 
 interface Detail {
@@ -37,6 +39,7 @@ export default function ContactPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const { active } = useOrg();
+  const salesOn = useSalesOn();
   const { data, error, reload } = useApi<Detail>(`/api/crm-core/contacts/${id}`);
   const { members, name } = useMembers();
   const [view, setView] = useState<'history' | 'details'>('history');
@@ -74,6 +77,7 @@ export default function ContactPage() {
           <ContactChoices choices={data.choices} save={(channel, optedOut) => void act(`/api/crm-core/contacts/${id}/optout`, 'POST', { channel, optedOut })} />
           <Identities contactId={c.id} rows={c.identities} act={act} />
           <Deals rows={data.opportunities} add={`/crm/pipeline?contact=${c.id}`} />
+          {salesOn && <CustomerSales contactId={c.id} email={c.email} />}
           <Companies contactId={c.id} links={c.companies} done={reload} />
           <Card title={`Enquiries (${c.leads.length})`}>
             {c.leads.length === 0 ? <p className="acq-sub">No enquiries.</p> : c.leads.map((l) => (

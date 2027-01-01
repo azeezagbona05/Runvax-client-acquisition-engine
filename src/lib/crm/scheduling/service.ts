@@ -1,7 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import type { Role } from '@/lib/org/roles';
-import { maySeeContact, CrmError, canSeeAll, logInteraction, phoneMatches, type Actor } from '../core/service';
+import { assignedToThem, maySeeContact, CrmError, canSeeAll, logInteraction, phoneMatches, type Actor } from '../core/service';
 import { cleanText } from '../core/normalize';
 import { computeSlots, type Slot } from './slots';
 import { wallOf, dateKey, parseDateKey } from './time';
@@ -275,8 +275,8 @@ type Owned = { id: string; contactId: string; staffId: string | null };
  * their own diary, what belongs to a customer or enquiry of theirs, and what belongs to nobody (a diary not linked to a current member, for an unassigned customer).
  */
 export async function changeable(a: Actor, rows: Owned[]): Promise<Set<string>> {
+  if (a.role === 'viewer' || !rows.length) return new Set();
   if (canSeeAll(a)) return new Set(rows.map((r) => r.id));
-  if (a.role !== 'agent' || !rows.length) return new Set();
   const [staff, contacts] = await Promise.all([
     prisma.crmStaff.findMany({ where: { orgId: a.orgId, userId: { not: null }, id: { in: Array.from(new Set(rows.map((r) => r.staffId).filter((x): x is string => !!x))) } }, select: { id: true, userId: true } }),
     prisma.crmContact.findMany({ where: { orgId: a.orgId, id: { in: Array.from(new Set(rows.map((r) => r.contactId))) } }, select: { id: true, assigneeId: true, leads: { where: { assigneeId: a.userId, deletedAt: null }, select: { id: true }, take: 1 } } }),
@@ -303,7 +303,7 @@ export async function getAppointment(a: Actor, id: string) {
     appt.staffId ? prisma.crmStaff.findFirst({ where: { id: appt.staffId, orgId: a.orgId }, select: { name: true } }) : null,
     appt.locationId ? prisma.crmLocation.findFirst({ where: { id: appt.locationId, orgId: a.orgId }, select: { name: true } }) : null,
     prisma.crmInteraction.findMany({ where: { orgId: a.orgId, refType: 'appointment', refId: appt.id }, orderBy: { occurredAt: 'desc' }, take: 30, select: { id: true, kind: true, summary: true, occurredAt: true, actorId: true } }),
-    appt.chatId ? prisma.crmConversation.findFirst({ where: { orgId: a.orgId, chatId: appt.chatId, ...(all ? {} : { OR: [{ assigneeId: null }, { assigneeId: a.userId }, { takeoverBy: a.userId }] }) }, select: { id: true } }) : null,
+    appt.chatId ? prisma.crmConversation.findFirst({ where: { orgId: a.orgId, chatId: appt.chatId, ...(all ? {} : { OR: [...assignedToThem(a), { takeoverBy: a.userId }] }) }, select: { id: true } }) : null,
   ]);
   const mayOpen = !!contact && (await maySeeContact(a, contact.id));
   return { appointment: { ...appt, contact, staffName: staff?.name ?? null, locationName: location?.name ?? null }, history: mayOpen ? history : [], conversationId: conversation?.id ?? null, canOpenContact: mayOpen, canChange: (await changeable(a, [appt])).has(appt.id) };

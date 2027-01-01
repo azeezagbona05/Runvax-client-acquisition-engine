@@ -9,7 +9,7 @@ export const GET = (req: NextRequest, { params }: { params: { id: string } }) =>
 
 /** { action: confirm | cancel (reason?) | reschedule (start, staffId?) | schedule (serviceId, staffId, start: gives a request its time) | notes (notes) | complete | no_show } */
 export const PATCH = (req: NextRequest, { params }: { params: { id: string } }) => crmRoute(req, 'agent', async (a) => {
-  const b = await body(req); const ctx: BookCtx = { orgId: a.orgId, userId: a.userId, role: a.role, source: 'manual', byStaff: true };
+  const b = await body(req); const ctx: BookCtx = { ...a, source: 'manual', byStaff: true };
   await assertMayChange(a, params.id);
   let r;
   switch (b.action) {

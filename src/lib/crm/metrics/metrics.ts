@@ -1,6 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
-import { visibleContacts, type Actor, canSeeAll, CrmError } from '../core/service';
+import { assignedToThem, visibleContacts, type Actor, canSeeAll, CrmError } from '../core/service';
 import { getSettings } from '../scheduling/service';
 import { opportunityScope } from '../core/pipeline';
 import { emailRows } from '../core/emails';
@@ -26,7 +26,7 @@ const unavailable = (id: string, label: string, reason: string): Metric => ({ id
 const pct = (id: string, label: string, num: number, den: number, prev?: number | null, note?: string): Metric => ({ id, label, value: rate(num, den), unit: 'percent', available: true, previous: prev, note: note ?? `${num} of ${den}`, ...(den === 0 ? { reason: 'No data in this period yet.' } : {}) });
 
 const contactVis = visibleContacts;
-const convVis = (a: Actor): Prisma.CrmConversationWhereInput => (canSeeAll(a) ? {} : { OR: [{ assigneeId: null }, { assigneeId: a.userId }, { takeoverBy: a.userId }] });
+const convVis = (a: Actor): Prisma.CrmConversationWhereInput => (canSeeAll(a) ? {} : { OR: [...assignedToThem(a), { takeoverBy: a.userId }] });
 const between = (f: Date, t: Date) => ({ gte: f, lt: t });
 
 async function periodCounts(a: Actor, from: Date, to: Date) {

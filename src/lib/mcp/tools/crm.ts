@@ -4,7 +4,7 @@ import { CONTACT_STATUSES, LEAD_STATUSES, normEmail, normPhone, PRIORITIES, QUAL
 import { createOpportunity, listOpportunities, opportunityFromLead, updateOpportunity } from '@/lib/crm/core/pipeline';
 import { contactProfile } from '@/lib/crm/core/profile';
 import { listContacts } from '@/lib/crm/core/queries';
-import { type Actor, contactTimeline, defaultCountry, leadWhere, listLeads, recordEnquiry, updateLead, visibleContacts } from '@/lib/crm/core/service';
+import { keepMine, type Actor, contactTimeline, defaultCountry, leadWhere, listLeads, recordEnquiry, updateLead, visibleContacts } from '@/lib/crm/core/service';
 import { createTask, listTasks, updateTask } from '@/lib/crm/core/tasks';
 import { ToolError } from '../errors';
 import { defineTool, type ToolContext } from '../registry';
@@ -59,6 +59,7 @@ async function addLead(ctx: ToolContext, l: NewLead, src: string) {
   if (l.phone && !normPhone(l.phone, await defaultCountry(orgId))) throw new ToolError('invalid_input', `"${l.phone}" is not a valid phone number. Nothing was saved.`);
   // quiet: an assistant adding a lead must not set off a "new lead" email to that person. A team member can start one from the CRM.
   const r = await recordEnquiry(orgId, { name, email: l.email, phone: l.phone, company: l.company, service: l.interest, summary: l.summary, priority: l.priority, tags: l.tags, source: src, actorId: userId, quiet: true });
+  if (r.createdContact || r.createdLead) await keepMine(ctx.actor, r.contactId, r.createdLead ? r.leadId : null);
   ctx.ref('lead', r.leadId); ctx.ref('customer', r.contactId);
   if (r.createdLead) await ctx.audit({ action: 'crm.lead.created', targetType: 'crm_lead', targetId: r.leadId, meta: { source: src } });
   return { result: r.createdLead ? 'created' as const : 'already_open' as const, lead_id: r.leadId, customer_id: r.contactId, new_customer: r.createdContact };

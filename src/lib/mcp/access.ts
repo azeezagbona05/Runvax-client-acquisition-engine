@@ -2,6 +2,7 @@ import { prisma } from '@/lib/prisma';
 import { orgRestriction } from '@/lib/business/entitlements';
 import { atLeast, isRole, type Role } from '@/lib/org/roles';
 import type { Actor } from '@/lib/crm/core/service';
+import { resolveAccess } from '@/lib/crm/sales/access';
 import { ToolError } from './errors';
 import type { Session } from './oauth/tokens';
 
@@ -26,5 +27,5 @@ export async function resolveActor(s: Session, asked: string | undefined, need: 
   if (!org) throw new ToolError('org_required', `Several organizations are connected. Ask the person which one, then pass organization_id: ${orgs.slice(0, 20).map((o) => `${o.name} (${o.id})`).join(', ')}.`);
   if (!atLeast(org.role, need.minRole)) throw new ToolError('forbidden', `The person's role in ${org.name} (${org.role}) does not allow this. It needs ${need.minRole} or above.`);
   if (need.write) { const why = await orgRestriction(org.id); if (why) throw new ToolError('plan_restricted', why); }
-  return { org, actor: { orgId: org.id, userId: s.userId, role: org.role } };
+  return { org, actor: { orgId: org.id, userId: s.userId, role: org.role, access: await resolveAccess(org.id, s.userId, org.role) } };
 }

@@ -111,6 +111,11 @@ const MIGRATIONS = [
   { dir: '62_growth_phase4', tables: ['GrowthPrompt', 'GrowthAiCheck', 'GrowthLink', 'GrowthSocialPost', 'GrowthCampaign', 'GrowthRun'], columns: [] },
   { dir: '63_growth_actions', tables: ['GrowthAction'], columns: [] },
   { dir: '64_site_connections', tables: ['SiteConnection', 'SitePublication'], columns: [] },
+  // 65 to 72 were applied on their own. Run these with --only=73,74,75,76
+  { dir: '73_crm_catalogue', tables: ['CrmSalesSettings', 'CrmRole', 'CrmTeamProfile', 'CrmTeamInvite', 'CrmUnit', 'CrmProductCategory', 'CrmProduct', 'CrmFile', 'CrmFileBlob'], columns: [] },
+  { dir: '74_crm_sales', tables: ['CrmSale', 'CrmSaleItem', 'CrmPayment', 'CrmInvoice', 'CrmReceipt'], columns: [] },
+  { dir: '75_crm_commissions', tables: ['CrmCommissionRule', 'CrmCommission'], columns: [] },
+  { dir: '76_crm_portal', tables: ['CrmPortalInvite', 'CrmPortalAccess', 'CrmPortalMessage'], columns: [] },
 ];
 // --only=54,55 limits the run to migrations whose directory starts with one of those numbers.
 const ONLY = (process.argv.find((a) => a.startsWith('--only=')) || '').slice(7).split(',').filter(Boolean);

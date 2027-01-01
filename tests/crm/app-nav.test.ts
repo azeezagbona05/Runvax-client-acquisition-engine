@@ -64,6 +64,17 @@ describe('the Campaign Studio submenu', () => {
   });
 });
 
+describe('the sales menu entries', () => {
+  const all = sections(true, { sales: true }), crm = all.find((s) => s.id === 'crm')!;
+  it('appear in the CRM only when switched on, and every address points at a real page', () => {
+    expect(crm.tabs.map((t) => t.label)).toEqual(['Overview', 'Leads', 'Contacts', 'Companies', 'Conversations', 'Appointments & Calendar', 'Tasks & Follow-ups', 'Sales Pipeline', 'Sales', 'Products & Services', 'Invoices & Receipts', 'Sales Team', 'Email Activity', 'Reports & Analytics', 'CRM Settings']);
+    for (const h of crm.tabs.flatMap((t) => [t.href, ...(t.also ?? []), ...(t.children ?? []).map((c) => c.href)])) expect(existsSync(`src/app${h}/page.tsx`), h).toBe(true);
+  });
+  it('know their own pages', () => {
+    for (const [p, l] of [['/crm/sales/abc', 'Sales'], ['/crm/sales/new', 'Sales'], ['/crm/receipts/abc', 'Invoices & Receipts'], ['/crm/payments', 'Invoices & Receipts'], ['/crm/commission', 'Sales Team'], ['/crm/reports/sales', 'Reports & Analytics'], ['/crm/config/documents', 'CRM Settings']]) expect(locate(all, p)?.tab?.label, p).toBe(l);
+  });
+});
+
 describe('the CRM submenu', () => {
   it('lists the sections that have a working screen, in order', () => {
     expect(on.find((s) => s.id === 'crm')!.tabs.map((t) => t.label)).toEqual(['Overview', 'Leads', 'Contacts', 'Companies', 'Conversations', 'Appointments & Calendar', 'Tasks & Follow-ups', 'Sales Pipeline', 'Email Activity', 'Reports & Analytics', 'CRM Settings']);

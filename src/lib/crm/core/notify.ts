@@ -15,6 +15,8 @@ export const NOTICE_KINDS = {
   appointment: 'A customer asks for or books an appointment',
   task_due: 'A task of mine is due',
   automation: 'An automation is set to tell me',
+  sale: 'Something happens to a sale of mine: confirmed, paid or overdue',
+  portal: 'A customer writes to us in the portal',
 } as const;
 export type NoticeKind = keyof typeof NOTICE_KINDS;
 const KINDS = Object.keys(NOTICE_KINDS) as NoticeKind[];

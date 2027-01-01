@@ -3,13 +3,13 @@ import { contactChoices } from '../automation/service';
 import { prisma } from '@/lib/prisma';
 import { answersIn, suggestFit } from './qualification';
 import { suggestionsFor } from './suggestions';
-import { type Actor, canSeeAll, contactTimeline } from './service';
+import { assignedToThem, type Actor, canSeeAll, contactTimeline } from './service';
 
 /** Everything about one customer on one screen. contactTimeline does the access check; what follows is only read once it has passed. */
 export async function contactProfile(a: Actor, contactId: string) {
   const base = await contactTimeline(a, contactId);
   const where = { orgId: a.orgId, contactId };
-  const conv = canSeeAll(a) ? {} : { OR: [{ assigneeId: null }, { assigneeId: a.userId }, { takeoverBy: a.userId }] };
+  const conv = canSeeAll(a) ? {} : { OR: [...assignedToThem(a), { takeoverBy: a.userId }] };
   const [appointments, conversations, tasks, emails, followUps, opportunities, suggestions, fit, choices] = await Promise.all([
     prisma.crmAppointment.findMany({ where, orderBy: [{ startsAt: 'desc' }], take: 50, select: { id: true, serviceName: true, startsAt: true, status: true } }),
     prisma.crmConversation.findMany({ where: { AND: [where, conv] }, orderBy: { lastMessageAt: 'desc' }, take: 50, select: { id: true, channel: true, agentName: true, status: true, lastMessageAt: true, handoffAt: true } }),

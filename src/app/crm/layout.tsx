@@ -8,6 +8,8 @@ import AcqShell from '@/components/acq/AcqShell';
 import { OrgProvider } from '@/context/OrgContext';
 import Labels from '@/components/crm/Labels';
 import { crmCoreEnabled } from '@/lib/crm/core/flag';
+import { crmSalesEnabled } from '@/lib/crm/sales/flag';
+import { SalesFlag } from '@/components/crm/sales/Flag';
 
 export const metadata: Metadata = { title: 'CRM', robots: { index: false, follow: false } };
 
@@ -16,7 +18,7 @@ export default function CrmLayout({ children }: { children: ReactNode }) {
   return (
     <OrgProvider>
       <AcqProvider>
-        <AcqShell crm={crmCoreEnabled()} whatsapp={whatsappStudioEnabled()}><div className="crm"><Labels>{children}</Labels></div></AcqShell>
+        <AcqShell crm={crmCoreEnabled()} sales={crmSalesEnabled()} whatsapp={whatsappStudioEnabled()}><div className="crm"><SalesFlag on={crmSalesEnabled()}><Labels>{children}</Labels></SalesFlag></div></AcqShell>
       </AcqProvider>
     </OrgProvider>
   );

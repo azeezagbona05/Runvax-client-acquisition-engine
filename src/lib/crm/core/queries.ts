@@ -5,7 +5,7 @@ import { atLeast } from '@/lib/org/roles';
 import { contactByIdentity } from './identities';
 import { notify, notifyAssigned } from './notify';
 import { todayBounds } from './today';
-import { leadOrder, leadWhere, type LeadFilter, phoneMatches, identityMatches, visibleContacts, maySeeContact, defaultCountry, type Actor, CrmError, canWrite, canSeeAll, customDefs, recordEnquiry, resolveContact, linkCompany, logInteraction } from './service';
+import { keepMine, assignedToThem, mayAssignTo, leadOrder, leadWhere, type LeadFilter, phoneMatches, identityMatches, visibleContacts, maySeeContact, defaultCountry, type Actor, CrmError, canWrite, canSeeAll, customDefs, recordEnquiry, resolveContact, linkCompany, logInteraction } from './service';
 import {
   cleanText, cleanTags, normEmail, normPhone, normName, domainOf, validateCustom, fieldKey, toCsv, parseCsv, isContactStatus, isSource,
   FIELD_TYPES, FIELD_ENTITIES, OPEN_LEAD_STATUSES,
@@ -80,7 +80,7 @@ export async function updateContact(a: Actor, id: string, p: { name?: unknown; e
   if (p.phone !== undefined) { const n = normPhone(p.phone, await defaultCountry(a.orgId)); if (p.phone && !n) throw new CrmError(400, 'That phone number does not look right.'); data.phone = n ? String(p.phone).trim() : null; data.phoneNorm = n; }
   if (p.status !== undefined) { if (!isContactStatus(p.status)) throw new CrmError(400, 'Unknown status'); data.status = p.status as string; if (p.status === 'customer' && c.status !== 'customer' && !c.convertedAt) data.convertedAt = new Date(); }
   if (p.assigneeId !== undefined) {
-    if (p.assigneeId && !canSeeAll(a) && p.assigneeId !== a.userId) throw new CrmError(403, 'You can only assign to yourself.');
+    if (p.assigneeId && !mayAssignTo(a, String(p.assigneeId))) throw new CrmError(403, 'You can only assign to yourself.');
     if (p.assigneeId && !(await prisma.membership.findFirst({ where: { orgId: a.orgId, userId: String(p.assigneeId), status: 'active' }, select: { id: true } }))) throw new CrmError(400, 'That person is not in this organization.');
     data.assigneeId = p.assigneeId ? String(p.assigneeId) : null;
   }
@@ -123,6 +123,7 @@ export async function createContact(a: Actor, p: { name?: unknown; email?: unkno
   }
   const company = cleanText(p.company, 200);
   if (company) await linkCompany(a.orgId, contact.id, { name: company });
+  if (created) await keepMine(a, contact.id);
   return { id: contact.id, created };
 }
 
@@ -167,7 +168,7 @@ export async function getCompany(a: Actor, id: string) {
   if (!c) throw new CrmError(404, 'Company not found');
   const ids = c.contacts.map((x) => x.contactId);
   const where = { orgId: a.orgId, contactId: { in: ids } };
-  const conv = canSeeAll(a) ? {} : { OR: [{ assigneeId: null }, { assigneeId: a.userId }, { takeoverBy: a.userId }] };
+  const conv = canSeeAll(a) ? {} : { OR: [...assignedToThem(a), { takeoverBy: a.userId }] };
   const [activity, appointments, conversations, tasks] = ids.length ? await Promise.all([
     prisma.crmInteraction.findMany({ where, orderBy: { occurredAt: 'desc' }, take: 50 }),
     prisma.crmAppointment.findMany({ where, orderBy: { startsAt: 'desc' }, take: 50, select: { id: true, contactId: true, serviceName: true, startsAt: true, status: true } }),
@@ -188,7 +189,7 @@ export async function saveCompany(a: Actor, id: string | null, p: { name?: unkno
   let assignee: string | null | undefined;
   if (p.assigneeId !== undefined) {
     assignee = p.assigneeId ? String(p.assigneeId) : null;
-    if (assignee && !canSeeAll(a) && assignee !== a.userId) throw new CrmError(403, 'You can only assign to yourself.');
+    if (assignee && !mayAssignTo(a, String(assignee))) throw new CrmError(403, 'You can only assign to yourself.');
     if (assignee && !(await prisma.membership.findFirst({ where: { orgId: a.orgId, userId: assignee, status: 'active' }, select: { id: true } }))) throw new CrmError(400, 'That person is not in this organization.');
   }
   const data = {

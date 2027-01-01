@@ -1,3 +1,4 @@
+import { catalogueContext } from '@/lib/crm/sales/agentCatalogue';
 import { recordAgentAudit } from '@/lib/audit/service';
 import { generate, extractJson, hasProvider } from '@/lib/ai';
 import { prisma } from '@/lib/prisma';
@@ -68,7 +69,7 @@ export function needsHandoff(cfg: AssistantConfig, text: string): boolean {
 
 const ROLE_DEFAULT = 'You are the website assistant for the business. You talk to prospective customers.';
 /** Verified details and open conflicts found for this message (see knowledge/retrieval.ts). */
-export type KnowledgeDetails = Pick<Retrieved, 'facts' | 'uncertain'>;
+export type KnowledgeDetails = Pick<Retrieved, 'facts' | 'uncertain'> & { /** The business's own price list, when it chose to share it (see crm/sales/agentCatalogue.ts). */ prices?: string | null };
 function systemPrompt(cfg: AssistantConfig, excerpts: string[] = [], live = '', details: KnowledgeDetails = { facts: [], uncertain: [] }): string {
   const b = cfg.business; const has = (k: Parameters<typeof hasSkill>[1]) => hasSkill(cfg, k);
   const internal = cfg.template === 'internal';
@@ -85,6 +86,7 @@ function systemPrompt(cfg: AssistantConfig, excerpts: string[] = [], live = '', 
     has('qualify') && cfg.questions.length ? `Qualifying questions to work in, one at a time, never as a list: ${cfg.questions.map((q, i) => `${i + 1}. ${q}`).join(' | ')}` : '',
     has('qualify') && cfg.questions.length && !internal ? 'The JSON object may also include "answers": [{ "q": number of the qualifying question, "a": the visitor\'s answer in their own words }], only for questions the visitor has actually answered in this message.' : '',
     has('booking') ? (cfg.calendarUrl ? `Booking page you may share when they want to book: ${cfg.calendarUrl}. The booking page shows free times and sends the confirmation; you cannot see the calendar yourself, so never promise a specific time.` : 'There is no booking page yet: offer to have the team arrange a time.') : 'You cannot book appointments.',
+    details.prices ?? '',
     live,
     has('productSearch') ? `Recommend only products that appear in the excerpts, at most three at a time, with their real names${links.length ? `. You may link to product pages on ${cfg.shopUrl || b.url}` : ''}. Never invent a product, price, stock level or discount.` : '',
     has('leadCapture') && !internal ? 'Ask for their name and email (or phone) once they show real interest, and say the team will use them to follow up.' : 'Do not ask for contact details unless you are handing the conversation to a person.',
@@ -221,7 +223,8 @@ export async function handleChatMessage(agent: CustomAgent, channel: 'web' | 'te
   // Real calendar (CRM scheduling), only when set up: the assistant is told the genuinely free times and can pick one by code; the server books it.
   const known: Visitor = { ...((row?.visitor as Visitor | null) ?? {}), ...extractContact(text) };
   const bk: BookingContext | null = await bookingContext(agent, hasSkill(cfg, 'booking'), known, text, history.length, { chatId: row?.id ?? null, externalId, recent: history.slice(-8).map((m) => ({ r: m.r, t: m.t })) });
-  const out = await assistantReply(cfg, history, text, !!gate.ok, excerpts, bk?.prompt ?? '', { facts: kb?.facts ?? [], uncertain: kb?.uncertain ?? [] });
+  const prices = await catalogueContext(agent, text, history.slice(-8));
+  const out = await assistantReply(cfg, history, text, !!gate.ok, excerpts, bk?.prompt ?? '', { facts: kb?.facts ?? [], uncertain: kb?.uncertain ?? [], prices });
   const visitor: Visitor = { ...((row?.visitor as Visitor | null) ?? {}), ...Object.fromEntries(Object.entries(out.visitor).filter(([, x]) => x)) };
   if (out.answers.length) visitor.answers = mergeAnswers(visitor.answers, out.answers);
   const oops = (e: unknown) => { console.error('[crm-scheduling] booking failed:', e instanceof Error ? e.message.slice(0, 160) : 'error'); return 'Sorry, I could not complete that just now. The team will follow up with you.'; };
