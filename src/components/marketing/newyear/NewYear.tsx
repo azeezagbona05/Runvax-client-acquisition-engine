@@ -3,15 +3,16 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { isWeakDevice } from '@/lib/unveil/core';
-import { COVER_MS, liftNewYearCover, markNewYearSeen, newYearWaiting } from '@/lib/newyear/gate';
+import { COVER_MS, liftNewYearCover, newYearWaiting } from '@/lib/newyear/gate';
 import type { Scene } from '@/lib/newyear/scene';
+import { today } from '@/lib/newyear/today';
 import './newyear.css';
 
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 /** Nobody is held here: with no mouse, touch or key for this long after the number lands, the page opens by itself. */
 const IDLE_MS = 14000;
 
-/** "Welcome to 2027", met before the landing page on a first visit. The page itself is already there underneath. */
+/** "Welcome to 2027", met before the landing page each time it is opened. The page itself is already there underneath. */
 export default function NewYear() {
   const [open, setOpen] = useState(false);
   const [still, setStill] = useState(false);
@@ -43,7 +44,6 @@ export default function NewYear() {
   const leave = useCallback(() => {
     if (gone.current) return;
     gone.current = true;
-    markNewYearSeen();
     setLeaving(true);
     scene.current?.leave();
     window.setTimeout(() => { dialog.current?.close?.(); setOpen(false); }, scene.current ? 1150 : 260);
@@ -91,9 +91,10 @@ export default function NewYear() {
   }, [open, revealed, still, leave]);
 
   if (!open) return null;
+  const { date, line } = today();   // only ever drawn in the browser, so this is the visitor's own day
 
   return (
-    <dialog ref={dialog} tabIndex={-1} aria-labelledby="ny-title" aria-describedby="ny-line" onCancel={(e) => { e.preventDefault(); leave(); }}
+    <dialog ref={dialog} tabIndex={-1} aria-labelledby="ny-title" aria-describedby="ny-date ny-line" onCancel={(e) => { e.preventDefault(); leave(); }}
       onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) leave(); }}
       className={`ny${revealed ? ' is-on' : ''}${still ? ' is-still' : ''}${leaving ? ' is-leaving' : ''}`}>
       <canvas ref={canvas} className="ny-sky" aria-hidden="true" />
@@ -107,7 +108,8 @@ export default function NewYear() {
       </div>
       <h2 id="ny-title" className="ny-title"><span>Welcome to</span> <b className="ny-year">2027</b></h2>
       <div className="ny-foot">
-        <p id="ny-line" className="ny-line">Everything your business needs, powered by AI Agents.</p>
+        <p id="ny-date" className="ny-date">{date}</p>
+        <p id="ny-line" className="ny-line">{line}</p>
         <button type="button" className="ny-enter" onClick={leave}>Enter RUNVAX <ArrowRight size={18} aria-hidden="true" /></button>
       </div>
       {!still && <p className="ny-hint" aria-hidden="true">{touch ? 'Drag to stir the stars. Tap for fireworks.' : 'Move to stir the stars. Click for fireworks.'}</p>}
