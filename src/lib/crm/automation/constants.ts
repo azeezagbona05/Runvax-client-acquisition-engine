@@ -14,6 +14,9 @@ export const TRIGGERS: Record<string, { label: string; appointment: boolean; kin
   deal_stage_changed: { label: 'An opportunity is added in, or moved to, another stage', appointment: false, kinds: ['followup', 'email'] },
   deal_won: { label: 'An opportunity is won', appointment: false, kinds: ['followup', 'email'] },
   deal_lost: { label: 'An opportunity is lost', appointment: false, kinds: ['followup', 'email'] },
+  sale_confirmed: { label: 'A sale is confirmed', appointment: false, kinds: ['followup', 'email'] },
+  payment_received: { label: 'A payment is confirmed', appointment: false, kinds: ['followup', 'email'] },
+  invoice_overdue: { label: 'An invoice is overdue', appointment: false, kinds: ['followup', 'email'] },
   manual: { label: 'Started by hand on a contact', appointment: false, kinds: ['followup', 'email'] },
 };
 export const isTrigger = (v: unknown): v is string => typeof v === 'string' && v in TRIGGERS;

@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/prisma';
 import { auditOrg } from './audit';
 import { grantableRoles, isRole, rank, type Role } from './roles';
+import { missingTable } from '@/lib/crm/sales/access';
 
 export type MemberResult = { ok: true } | { ok: false; code: 'NOT_FOUND' | 'FORBIDDEN' | 'LAST_OWNER' | 'INVALID_ROLE' | 'INVALID_HEIR'; message: string };
 const no = (code: Extract<MemberResult, { ok: false }>['code'], message: string): MemberResult => ({ ok: false, code, message });
@@ -19,7 +20,7 @@ async function activeOwners(tx: Pick<typeof prisma, 'membership'>, orgId: string
 }
 
 /** Change a member's role. Actors can't grant above themselves, can't touch someone ranked above them, and an org can never lose its last owner. */
-export async function changeMemberRole(a: { orgId: string; actorId: string; actorRole: Role; targetUserId: string; role: string }): Promise<MemberResult> {
+export async function changeMemberRole(a: { orgId: string; actorId: string; actorRole: Role; targetUserId: string; role: string; /** Their role on the sales screens. Leaving it out clears any they had, so an earlier one never outlives a change of role. */ salesRole?: { key: string | null; name: string } }): Promise<MemberResult> {
   if (!isRole(a.role)) return no('INVALID_ROLE', 'Unknown role.');
   const newRole = a.role;
   if (!grantableRoles(a.actorRole).includes(newRole)) return no('FORBIDDEN', 'You cannot grant that role.');
@@ -29,14 +30,25 @@ export async function changeMemberRole(a: { orgId: string; actorId: string; acto
     if (!m || !isRole(m.role)) return no('NOT_FOUND', 'Member not found.');
     if (rank(m.role) > rank(a.actorRole)) return no('FORBIDDEN', 'You cannot change a member with a higher role.');
     if (m.role === 'owner' && newRole !== 'owner' && (await activeOwners(tx, a.orgId)) <= 1) return no('LAST_OWNER', 'An organization must keep at least one owner.');
-    if (m.role === newRole) return { ok: true } as const;
-    await tx.membership.update({ where: { id: m.id }, data: { role: newRole } });
-    await auditOrg(tx, { orgId: a.orgId, actorType: 'user', actorId: a.actorId, action: 'member.role_changed', targetType: 'user', targetId: a.targetUserId, before: { role: m.role }, after: { role: newRole } });
+    const sales = await setSalesRole(tx, a.orgId, a.targetUserId, a.salesRole?.key ?? null, m.role !== newRole || a.salesRole !== undefined);
+    if (m.role === newRole && !sales) return { ok: true } as const;
+    if (m.role !== newRole) await tx.membership.update({ where: { id: m.id }, data: { role: newRole } });
+    await auditOrg(tx, { orgId: a.orgId, actorType: 'user', actorId: a.actorId, action: 'member.role_changed', targetType: 'user', targetId: a.targetUserId, before: { role: m.role, ...(sales ? { salesRole: sales.was } : {}) }, after: { role: newRole, ...(a.salesRole ? { salesRole: a.salesRole.name } : {}) } });
     return { ok: true } as const;
   });
 }
 
 type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
+/** Returns what they had when it changed. Before the sales tables exist there is nothing to change. */
+async function setSalesRole(tx: Tx, orgId: string, userId: string, key: string | null, change: boolean): Promise<{ was: string | null } | null> {
+  if (!change) return null;
+  try {
+    const p = await tx.crmTeamProfile.findUnique({ where: { orgId_userId: { orgId, userId } }, select: { roleKey: true } });
+    if ((p?.roleKey ?? null) === key) return null;
+    await tx.crmTeamProfile.upsert({ where: { orgId_userId: { orgId, userId } }, create: { orgId, userId, roleKey: key }, update: { roleKey: key } });
+    return { was: p?.roleKey ?? null };
+  } catch (e) { if (missingTable(e)) return null; throw e; }
+}
 /**
  * Hand over what someone was working on: to `to`, or to nobody, so the whole team can see it. Closed enquiries, deals and finished tasks keep their name on
  * them, so history and past results stay true. Nothing may stay with a person who has left: agents could not see it, and new enquiries would follow it.
@@ -60,6 +72,13 @@ export async function handOverWork(tx: Tx, orgId: string, from: string, to: stri
   // The campaign contacts screen has its own owners and tasks.
   if (to) await tx.leadAssignment.updateMany({ where: mine, data: { assigneeId: to } }); else await tx.leadAssignment.deleteMany({ where: mine });
   await tx.crmTask.updateMany({ where: { ...mine, doneAt: null }, data });
+  // Sales that are not agreed yet go with the work. Agreed ones keep the name of whoever made them: results and commission stay true.
+  try {
+    await tx.crmSale.updateMany({ where: { orgId, salespersonId: from, status: { in: ['draft', 'pending'] } }, data: { salespersonId: to } });
+    await tx.crmTeamProfile.deleteMany({ where: { orgId, userId: from } });
+    await tx.crmTeamProfile.updateMany({ where: { orgId, reportsToId: from }, data: { reportsToId: null } });
+    await tx.crmCommissionRule.updateMany({ where: { orgId, userId: from }, data: { active: false } });
+  } catch (e) { if (!missingTable(e)) throw e; }
   return n;
 }
 

@@ -6,7 +6,7 @@ import path from 'node:path';
 const GROWTH_ADMIN = String.raw`from '@\/lib\/growth\/api'[\s\S]*\badminRoute\(`;
 
 export const GUARDS = {
-  user: new RegExp(String.raw`requireOrg|crmRoute|studioRoute|listContext|requireVerifiedUser|requireUser|requireCampaignUser|requireCampaignSender|requireCrm|requireFeature|requireAcquisitionAccess|requireContentAccess|requireActivityAccess|getServerSession|getToken\(|checkAndIncrementAI|checkAndIncrementSearch|` + GROWTH_ADMIN),
+  user: new RegExp(String.raw`requireOrg|crmRoute|salesRoute|portalRoute|portalUser|studioRoute|listContext|requireVerifiedUser|requireUser|requireCampaignUser|requireCampaignSender|requireCrm|requireFeature|requireAcquisitionAccess|requireContentAccess|requireActivityAccess|getServerSession|getToken\(|checkAndIncrementAI|checkAndIncrementSearch|` + GROWTH_ADMIN),
   admin: new RegExp(String.raw`requireAdmin|isAdminSession|adminTokenValid|requireAcquisitionAccess|` + GROWTH_ADMIN),
   cron: /guardCron/,
   signature: /verifyWebhookSignature|signatureOk|timingSafeEqual|verifyMcpToken|x-hub-signature/i,

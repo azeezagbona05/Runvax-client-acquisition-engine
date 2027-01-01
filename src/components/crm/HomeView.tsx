@@ -8,6 +8,8 @@ import { Card, EmptyState, Skeleton } from '@/components/acq/ui';
 import { money } from '@/components/crm/money';
 import { useTerms } from '@/components/crm/Labels';
 import { useOrg } from '@/context/OrgContext';
+import { HomeSales } from '@/components/crm/sales/CustomerSales';
+import { useSalesOn } from '@/components/crm/sales/Flag';
 import FirstCustomer from '@/components/crm/FirstCustomer';
 import type { Guide } from '@/lib/crm/core/firstCustomer';
 import type { Terms } from '@/lib/crm/metrics/terms';
@@ -26,7 +28,7 @@ export interface HomeData {
 export interface HomeInitial { stamp: string; orgId: string; first: string; data: HomeData; terms: Terms; source: Record<string, string>; guide?: Guide }
 
 const RANGES: [string, string][] = [['today', 'Today'], ['7d', 'Last 7 days'], ['30d', 'Last 30 days'], ['90d', 'Last 90 days'], ['month', 'This month'], ['last_month', 'Last month']];
-const ACTIVITY: Record<string, string> = { note: 'Note', call: 'Call', email: 'Email', chat: 'Conversation', appointment: 'Appointment', follow_up: 'Follow-up', automation: 'Email sent', reply: 'Reply', optout: 'Message preference', task: 'Task', status_change: 'Status', merge: 'Records merged', system: 'Activity', enquiry: 'Enquiry' };
+const ACTIVITY: Record<string, string> = { note: 'Note', call: 'Call', email: 'Email', chat: 'Conversation', appointment: 'Appointment', follow_up: 'Follow-up', automation: 'Email sent', reply: 'Reply', message: 'Message', optout: 'Message preference', task: 'Task', status_change: 'Status', merge: 'Records merged', system: 'Activity', enquiry: 'Enquiry' };
 const greeting = (h: number) => (h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening');
 
 function Kpi({ label, m, href, hint, local }: { label: string; m: Metric; href: string; hint: string; local: boolean }) {
@@ -54,6 +56,7 @@ function Trend({ days }: { days: { date: string; count: number }[] }) {
 
 export default function HomeView({ initial }: { initial?: HomeInitial }) {
   const [range, setRange] = useState('30d');
+  const salesOn = useSalesOn();
   const { data: session } = useSession();
   const { active } = useOrg();
   const loadedTerms = useTerms();
@@ -105,6 +108,7 @@ export default function HomeView({ initial }: { initial?: HomeInitial }) {
               </Card>
             </div>
             <div style={{ display: 'grid', gap: 16, gridTemplateColumns: 'minmax(0, 1fr)' }}>
+            {salesOn && <HomeSales />}
             <Card title="How you are doing">
               <Trend days={d.performance.leadsPerDay} />
               <ul className="crm-list" style={{ marginTop: 10 }}>

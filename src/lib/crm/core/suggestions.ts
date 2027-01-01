@@ -3,7 +3,7 @@
  * Nothing happens until a person accepts one (it becomes a task) or dismisses it. No AI and no scoring is involved.
  */
 import { prisma } from '@/lib/prisma';
-import { type Actor, canSeeAll, canWrite, CrmError, maySeeContact } from './service';
+import { assignedToThem, type Actor, canSeeAll, canWrite, CrmError, maySeeContact } from './service';
 import { opportunityScope } from './pipeline';
 import { createTask } from './tasks';
 import { OPEN_LEAD_STATUSES } from './normalize';
@@ -14,7 +14,7 @@ const DAY = 86_400_000, SHOW = 3;
 
 async function work(a: Actor, contactId: string, now: Date): Promise<Suggestion[]> {
   const where = { orgId: a.orgId, contactId };
-  const conv = canSeeAll(a) ? {} : { OR: [{ assigneeId: null }, { assigneeId: a.userId }, { takeoverBy: a.userId }] };
+  const conv = canSeeAll(a) ? {} : { OR: [...assignedToThem(a), { takeoverBy: a.userId }] };
   const [tz, chats, appts, leads, deals, reply] = await Promise.all([
     getSettings(a.orgId).then((s) => s.timezone),
     prisma.crmConversation.findMany({ where: { AND: [where, conv, { status: 'open' }] }, orderBy: { lastMessageAt: 'desc' }, take: 5 }),

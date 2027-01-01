@@ -6,6 +6,7 @@ import { atLeast } from '@/lib/org/roles';
 import { listMembers } from '@/lib/org/members';
 import type { HomeInitial } from '@/components/crm/HomeView';
 import type { LeadsInitial } from '@/components/crm/LeadsView';
+import { resolveAccess } from '../sales/access';
 import { crmCoreEnabled } from './flag';
 import { firstCustomerGuide } from './firstCustomer';
 import { overview } from './overview';
@@ -22,7 +23,7 @@ async function read<T>(load: (a: Actor, req: NextRequest) => Promise<T>): Promis
   try {
     const g = await requireOrg(req, { minRole: 'viewer' });
     if (!g.ok) return undefined;
-    return await load({ orgId: g.ctx.orgId, userId: g.ctx.userId, role: g.ctx.role }, req);
+    return await load({ orgId: g.ctx.orgId, userId: g.ctx.userId, role: g.ctx.role, access: await resolveAccess(g.ctx.orgId, g.ctx.userId, g.ctx.role) }, req);
   } catch (e) {
     console.error('[crm-first-paint]', e instanceof Error ? e.message.slice(0, 200) : 'error');
     return undefined;

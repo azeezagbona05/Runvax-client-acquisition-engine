@@ -441,6 +441,8 @@ describe('static tripwire: no outreach entry point can open an external link ung
     'lib/outreachGate.ts', 'components/OutreachLink.tsx', 'lib/waMessage.ts',
     // A business's own public landing page: these are the BUSINESS's call / WhatsApp / email buttons that a VISITOR chooses to press. Inbound, not outreach.
     'components/studio/PageView.tsx',
+    // The customer portal: a signed-in CUSTOMER writing to or calling the business they buy from. Inbound, not outreach.
+    'app/portal/[access]/page.tsx',
   ]);
 
   it('no component calls window.open() directly, or renders a wa.me / mailto: href', () => {

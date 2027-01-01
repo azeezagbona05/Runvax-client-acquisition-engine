@@ -9,6 +9,8 @@ import { Timeline, type Event } from '@/components/crm/History';
 import { AddTask, TaskRows, type Task } from '@/components/crm/TaskList';
 import { money } from '@/components/crm/money';
 import LostReason from '@/components/crm/LostReason';
+import { DealSales } from '@/components/crm/sales/CustomerSales';
+import { useSalesOn } from '@/components/crm/sales/Flag';
 import { Card, Skeleton } from '@/components/acq/ui';
 
 interface Detail {
@@ -22,6 +24,7 @@ export default function OpportunityPage() {
   const router = useRouter();
   const { data, error, reload } = useApi<Detail>(`/api/crm-core/opportunities/${id}`);
   const { members, name } = useMembers();
+  const salesOn = useSalesOn();
   const [err, setErr] = useState(''), [losing, setLosing] = useState('');
   const [view, setView] = useState<'details' | 'history'>('details');
   if (!data) return error ? <Err msg={error} /> : <Skeleton h={160} />;
@@ -61,6 +64,7 @@ export default function OpportunityPage() {
               <div><button type="button" className="acq-btn acq-btn-sm acq-btn-danger" onClick={() => void remove()}>Remove</button></div>
             </div>
           </Card>
+          {salesOn && <DealSales id={o.id} won={o.status === 'won'} />}
           {data.stageTimes.length > 0 && <Card title="Time in each stage"><ul className="crm-list">{data.stageTimes.map((t, i) => <li key={i} className="crm-row"><div className="grow"><div style={{ fontWeight: 600 }}>{t.stage}</div><div className="acq-sub" style={{ fontSize: 13 }}>From {when(t.at)}</div></div><span>{t.days < 1 ? 'Less than a day' : `${t.days} day${t.days === 1 ? '' : 's'}`}</span></li>)}</ul></Card>}
         </div>
       </div>

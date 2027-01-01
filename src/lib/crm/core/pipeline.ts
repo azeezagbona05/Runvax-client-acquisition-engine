@@ -6,7 +6,7 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { atLeast } from '@/lib/org/roles';
-import { visibleContacts, type Actor, CrmError, canSeeAll, canWrite, logInteraction } from './service';
+import { mayAssignTo, assignedToThem, visibleContacts, type Actor, CrmError, canSeeAll, canWrite, logInteraction } from './service';
 import { cleanText, isSource, OPEN_LEAD_STATUSES } from './normalize';
 import { notifyAssigned } from './notify';
 import { todayBounds } from './today';
@@ -19,7 +19,7 @@ const MAX_PIPELINES = 10, MAX_STAGES = 15;
 const contactVis = visibleContacts;
 export const opportunityScope = (a: Actor): Prisma.CrmOpportunityWhereInput => ({
   orgId: a.orgId, deletedAt: null, contact: { deletedAt: null, ...contactVis(a) },
-  ...(canSeeAll(a) ? {} : { AND: [{ OR: [{ assigneeId: null }, { assigneeId: a.userId }] }] }),
+  ...(canSeeAll(a) ? {} : { AND: [{ OR: assignedToThem(a) }] }),
 });
 const manage = (a: Actor) => { if (!atLeast(a.role, 'manager')) throw new CrmError(403, 'Only managers and above can change pipelines.'); };
 const write = (a: Actor) => { if (!canWrite(a)) throw new CrmError(403, 'Your role is read-only.'); };
@@ -228,7 +228,7 @@ function date(v: unknown): Date | null {
 async function owner(a: Actor, v: unknown): Promise<string | null> {
   if (!v) return null;
   const id = String(v);
-  if (!canSeeAll(a) && id !== a.userId) throw new CrmError(403, 'You can only assign to yourself.');
+  if (!mayAssignTo(a, id)) throw new CrmError(403, 'You can only assign to yourself.');
   if (!(await prisma.membership.findFirst({ where: { orgId: a.orgId, userId: id, status: 'active' }, select: { id: true } }))) throw new CrmError(400, 'That person is not in this organization.');
   return id;
 }
@@ -314,7 +314,7 @@ export async function createOpportunity(a: Actor, p: OppInput): Promise<{ id: st
   });
   const o = made.o;
   if (!made.changeId) {
-    if (!canSeeAll(a) && o.assigneeId && o.assigneeId !== a.userId) throw new CrmError(409, 'A colleague already has an opportunity for this enquiry.');
+    if (o.assigneeId && !mayAssignTo(a, o.assigneeId)) throw new CrmError(409, 'A colleague already has an opportunity for this enquiry.');
     return { id: o.id, existed: true };
   }
   await logInteraction(prisma, { orgId: a.orgId, contactId: contact.id, leadId: o.leadId, kind: 'status_change', summary: `Opportunity added: ${title} (${stage.name})`, actorId: a.userId, refType: 'opportunity', refId: o.id });

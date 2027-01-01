@@ -1,6 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
-import { visibleContacts, type Actor, canSeeAll, canWrite, CrmError, logInteraction } from './service';
+import { mayAssignTo, visibleContacts, type Actor, canSeeAll, canWrite, CrmError, logInteraction } from './service';
 import { cleanText, isPriority } from './normalize';
 import { todayBounds } from './today';
 import { notifyAssigned } from './notify';
@@ -45,7 +45,7 @@ async function member(orgId: string, userId: string) {
 async function assignee(a: Actor, value: unknown): Promise<string | null> {
   if (!value) return null;
   const id = String(value);
-  if (!canSeeAll(a) && id !== a.userId) throw new CrmError(403, 'You can only assign to yourself.');
+  if (!mayAssignTo(a, id)) throw new CrmError(403, 'You can only assign to yourself.');
   if (!(await member(a.orgId, id))) throw new CrmError(400, 'That person is not in this organization.');
   return id;
 }

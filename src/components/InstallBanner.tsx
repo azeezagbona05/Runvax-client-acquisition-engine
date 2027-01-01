@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { privatePage } from '@/lib/privatePage';
 import { usePathname } from 'next/navigation';
 import { useAppPathname } from '@/lib/useAppPathname';
 import { Download, X, Share } from 'lucide-react';
@@ -69,7 +70,7 @@ export default function InstallBanner() {
   };
 
   // Never cover the sign-in or sign-up form: the banner would sit on top of the buttons on a phone.
-  if (!show || real === '/' || pathname.startsWith('/auth') || pathname.startsWith('/c/') || pathname.startsWith('/book/')) return null;
+  if (!show || real === '/' || pathname.startsWith('/auth') || pathname.startsWith('/c/') || pathname.startsWith('/book/') || privatePage(pathname)) return null;
 
   return (
     <div className="install-banner fixed z-[60] left-3 right-3 sm:left-auto sm:right-4 sm:max-w-sm"

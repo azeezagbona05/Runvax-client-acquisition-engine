@@ -22,9 +22,9 @@ export const isCategory = (c: unknown): c is Category => typeof c === 'string' &
 /** Categories a Manager may read ("operational" activity). Security, team, billing, developer and infrastructure are admin-only. */
 export const OPERATIONAL: readonly Category[] = ['prospecting', 'crm', 'campaigns', 'agents', 'visibility'];
 
-export const ACTORS = ['user', 'agent', 'automation', 'api', 'system', 'admin'] as const;
+export const ACTORS = ['user', 'agent', 'automation', 'api', 'system', 'admin', 'customer'] as const;
 export type ActorType = (typeof ACTORS)[number];
-export const ACTOR_LABEL: Record<ActorType, string> = { user: 'Team member', agent: 'AI agent', automation: 'Automation', api: 'API / integration', system: 'RUNVAX system', admin: 'RUNVAX support' };
+export const ACTOR_LABEL: Record<ActorType, string> = { user: 'Team member', agent: 'AI agent', automation: 'Automation', api: 'API / integration', system: 'RUNVAX system', admin: 'RUNVAX support', customer: 'Customer' };
 
 interface Def { category: Category; label: string }
 const d = (category: Category, label: string): Def => ({ category, label });
@@ -61,6 +61,16 @@ export const ACTIONS_CATALOG: Record<string, Def> = {
   'crm.automation.saved': d('crm', 'Saved an automation'), 'crm.automation.status': d('crm', 'Switched an automation on, off or archived it'), 'crm.automation.deleted': d('crm', 'Deleted an automation'), 'crm.automation.enrolled': d('crm', 'Added a contact to an automation'),
   'crm.automation.run_changed': d('crm', 'Paused, resumed or ended an automation for a contact'), 'crm.message.approved': d('crm', 'Approved an automated message'), 'crm.message.rejected': d('crm', 'Skipped an automated message'),
   'crm.suggestion.accepted': d('crm', 'Accepted a suggested next step'), 'crm.suggestion.dismissed': d('crm', 'Dismissed a suggested next step'), 'automation.action': d('crm', 'Automation did a step in the CRM'),
+  // CRM: products, sales, money, team roles and the customer portal
+  'crm.sales.settings': d('crm', 'Changed sales and document settings'), 'crm.unit.saved': d('crm', 'Saved a unit'), 'crm.product.created': d('crm', 'Added a product or service'), 'crm.product.updated': d('crm', 'Changed a product or service'),
+  'crm.file.added': d('crm', 'Added a file'), 'crm.file.shared': d('crm', 'Shared a file with a customer'), 'crm.file.unshared': d('crm', 'Stopped sharing a file'), 'crm.file.removed': d('crm', 'Removed a file'),
+  'crm.sale.created': d('crm', 'Recorded a sale'), 'crm.sale.updated': d('crm', 'Changed a sale'), 'crm.sale.status': d('crm', 'Changed the status of a sale'), 'crm.sale.cancelled': d('crm', 'Cancelled a sale'),
+  'crm.payment.recorded': d('crm', 'Recorded a payment'), 'crm.payment.confirmed': d('crm', 'Confirmed a payment'), 'crm.payment.rejected': d('crm', 'Rejected a payment'), 'crm.payment.refunded': d('crm', 'Refunded a payment'), 'crm.payment.reversed': d('crm', 'Reversed a payment'),
+  'crm.invoice.created': d('crm', 'Drafted an invoice'), 'crm.invoice.issued': d('crm', 'Issued an invoice'), 'crm.invoice.sent': d('crm', 'Sent an invoice'), 'crm.invoice.reminded': d('crm', 'Sent a payment reminder'), 'crm.invoice.due_changed': d('crm', 'Changed an invoice’s due date'), 'crm.invoice.cancelled': d('crm', 'Cancelled an invoice'),
+  'crm.receipt.issued': d('crm', 'Issued a receipt'), 'crm.receipt.sent': d('crm', 'Sent a receipt'), 'crm.sales.exported': d('crm', 'Exported sales figures'),
+  'crm.commission.rule': d('crm', 'Saved a commission rule'), 'crm.commission.approved': d('crm', 'Approved commission'), 'crm.commission.unapproved': d('crm', 'Undid a commission approval'), 'crm.commission.paid': d('crm', 'Marked commission as paid'),
+  'crm.role.saved': d('team', 'Saved a sales role'), 'crm.role.removed': d('team', 'Removed a sales role'), 'crm.team.reports_to': d('team', 'Changed who a team member reports to'),
+  'crm.portal.invited': d('crm', 'Invited a customer to the portal'), 'crm.portal.accepted': d('crm', 'Customer opened their portal account'), 'crm.portal.revoked': d('crm', 'Removed a customer’s portal access'), 'crm.portal.document_opened': d('crm', 'Customer opened a document in the portal'),
   // Campaigns & outreach
   'campaign.created': d('campaigns', 'Created a campaign'), 'campaign.updated': d('campaigns', 'Edited a campaign'), 'campaign.approved': d('campaigns', 'Approved a campaign'),
   'campaign.launched': d('campaigns', 'Launched a campaign'), 'campaign.deleted': d('campaigns', 'Deleted a campaign'), 'campaign.paused': d('campaigns', 'Paused a campaign'), 'campaign.resumed': d('campaigns', 'Resumed a campaign'), 'campaign.stopped': d('campaigns', 'Stopped a campaign'),

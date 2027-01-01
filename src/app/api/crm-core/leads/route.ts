@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { crmRoute, body, num } from '@/lib/crm/core/route';
 import { auditOrgUser } from '@/lib/audit/route';
-import { listLeads, recordEnquiry, bulkUpdateLeads, canWrite, CrmError } from '@/lib/crm/core/service';
+import { keepMine, listLeads, recordEnquiry, bulkUpdateLeads, canWrite, CrmError } from '@/lib/crm/core/service';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,6 +15,7 @@ export const GET = (req: NextRequest) => crmRoute(req, 'viewer', async (a) => {
 export const POST = (req: NextRequest) => crmRoute(req, 'agent', async (a) => {
   const b = await body(req);
   const r = await recordEnquiry(a.orgId, { name: b.name, email: b.email, phone: b.phone, company: b.company, service: b.service, summary: b.summary, priority: b.priority, tags: b.tags, source: typeof b.source === 'string' ? b.source : 'manual', actorId: a.userId });
+  if (r.createdContact || r.createdLead) await keepMine(a, r.contactId, r.createdLead ? r.leadId : null);
   if (r.createdLead) await auditOrgUser(req, a.orgId, a.userId, { action: 'crm.lead.created', targetType: 'crm_lead', targetId: r.leadId, meta: { source: typeof b.source === 'string' ? b.source : 'manual' } });
   return NextResponse.json(r, { status: r.createdLead ? 201 : 200 });
 });

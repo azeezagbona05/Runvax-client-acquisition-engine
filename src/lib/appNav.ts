@@ -7,7 +7,7 @@ export interface Section { id: string; group: string; label: string; href: strin
 
 const AC = '/client-acquisition';
 
-export function sections(crm: boolean, opts: { career?: boolean; whatsapp?: boolean } = {}): Section[] {
+export function sections(crm: boolean, opts: { career?: boolean; whatsapp?: boolean; /** Products, sales, invoices and the sales team. */ sales?: boolean } = {}): Section[] {
   return [
     { id: 'studio', group: 'Acquire customers', label: 'Campaign Studio', href: `${AC}/campaigns`, menu: true, tabs: [
       { label: 'Create campaign', href: `${AC}/automation` }, { label: 'Campaigns', href: `${AC}/campaigns` }, { label: 'Landing pages', href: `${AC}/campaign-studio` },
@@ -28,9 +28,15 @@ export function sections(crm: boolean, opts: { career?: boolean; whatsapp?: bool
       { label: 'Tasks & Follow-ups', href: '/crm/tasks', also: ['/crm/follow-ups', '/crm/automations'], children: [
         { label: 'Tasks', href: '/crm/tasks' }, { label: 'AI follow-ups', href: '/crm/follow-ups' }, { label: 'Email automations', href: '/crm/automations' }] },
       { label: 'Sales Pipeline', href: '/crm/pipeline', also: ['/crm/config/pipelines'] },
+      ...(opts.sales ? [
+        { label: 'Sales', href: '/crm/sales' },
+        { label: 'Products & Services', href: '/crm/products' },
+        { label: 'Invoices & Receipts', href: '/crm/invoices', also: ['/crm/payments', '/crm/receipts'], children: [{ label: 'Invoices', href: '/crm/invoices' }, { label: 'Payments', href: '/crm/payments' }, { label: 'Receipts', href: '/crm/receipts' }] },
+        { label: 'Sales Team', href: '/crm/team', also: ['/crm/commission'], children: [{ label: 'Team & roles', href: '/crm/team' }, { label: 'Commission', href: '/crm/commission' }] },
+      ] : []),
       { label: 'Email Activity', href: '/crm/email' },
-      { label: 'Reports & Analytics', href: '/crm/reports' },
-      { label: 'CRM Settings', href: '/crm/settings', also: ['/crm/config/fields', '/crm/config/business', '/crm/config/records', '/crm/notifications'] },
+      { label: 'Reports & Analytics', href: '/crm/reports', ...(opts.sales ? { children: [{ label: 'All reports', href: '/crm/reports' }, { label: 'Sales report', href: '/crm/reports/sales' }] } : {}) },
+      { label: 'CRM Settings', href: '/crm/settings', also: ['/crm/config/documents', '/crm/config/fields', '/crm/config/business', '/crm/config/records', '/crm/notifications'] },
     ] : [{ label: 'Contacts & team', href: `${AC}/crm` }, { label: 'Appointments', href: `${AC}/appointments` }] },
     { id: 'inbox', group: 'Convert customers', label: 'Inbox', href: `${AC}/inbox`, tabs: crm ? [{ label: 'Email replies', href: `${AC}/inbox` }, { label: 'Website & chat conversations', href: '/crm/conversations' }] : [] },
     { id: 'workforce', group: 'AI Workforce', label: 'Workforce Overview', href: `${AC}/agents/overview`, tabs: [] },

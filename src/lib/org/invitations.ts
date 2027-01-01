@@ -68,6 +68,7 @@ export async function acceptInvitation(a: { userId: string; token: string }): Pr
       const claimed = await tx.invitation.updateMany({ where: { id: inv.id, status: 'pending', expiresAt: { gt: new Date() } }, data: { status: 'accepted', pendingKey: null, acceptedByUserId: a.userId, acceptedAt: new Date() } });
       if (claimed.count !== 1) return fail('ALREADY_USED', 'This invitation was already used.');
       await tx.membership.upsert({ where: { orgId_userId: { orgId: inv.orgId, userId: a.userId } }, create: { orgId: inv.orgId, userId: a.userId, role, invitedById: inv.invitedById }, update: {} });
+      await (await import('@/lib/crm/sales/team')).applyInvite(tx, inv, a.userId);
       await auditOrg(tx, { orgId: inv.orgId, actorType: 'user', actorId: a.userId, action: 'invitation.accepted', targetType: 'invitation', targetId: inv.id, meta: { role } });
       return { ok: true, orgId: inv.orgId, role } as const;
     });

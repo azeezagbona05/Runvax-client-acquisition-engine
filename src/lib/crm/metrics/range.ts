@@ -1,7 +1,7 @@
 import { addDays, dateKey, parseDateKey, wallOf, wallToInstant } from '../scheduling/time';
 import { CrmError } from '../core/service';
 
-export const PRESETS = ['today', 'yesterday', '7d', '30d', '90d', 'month', 'last_month', 'custom'] as const;
+export const PRESETS = ['today', 'yesterday', '7d', '30d', '90d', 'month', 'last_month', 'week', 'quarter', 'year', 'custom'] as const;
 export interface Range { preset: string; from: Date; to: Date; prevFrom: Date; prevTo: Date; days: number; fromKey: string; toKey: string; tz: string }
 const MAX_DAYS = 366;
 type D = { y: number; m: number; d: number };
@@ -19,6 +19,9 @@ export function resolveRange(q: { preset?: unknown; from?: unknown; to?: unknown
     case '7d': first = addDays(today.y, today.m, today.d, -6); last = today; break;
     case '90d': first = addDays(today.y, today.m, today.d, -89); last = today; break;
     case 'month': first = { y: today.y, m: today.m, d: 1 }; last = today; break;
+    case 'week': first = addDays(today.y, today.m, today.d, -((w.weekday + 6) % 7)); last = today; break; // from Monday
+    case 'quarter': first = { y: today.y, m: today.m - ((today.m - 1) % 3), d: 1 }; last = today; break;
+    case 'year': first = { y: today.y, m: 1, d: 1 }; last = today; break;
     case 'last_month': { const f = addDays(today.y, today.m, 1, -1); first = { y: f.y, m: f.m, d: 1 }; last = f; break; }
     case 'custom': {
       const a = parseDateKey(q.from), b = parseDateKey(q.to);

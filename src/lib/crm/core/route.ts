@@ -3,6 +3,7 @@ import { requireOrg } from '@/lib/org/context';
 import type { Role } from '@/lib/org/roles';
 import { CrmError, type Actor } from './service';
 
+import { resolveAccess } from '../sales/access';
 import { crmCoreEnabled } from './flag';
 export { crmCoreEnabled };
 
@@ -11,9 +12,10 @@ export async function crmRoute(req: NextRequest, minRole: Role, fn: (a: Actor) =
   if (!crmCoreEnabled()) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   const g = await requireOrg(req, { minRole });
   if (!g.ok) return g.response;
-  try { return await fn({ orgId: g.ctx.orgId, userId: g.ctx.userId, role: g.ctx.role }); }
+  const { orgId, userId, role } = g.ctx;
+  try { return await fn({ orgId, userId, role, access: await resolveAccess(orgId, userId, role) }); }
   catch (e) {
-    if (e instanceof CrmError) return NextResponse.json({ error: e.message }, { status: e.status });
+    if (e instanceof CrmError) return NextResponse.json({ error: e.message, ...(e.code ? { code: e.code } : {}) }, { status: e.status });
     console.error('[crm-core]', e instanceof Error ? e.message.slice(0, 200) : 'error');
     return NextResponse.json({ error: 'Something went wrong.' }, { status: 500 });
   }

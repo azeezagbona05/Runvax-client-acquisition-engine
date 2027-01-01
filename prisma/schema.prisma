@@ -2327,6 +2327,23 @@ model Organization {
   crmSuggestionDecisions CrmSuggestionDecision[]
   crmSavedFilters CrmSavedFilter[]
   crmImports CrmImport[]
+  crmSalesSettings CrmSalesSettings?
+  crmRoles CrmRole[]
+  crmTeamProfiles CrmTeamProfile[]
+  crmTeamInvites CrmTeamInvite[]
+  crmUnits CrmUnit[]
+  crmProductCategories CrmProductCategory[]
+  crmProducts CrmProduct[]
+  crmFiles CrmFile[]
+  crmPortalInvites CrmPortalInvite[]
+  crmPortalAccess CrmPortalAccess[]
+  crmPortalMessages CrmPortalMessage[]
+  crmCommissionRules CrmCommissionRule[]
+  crmCommissions CrmCommission[]
+  crmSales CrmSale[]
+  crmPayments CrmPayment[]
+  crmInvoices CrmInvoice[]
+  crmReceipts CrmReceipt[]
 }
 
 model Membership {
@@ -4426,4 +4443,467 @@ model McpIdempotency {
 
   @@index([connectionId])
   @@index([expiresAt])
+}
+
+// ───── CRM sales: team roles, catalogue, files and document settings (migration 73) ────────────────────────────────
+// New tables only. Money is DECIMAL and is worked out in whole minor units (src/lib/crm/sales/money.ts), never in floating point.
+
+/// How an organization sells and what its invoices and receipts say. No row yet means the defaults.
+model CrmSalesSettings {
+  orgId               String       @id
+  org                 Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  currency            String       @db.VarChar(3)
+  businessName        String?      @db.VarChar(160)
+  address             String?      @db.VarChar(400)
+  email               String?      @db.VarChar(190)
+  phone               String?      @db.VarChar(40)
+  website             String?      @db.VarChar(255)
+  taxId               String?      @db.VarChar(60)
+  taxLabel            String       @default("Tax") @db.VarChar(20) // VAT, GST, Sales tax...
+  defaultTaxRate      Decimal?     @db.Decimal(6, 3)
+  logoFileId          String?      @db.VarChar(40)
+  salePrefix          String       @default("SAL-") @db.VarChar(12)
+  invoicePrefix       String       @default("INV-") @db.VarChar(12)
+  receiptPrefix       String       @default("RCP-") @db.VarChar(12)
+  paymentPrefix       String       @default("PAY-") @db.VarChar(12)
+  nextSale            Int          @default(1)
+  nextInvoice         Int          @default(1)
+  nextReceipt         Int          @default(1)
+  nextPayment         Int          @default(1)
+  numberPadding       Int          @default(5)
+  dueDays             Int          @default(14)
+  footer              String?      @db.VarChar(500)
+  paymentInstructions String?      @db.VarChar(1000)
+  paymentMethods      Json? // [{ key, label, active }]; null: the standard ones
+  autoReceipt         Boolean      @default(true) // a receipt is made by itself when a payment is confirmed
+  aiCatalogue         Boolean      @default(false) // the AI Receptionist may quote products and prices from the catalogue
+  strictAssignment    Boolean      @default(false) // people who do not see everything see only what is assigned to them, not unassigned records too
+  updatedById         String?      @db.VarChar(40)
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
+}
+
+/// A role the organization made: what its holder may do with sales, on top of a base role (viewer or agent) that governs the rest of the product.
+model CrmRole {
+  id          String       @id @default(cuid())
+  orgId       String
+  org         Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  name        String       @db.VarChar(60)
+  base        String       @default("agent") @db.VarChar(6) // agent | viewer
+  scope       String       @default("own") @db.VarChar(4) // own | team | all
+  permissions Json
+  createdById String?      @db.VarChar(40)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@unique([orgId, name])
+}
+
+/// A member's sales role and who they report to. No row: the defaults of their organization role.
+model CrmTeamProfile {
+  id          String       @id @default(cuid())
+  orgId       String
+  org         Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  userId      String       @db.VarChar(40)
+  roleKey     String?      @db.VarChar(40) // finance | team_lead | a CrmRole id
+  reportsToId String?      @db.VarChar(40)
+  updatedAt   DateTime     @updatedAt
+
+  @@unique([orgId, userId])
+  @@index([orgId, reportsToId])
+}
+
+/// The sales role somebody will have once they accept their invitation.
+model CrmTeamInvite {
+  invitationId String       @id @db.VarChar(40)
+  orgId        String
+  org          Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  roleKey      String?      @db.VarChar(40)
+  reportsToId  String?      @db.VarChar(40)
+  sentAt       DateTime?
+  createdAt    DateTime     @default(now())
+
+  @@index([orgId])
+}
+
+/// What things are sold by. Standard ones are copied in per organization, so renaming or adding one never affects anybody else.
+model CrmUnit {
+  id        String       @id @default(cuid())
+  orgId     String
+  org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  name      String       @db.VarChar(40)
+  decimals  Int          @default(0) // how finely it can be sold: 0 = whole units only, 3 = 0.001
+  standard  Boolean      @default(false)
+  active    Boolean      @default(true)
+  createdAt DateTime     @default(now())
+  products  CrmProduct[]
+
+  @@unique([orgId, name])
+}
+
+model CrmProductCategory {
+  id        String       @id @default(cuid())
+  orgId     String
+  org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  name      String       @db.VarChar(80)
+  createdAt DateTime     @default(now())
+  products  CrmProduct[]
+
+  @@unique([orgId, name])
+}
+
+/// Something the organization sells. Never deleted, only switched off: sales keep their own copy of the name, price and unit.
+/// Stock is not kept here. An inventory module can hang its own tables on productId without touching sales.
+model CrmProduct {
+  id           String              @id @default(cuid())
+  orgId        String
+  org          Organization        @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  name         String              @db.VarChar(200)
+  description  String?             @db.Text
+  sku          String?             @db.VarChar(64)
+  kind         String              @default("product") @db.VarChar(8) // product | service
+  categoryId   String?
+  category     CrmProductCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  unitId       String
+  unit         CrmUnit             @relation(fields: [unitId], references: [id], onDelete: Restrict)
+  price        Decimal             @db.Decimal(18, 4)
+  cost         Decimal?            @db.Decimal(18, 4) // only for people allowed to see cost prices
+  taxRate      Decimal?            @db.Decimal(6, 3) // null: the organization's usual rate
+  taxInclusive Boolean             @default(false)
+  imageFileId  String?             @db.VarChar(40)
+  active       Boolean             @default(true)
+  createdById  String?             @db.VarChar(40)
+  updatedById  String?             @db.VarChar(40)
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+
+  @@unique([orgId, sku])
+  @@index([orgId, active, name])
+  @@index([orgId, categoryId])
+}
+
+/// A file somebody uploaded to the CRM. The bytes live in CrmFileBlob so lists never load them. Served only through a permission check.
+model CrmFile {
+  id           String       @id @default(cuid())
+  orgId        String
+  org          Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  kind         String       @db.VarChar(10) // logo | product | sale | payment | customer
+  contactId    String?      @db.VarChar(40)
+  saleId       String?      @db.VarChar(40)
+  paymentId    String?      @db.VarChar(40)
+  name         String       @db.VarChar(200)
+  mime         String       @db.VarChar(100)
+  size         Int
+  shared       Boolean      @default(false) // the customer can see it in their portal
+  downloadable Boolean      @default(true) // off: the customer sees that it exists but cannot open it
+  uploadedById String?      @db.VarChar(40)
+  createdAt    DateTime     @default(now())
+  deletedAt    DateTime?
+  blob         CrmFileBlob?
+
+  @@index([orgId, contactId, deletedAt])
+  @@index([orgId, saleId])
+  @@index([orgId, paymentId])
+}
+
+model CrmFileBlob {
+  fileId String  @id
+  file   CrmFile @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  data   Bytes   @db.LongBlob
+}
+
+// ───── CRM sales and money (migration 74) ──────────────────────────────────────────────────────────────────────────
+// Financial records are never deleted: a sale is cancelled, a payment is reversed or refunded, and every document keeps what it said when it was made.
+// Organizations and sales are therefore protected (Restrict) while any of these exist.
+
+model CrmSale {
+  id              String        @id @default(cuid())
+  orgId           String
+  org             Organization  @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  number          String        @db.VarChar(30)
+  contactId       String?       @db.VarChar(40) // empty once the customer was erased for good: the financial record stays
+  customerName    String        @db.VarChar(200)
+  customerEmail   String?       @db.VarChar(190)
+  customerPhone   String?       @db.VarChar(40)
+  customerAddress String?       @db.VarChar(400)
+  companyId       String?       @db.VarChar(40)
+  companyName     String?       @db.VarChar(200)
+  opportunityId   String?       @db.VarChar(40)
+  leadId          String?       @db.VarChar(40)
+  salespersonId   String?       @db.VarChar(40)
+  saleDate        DateTime
+  status          String        @default("draft") @db.VarChar(10) // draft | pending | confirmed | cancelled
+  paymentStatus   String        @default("unpaid") @db.VarChar(14) // unpaid | partially_paid | paid | refunded: worked out from confirmed payments
+  currency        String        @db.VarChar(3)
+  subtotal        Decimal       @default(0) @db.Decimal(18, 3)
+  discountTotal   Decimal       @default(0) @db.Decimal(18, 3)
+  taxTotal        Decimal       @default(0) @db.Decimal(18, 3)
+  taxIncluded     Decimal       @default(0) @db.Decimal(18, 3) // the part of taxTotal that was already inside the prices
+  total           Decimal       @default(0) @db.Decimal(18, 3)
+  paid            Decimal       @default(0) @db.Decimal(18, 3) // confirmed payments less reversed ones
+  refunded        Decimal       @default(0) @db.Decimal(18, 3)
+  outstanding     Decimal       @default(0) @db.Decimal(18, 3)
+  notes           String?       @db.Text // for the team, never shown to the customer
+  customerNote    String?       @db.VarChar(1000) // printed on the invoice
+  commissionPlan  Json? // the commission rules in force when it was confirmed, so changing a rule never changes an earlier sale
+  idempotencyKey  String?       @db.VarChar(80)
+  createdById     String?       @db.VarChar(40)
+  updatedById     String?       @db.VarChar(40)
+  confirmedById   String?       @db.VarChar(40)
+  confirmedAt     DateTime?
+  cancelledById   String?       @db.VarChar(40)
+  cancelledAt     DateTime?
+  cancelReason    String?       @db.VarChar(300)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  items           CrmSaleItem[]
+  payments        CrmPayment[]
+  invoices        CrmInvoice[]
+  receipts        CrmReceipt[]
+
+  @@unique([orgId, number])
+  @@unique([orgId, idempotencyKey])
+  @@index([orgId, saleDate])
+  @@index([orgId, status, paymentStatus])
+  @@index([orgId, salespersonId, saleDate])
+  @@index([orgId, contactId])
+  @@index([opportunityId])
+}
+
+/// One line of a sale, with its own copy of what was sold. Changing the product later changes nothing here.
+model CrmSaleItem {
+  id            String   @id @default(cuid())
+  orgId         String   @db.VarChar(191)
+  saleId        String
+  sale          CrmSale  @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  position      Int      @default(0)
+  productId     String?  @db.VarChar(40) // empty for something typed in by hand
+  name          String   @db.VarChar(200)
+  description   String?  @db.VarChar(1000)
+  sku           String?  @db.VarChar(64)
+  kind          String   @default("product") @db.VarChar(8)
+  categoryId    String?  @db.VarChar(40)
+  categoryName  String?  @db.VarChar(80)
+  unitName      String   @db.VarChar(40)
+  unitDecimals  Int      @default(0)
+  quantity      Decimal  @db.Decimal(18, 4)
+  unitPrice     Decimal  @db.Decimal(18, 4)
+  unitCost      Decimal? @db.Decimal(18, 4)
+  discountType  String?  @db.VarChar(7) // percent | amount
+  discountValue Decimal? @db.Decimal(18, 3)
+  taxRate       Decimal  @default(0) @db.Decimal(6, 3)
+  taxInclusive  Boolean  @default(false)
+  gross         Decimal  @db.Decimal(18, 3)
+  discount      Decimal  @default(0) @db.Decimal(18, 3)
+  tax           Decimal  @default(0) @db.Decimal(18, 3)
+  total         Decimal  @db.Decimal(18, 3)
+
+  @@index([saleId, position])
+  @@index([orgId, productId])
+}
+
+/// Money that came in, or went back. Only a confirmed one counts.
+model CrmPayment {
+  id             String       @id @default(cuid())
+  orgId          String
+  org            Organization @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  saleId         String
+  sale           CrmSale      @relation(fields: [saleId], references: [id], onDelete: Restrict)
+  number         String       @db.VarChar(30)
+  kind           String       @default("payment") @db.VarChar(8) // payment | refund | reversal
+  ofPaymentId    String?      @db.VarChar(40) // the payment a refund or reversal belongs to
+  status         String       @default("recorded") @db.VarChar(9) // recorded | confirmed | rejected | reversed
+  amount         Decimal      @db.Decimal(18, 3) // always positive; the kind says which way it went
+  currency       String       @db.VarChar(3)
+  method         String       @db.VarChar(24)
+  methodLabel    String       @db.VarChar(40)
+  paidAt         DateTime
+  reference      String?      @db.VarChar(120) // the bank's or provider's own reference
+  externalKey    String?      @db.VarChar(160) // method + reference, so the same transfer cannot be entered twice
+  idempotencyKey String?      @db.VarChar(80)
+  notes          String?      @db.VarChar(1000)
+  recordedById   String?      @db.VarChar(40)
+  confirmedById  String?      @db.VarChar(40)
+  confirmedAt    DateTime?
+  rejectedById   String?      @db.VarChar(40)
+  rejectedAt     DateTime?
+  rejectReason   String?      @db.VarChar(300)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  receipt        CrmReceipt?
+
+  @@unique([orgId, number])
+  @@unique([orgId, idempotencyKey])
+  @@unique([orgId, externalKey])
+  @@index([orgId, status, confirmedAt])
+  @@index([saleId])
+  @@index([ofPaymentId])
+}
+
+model CrmInvoice {
+  id            String       @id @default(cuid())
+  orgId         String
+  org           Organization @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  saleId        String
+  sale          CrmSale      @relation(fields: [saleId], references: [id], onDelete: Restrict)
+  activeKey     String?      @unique @db.VarChar(40) // the sale id while this invoice is live: one live invoice per sale
+  number        String?      @db.VarChar(30) // given when it is issued, so drafts leave no gaps
+  status        String       @default("draft") @db.VarChar(9) // draft | issued | cancelled; paid and overdue are worked out
+  issuedAt      DateTime?
+  dueAt         DateTime?
+  total         Decimal      @default(0) @db.Decimal(18, 3)
+  currency      String       @db.VarChar(3)
+  snapshot      Json? // what it said on the day it was issued
+  sentAt        DateTime?
+  sentTo        String?      @db.VarChar(190)
+  remindedAt    DateTime?
+  reminders     Int          @default(0)
+  overdueAt     DateTime? // when automations were told it is late
+  createdById   String?      @db.VarChar(40)
+  issuedById    String?      @db.VarChar(40)
+  cancelledById String?      @db.VarChar(40)
+  cancelledAt   DateTime?
+  cancelReason  String?      @db.VarChar(300)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  @@unique([orgId, number])
+  @@index([orgId, status, dueAt])
+  @@index([saleId])
+}
+
+/// Proof of one payment, refund or reversal. Never changed after it is made.
+model CrmReceipt {
+  id         String       @id @default(cuid())
+  orgId      String
+  org        Organization @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  saleId     String
+  sale       CrmSale      @relation(fields: [saleId], references: [id], onDelete: Restrict)
+  paymentId  String       @unique
+  payment    CrmPayment   @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  number     String       @db.VarChar(30)
+  kind       String       @default("receipt") @db.VarChar(8) // receipt | refund | reversal
+  amount     Decimal      @db.Decimal(18, 3)
+  currency   String       @db.VarChar(3)
+  snapshot   Json
+  issuedById String?      @db.VarChar(40) // empty: made by itself when the payment was confirmed
+  issuedAt   DateTime     @default(now())
+  sentAt     DateTime?
+  sentTo     String?      @db.VarChar(190)
+
+  @@unique([orgId, number])
+  @@index([orgId, issuedAt])
+  @@index([saleId])
+}
+
+// ───── Commission (migration 75) ───────────────────────────────────────────────────────────────────────────────────
+
+/// How a salesperson earns. For each line the most specific active rule is used: person before product, product before category, then the general one.
+model CrmCommissionRule {
+  id          String          @id @default(cuid())
+  orgId       String
+  org         Organization    @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  name        String          @db.VarChar(80)
+  basis       String          @db.VarChar(9) // fixed | sale | collected
+  value       Decimal         @db.Decimal(18, 3) // an amount for fixed, a percentage for the others
+  earnedOn    String          @default("paid") @db.VarChar(9) // confirmed | paid: when fixed and sale commission is earned. Collected is earned with each payment.
+  userId      String?         @db.VarChar(40)
+  productId   String?         @db.VarChar(40)
+  categoryId  String?         @db.VarChar(40)
+  startsAt    DateTime?
+  endsAt      DateTime?
+  active      Boolean         @default(true)
+  createdById String?         @db.VarChar(40)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  earned      CrmCommission[]
+
+  @@index([orgId, active])
+}
+
+/// One amount earned (or taken back), with the sum that led to it. Calculating, approving and paying are separate steps.
+model CrmCommission {
+  id           String             @id @default(cuid())
+  orgId        String
+  org          Organization       @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  userId       String             @db.VarChar(40)
+  saleId       String             @db.VarChar(40)
+  paymentId    String?            @db.VarChar(40)
+  ruleId       String?
+  rule         CrmCommissionRule? @relation(fields: [ruleId], references: [id], onDelete: SetNull)
+  key          String             @db.VarChar(160) // why it exists; the same reason is never paid twice
+  amount       Decimal            @db.Decimal(18, 3) // negative when a refund or reversal takes some back
+  currency     String             @db.VarChar(3)
+  calc         Json
+  status       String             @default("earned") @db.VarChar(8) // earned | approved | paid | void
+  earnedAt     DateTime           @default(now())
+  approvedById String?            @db.VarChar(40)
+  approvedAt   DateTime?
+  paidById     String?            @db.VarChar(40)
+  paidAt       DateTime?
+  paidNote     String?            @db.VarChar(200)
+  voidReason   String?            @db.VarChar(200)
+
+  @@unique([orgId, key])
+  @@index([orgId, userId, earnedAt])
+  @@index([orgId, status])
+  @@index([saleId])
+}
+
+// ───── Customer portal (migration 76) ──────────────────────────────────────────────────────────────────────────────
+// A portal customer is an ordinary sign-in with no membership. What they can open hangs on CrmPortalAccess alone, one row per business.
+
+model CrmPortalInvite {
+  id          String       @id @default(cuid())
+  orgId       String
+  org         Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  contactId   String       @db.VarChar(40)
+  email       String       @db.VarChar(190)
+  tokenHash   String       @unique @db.Char(64)
+  liveKey     String?      @unique @db.VarChar(120) // org + contact while it can still be used
+  status      String       @default("pending") @db.VarChar(9) // pending | accepted | revoked; expired is worked out
+  expiresAt   DateTime
+  invitedById String?      @db.VarChar(40)
+  acceptedAt  DateTime?
+  createdAt   DateTime     @default(now())
+
+  @@index([orgId, contactId, createdAt])
+}
+
+model CrmPortalAccess {
+  id          String       @id @default(cuid())
+  orgId       String
+  org         Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  userId      String       @db.VarChar(40)
+  contactId   String       @db.VarChar(40)
+  status      String       @default("active") @db.VarChar(7) // active | revoked
+  invitedById String?      @db.VarChar(40)
+  lastSeenAt  DateTime?
+  revokedById String?      @db.VarChar(40)
+  revokedAt   DateTime?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@unique([orgId, userId])
+  @@index([userId, status])
+  @@index([orgId, contactId])
+}
+
+/// Written between a customer and the business in the portal, and the notices the portal shows.
+model CrmPortalMessage {
+  id         String       @id @default(cuid())
+  orgId      String
+  org        Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  contactId  String       @db.VarChar(40)
+  kind       String       @default("message") @db.VarChar(7) // message | notice
+  fromUserId String?      @db.VarChar(40)
+  fromStaff  Boolean      @default(false)
+  body       String       @db.Text
+  href       String?      @db.VarChar(200)
+  dedupeKey  String?      @db.VarChar(120)
+  readAt     DateTime?
+  createdAt  DateTime     @default(now())
+
+  @@unique([orgId, dedupeKey])
+  @@index([orgId, contactId, createdAt])
 }

@@ -8,7 +8,7 @@ import { checkAndIncrementAIForUser } from '@/lib/usage';
 import { openSecrets } from '@/lib/agents/store';
 import { sendMessage } from '@/lib/agents/telegram';
 import { crmCoreEnabled } from './flag';
-import { phoneMatches, maySeeContact, type Actor, CrmError, canSeeAll, canWrite, logInteraction, recordEnquiry } from './service';
+import { mayAssignTo, assignedToThem, phoneMatches, maySeeContact, type Actor, CrmError, canSeeAll, canWrite, logInteraction, recordEnquiry } from './service';
 import { cleanText } from './normalize';
 import { answersIn, keepAnswers, suggestFit } from './qualification';
 import { notify, notifyAssigned, whoFor } from './notify';
@@ -120,7 +120,7 @@ export async function syncChatToCrm(agent: CustomAgent, chat: Pick<CustomAgentCh
 
 // ── Staff side ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
-const visibleConv = (a: Actor): Prisma.CrmConversationWhereInput => (canSeeAll(a) ? {} : { OR: [{ assigneeId: null }, { assigneeId: a.userId }, { takeoverBy: a.userId }] });
+const visibleConv = (a: Actor): Prisma.CrmConversationWhereInput => (canSeeAll(a) ? {} : { OR: [...assignedToThem(a), { takeoverBy: a.userId }] });
 
 export interface ConvFilter { q?: string; status?: string; channel?: string; assignee?: string; from?: string; to?: string; limit?: number; offset?: number }
 
@@ -207,7 +207,7 @@ async function must(a: Actor) { if (!canWrite(a)) throw new CrmError(403, 'Your 
 export async function assignConversation(a: Actor, id: string, assigneeId: unknown) {
   await must(a); const c = await loadConv(a, id);
   const to = assigneeId ? String(assigneeId) : null;
-  if (to && !canSeeAll(a) && to !== a.userId) throw new CrmError(403, 'You can only assign to yourself.');
+  if (to && !mayAssignTo(a, to)) throw new CrmError(403, 'You can only assign to yourself.');
   if (to && !(await prisma.membership.findFirst({ where: { orgId: a.orgId, userId: to, status: 'active' }, select: { id: true } }))) throw new CrmError(400, 'That person is not in this organization.');
   await prisma.crmConversation.update({ where: { id: c.id }, data: { assigneeId: to } });
   if (to !== c.assigneeId) await notifyAssigned(a.orgId, to, a.userId, { id: `conversation:${c.id}`, label: `conversation with ${c.visitorLabel ?? 'a visitor'}`, href: `/crm/conversations/${c.id}` });

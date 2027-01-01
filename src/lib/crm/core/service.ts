@@ -5,26 +5,39 @@ import { todayBounds } from './today';
 import { contactByIdentity, moveIdentities } from './identities';
 import { notify, notifyAssigned } from './notify';
 import { keptOut } from './doNotContact';
+import type { Access } from '../sales/access';
 import {
   normEmail, normPhone, normName, cleanText, cleanTags, domainOf, validateCustom, isSource, isLeadStatus, isQualification, isPriority,
   OPEN_LEAD_STATUSES, type FieldDef,
 } from './normalize';
 
 /** Who is acting, inside which organization. Every query below is filtered by `orgId`: there is no way to read across organizations. */
-export interface Actor { orgId: string; userId: string; role: Role }
-export const canSeeAll = (a: Actor) => atLeast(a.role, 'manager');
+export interface Actor { orgId: string; userId: string; role: Role; /** Their sales role, resolved on the server. Without it the organization role alone decides. */ access?: Access }
+export const canSeeAll = (a: Actor) => (a.access ? a.access.scope === 'all' : atLeast(a.role, 'manager'));
+/** Whose records someone who does not see everything works with: their own and, for a team lead, their team's. */
+export const teamOf = (a: Actor): string[] => a.access?.team ?? [a.userId];
+/** For any table with an assigneeId: theirs, their team's and, unless the organization keeps those to managers, the ones nobody has. */
+export const assignedToThem = (a: Actor): { assigneeId: null | { in: string[] } }[] => [...(a.access?.unassigned === false ? [] : [{ assigneeId: null }]), { assigneeId: { in: teamOf(a) } }];
+/** May this person give work to that one? Anybody, for those who see everything; otherwise themselves and their own team. */
+export const mayAssignTo = (a: Actor, userId: string) => canSeeAll(a) || teamOf(a).includes(userId);
 export const canWrite = (a: Actor) => a.role !== 'viewer';
 /**
  * Agents and viewers see contacts assigned to them or to nobody, and any contact with a lead assigned to them (a manager can give someone an enquiry
  * without moving the whole customer). Managers and above see everything. The one rule for the whole CRM: use it rather than repeating it.
  */
-export const visibleContacts = (a: Actor): { OR?: Prisma.CrmContactWhereInput[] } => (canSeeAll(a) ? {} : { OR: [{ assigneeId: null }, { assigneeId: a.userId }, { leads: { some: { assigneeId: a.userId, deletedAt: null } } }] });
+export const visibleContacts = (a: Actor): { OR?: Prisma.CrmContactWhereInput[] } => (canSeeAll(a) ? {} : { OR: [...assignedToThem(a), { leads: { some: { assigneeId: { in: teamOf(a) }, deletedAt: null } } }] });
 const visible = visibleContacts;
+/** Where unassigned records are kept to managers, what somebody adds themselves becomes theirs; otherwise it would vanish from their own list. */
+export async function keepMine(a: Actor, contactId: string, leadId?: string | null) {
+  if (canSeeAll(a) || a.access?.unassigned !== false) return;
+  await prisma.crmContact.updateMany({ where: { id: contactId, orgId: a.orgId, assigneeId: null }, data: { assigneeId: a.userId } });
+  if (leadId) await prisma.crmLead.updateMany({ where: { id: leadId, orgId: a.orgId, assigneeId: null }, data: { assigneeId: a.userId } });
+}
 /** The same rule for one contact already in hand. */
 export const maySeeContact = async (a: Actor, contactId: string) => canSeeAll(a) || !!(await prisma.crmContact.findFirst({ where: { id: contactId, orgId: a.orgId, ...visibleContacts(a) }, select: { id: true } }));
 
 const SOURCE_NAME: Record<string, string> = { ai_receptionist: 'the AI Receptionist', website_form: 'a website form', website_chat: 'website chat', prospecting: 'prospecting', campaign: 'a campaign', whatsapp: 'WhatsApp', manual: 'manual entry', referral: 'a referral', integration: 'an integration' };
-export class CrmError extends Error { constructor(public status: number, message: string) { super(message); } }
+export class CrmError extends Error { constructor(public status: number, message: string, /** For a screen that offers a way round, such as "record it anyway". */ public code?: string) { super(message); } }
 const isUnique = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002';
 
 export async function customDefs(orgId: string, entity: 'contact' | 'lead' | 'company', db: Prisma.TransactionClient | typeof prisma = prisma): Promise<FieldDef[]> {
@@ -262,7 +275,7 @@ export async function updateLead(a: Actor, id: string, patch: { status?: unknown
   if (patch.qualification !== undefined) { if (!isQualification(patch.qualification)) throw new CrmError(400, 'Unknown qualification'); data.qualification = patch.qualification as string; if (patch.qualification !== lead.qualification) { data.qualifiedById = patch.qualification === 'unknown' ? null : a.userId; data.qualifiedAt = patch.qualification === 'unknown' ? null : new Date(); } }
   if (patch.priority !== undefined) { if (!isPriority(patch.priority)) throw new CrmError(400, 'Unknown priority'); data.priority = patch.priority as string; }
   if (patch.assigneeId !== undefined) {
-    if (patch.assigneeId && !canSeeAll(a) && patch.assigneeId !== a.userId) throw new CrmError(403, 'You can only assign to yourself.');
+    if (patch.assigneeId && !mayAssignTo(a, String(patch.assigneeId))) throw new CrmError(403, 'You can only assign to yourself.');
     if (patch.assigneeId) { const m = await prisma.membership.findFirst({ where: { orgId: a.orgId, userId: String(patch.assigneeId), status: 'active' }, select: { id: true } }); if (!m) throw new CrmError(400, 'That person is not in this organization.'); }
     data.assigneeId = patch.assigneeId ? String(patch.assigneeId) : null;
   }
@@ -357,6 +370,7 @@ export async function mergeContacts(a: Actor, keepId: string, dropId: string) {
     await tx.crmOpportunity.updateMany({ where: { orgId: a.orgId, contactId: dropId }, data: { contactId: keepId } });
     await tx.crmAutomationSend.updateMany({ where: { orgId: a.orgId, contactId: dropId }, data: { contactId: keepId } });
     await tx.crmSuggestionDecision.updateMany({ where: { orgId: a.orgId, contactId: dropId }, data: { contactId: keepId } });
+    await (await import('../sales/merge')).mergeSales(tx, a.orgId, keepId, dropId);
     const links = await tx.crmContactCompany.findMany({ where: { contactId: dropId } });
     for (const l of links) {
       await tx.crmContactCompany.upsert({ where: { contactId_companyId: { contactId: keepId, companyId: l.companyId } }, create: { contactId: keepId, companyId: l.companyId, role: l.role, isPrimary: false }, update: {} });

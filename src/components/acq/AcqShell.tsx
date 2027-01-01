@@ -10,7 +10,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { signOut, useSession } from 'next-auth/react';
 import {
-  Activity, BarChart3, BookOpen, Bot, Code2, Building2, Calendar, CheckSquare, CircleDot, FileText, Filter, LayoutDashboard, LayoutTemplate, Mail, MessagesSquare, PanelsTopLeft, PlusCircle, SlidersHorizontal, UserPlus,
+  Activity, BarChart3, BookOpen, Bot, Code2, Building2, Calendar, CheckSquare, CircleDot, FileText, Filter, LayoutDashboard, LayoutTemplate, Mail, MessagesSquare, PanelsTopLeft, PlusCircle, SlidersHorizontal, UserPlus, Package, Receipt, ShoppingBag, UsersRound,
   Bell, CalendarClock, ChevronDown, ClipboardList, ChevronsLeft, ChevronsRight, Contact, Crown, Home, LifeBuoy, LogOut, MapPin, Menu, MessageCircle, Search, Send, Settings, Users, Wand2, Zap,
 } from 'lucide-react';
 import { DEFAULT_HOME, LANDING_HOME, SETTINGS_HOME } from '@/lib/home';
@@ -37,7 +37,7 @@ const PAGE_ICON: Record<string, typeof Home> = {
   [`${AC}/visibility`]: LayoutDashboard, [`${AC}/visibility/agents`]: Search, [`${AC}/visibility/knowledge`]: BookOpen, [`${AC}/visibility/content`]: FileText, [`${AC}/visibility/studio`]: FileText, [`${AC}/visibility/performance`]: BarChart3, [`${AC}/visibility/settings`]: SlidersHorizontal,
   [`${AC}/receptionist`]: LayoutDashboard, [`${AC}/receptionist/agents`]: Bot, [`${AC}/receptionist/knowledge`]: BookOpen, [`${AC}/receptionist/deployments`]: Code2, [`${AC}/receptionist/analytics`]: BarChart3, [`${AC}/receptionist/settings`]: SlidersHorizontal,
   '/crm': LayoutDashboard, '/crm/leads': UserPlus, '/crm/contacts': Users, '/crm/companies': Building2, '/crm/conversations': MessagesSquare,
-  '/crm/appointments': Calendar, '/crm/tasks': CheckSquare, '/crm/pipeline': Filter, '/crm/email': Mail, '/crm/reports': FileText, '/crm/settings': SlidersHorizontal,
+  '/crm/appointments': Calendar, '/crm/tasks': CheckSquare, '/crm/pipeline': Filter, '/crm/sales': ShoppingBag, '/crm/products': Package, '/crm/invoices': Receipt, '/crm/team': UsersRound, '/crm/email': Mail, '/crm/reports': FileText, '/crm/settings': SlidersHorizontal,
 };
 
 interface SearchResults {
@@ -213,7 +213,7 @@ function GateCard({ gate }: { gate: 'signin' | 'locked' | 'unverified' | 'setup'
   );
 }
 
-export default function AcqShell({ children, crm = false, whatsapp = false }: { children: ReactNode; crm?: boolean; whatsapp?: boolean }) {
+export default function AcqShell({ children, crm = false, sales = false, whatsapp = false }: { children: ReactNode; crm?: boolean; sales?: boolean; whatsapp?: boolean }) {
   const { pricingVisible } = useSiteStatus();
   const pathname = useAppPathname();
   const { data, gate, guest, reload } = useAcq();
@@ -251,7 +251,7 @@ export default function AcqShell({ children, crm = false, whatsapp = false }: { 
 
   useEffect(() => { const on = () => { void reload(); }; window.addEventListener(ORG_CHANGED_EVENT, on); return () => window.removeEventListener(ORG_CHANGED_EVENT, on); }, [reload]);
 
-  const all = useMemo(() => sections(crm, { career: CAREER_AGENT_ENABLED, whatsapp }), [crm, whatsapp]);
+  const all = useMemo(() => sections(crm, { career: CAREER_AGENT_ENABLED, whatsapp, sales }), [crm, whatsapp, sales]);
   const at = locate(all, pathname);
   const current = at?.section.id;
   const groups = Array.from(new Set(all.map((x) => x.group)));

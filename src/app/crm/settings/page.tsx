@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { api, useApi } from '@/components/crm/api';
 import { Title } from '@/components/crm/parts';
 import { GuideAgain } from '@/components/crm/FirstCustomer';
+import { useSalesOn } from '@/components/crm/sales/Flag';
 import { Card } from '@/components/acq/ui';
 
 /** One place to find every setting the CRM actually has. Each line opens the screen that changes it; role limits are enforced there and by the server. */
@@ -12,6 +13,7 @@ type Level = 'manager' | 'admin';
 const GROUPS: { title: string; items: [string, string, string, Level?][] }[] = [
   { title: 'Your business', items: [['Business type and wording', 'Your words, country code, status and source names, and a suggested setup', '/crm/config/business', 'manager'], ['Who gets new enquiries', 'Assign them to one person or share them out', '/crm/config/business', 'manager'], ['Services', 'What customers can book, and how long it takes', '/crm/config/services'], ['Staff, availability and booking rules', 'Hours, holidays, locations, approval, reminders and calendar sync', '/crm/availability']] },
   { title: 'Your records', items: [['Pipelines and stages', 'The steps a sale goes through, and the currency', '/crm/config/pipelines', 'manager'], ['Custom fields', 'Extra details and contact types', '/crm/config/fields', 'admin'], ['Tags', 'Rename, join or remove contact labels', '/crm/config/records', 'manager'], ['Report sections', 'Which figures your reports show', '/crm/reports', 'manager']] },
+  { title: 'Sales and customers', items: [['Sales & documents', 'Your logo and details on invoices, numbering, tax, and how customers pay', '/crm/config/documents', 'admin'], ['Team and roles', 'Invite people and choose what each may see and do', '/crm/team', 'manager'], ['Commission', 'How salespeople earn, and what is waiting for approval', '/crm/commission', 'manager'], ['Units and categories', 'What you sell by, and how products are grouped', '/crm/products', 'manager']] },
   { title: 'Automation', items: [['AI follow-ups', 'When customers are followed up, and what needs your approval', '/crm/follow-ups'], ['Email automations', 'Emails sent when something happens', '/crm/automations']] },
   { title: 'Your data', items: [['Import and export leads', 'Bring in or download a spreadsheet', '/crm/leads'], ['Import and export contacts', 'Bring in or download a spreadsheet', '/crm/contacts'], ['Duplicate records', 'Merge people who appear twice', '/crm/duplicates'], ['Archived contacts', 'See and restore people you removed', '/crm/contacts?view=archived', 'manager'], ['Erasing customers', 'Remove a customer for good, and what happens to archived ones', '/crm/config/erasing', 'manager']] },
 ];
@@ -19,6 +21,7 @@ const GROUPS: { title: string; items: [string, string, string, Level?][] }[] = [
 export default function CrmSettings() {
   const [busy, setBusy] = useState(false), [msg, setMsg] = useState('');
   const { data: me } = useApi<{ canManage: boolean; canAdmin: boolean }>('/api/crm-core/setup');
+  const salesOn = useSalesOn();
   const may = (level?: Level) => !level || (level === 'admin' ? me?.canAdmin : me?.canManage);
   const [held, setHeld] = useState(0);
   const bring = async (includeHeld = false) => {
@@ -38,7 +41,7 @@ export default function CrmSettings() {
     <>
       <Title title="CRM settings" sub="Set the CRM up around how your business works." />
       <div style={{ display: 'grid', gap: 16, gridTemplateColumns: 'repeat(auto-fit, minmax(min(360px, 100%), 1fr))' }}>
-        {GROUPS.map((g) => (
+        {GROUPS.filter((g) => salesOn || g.title !== 'Sales and customers').map((g) => (
           <Card key={g.title} title={g.title}>
             <ul className="crm-list">{g.items.filter(([, , , level]) => may(level)).map(([label, hint, href]) => (
               <li key={label} className="crm-row"><div className="grow"><div style={{ fontWeight: 600 }}>{label}</div><div className="acq-sub" style={{ fontSize: 13, whiteSpace: 'normal' }}>{hint}</div></div><Link className="acq-btn acq-btn-sm" href={href}>Open</Link></li>))}</ul>

@@ -1,6 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
-import { visibleContacts, type Actor, canSeeAll } from './service';
+import { assignedToThem, visibleContacts, type Actor, canSeeAll } from './service';
 import { OPEN_LEAD_STATUSES } from './normalize';
 import { viewWhere } from './tasks';
 import { todayBounds } from './today';
@@ -13,7 +13,7 @@ export interface AttentionItem { id: string; title: string; detail: string; href
 export interface Attention { id: string; label: string; action: string; count: number; href: string; items: AttentionItem[] }
 
 const contactVis = visibleContacts;
-const convVis = (a: Actor): Prisma.CrmConversationWhereInput => (canSeeAll(a) ? {} : { OR: [{ assigneeId: null }, { assigneeId: a.userId }, { takeoverBy: a.userId }] });
+const convVis = (a: Actor): Prisma.CrmConversationWhereInput => (canSeeAll(a) ? {} : { OR: [...assignedToThem(a), { takeoverBy: a.userId }] });
 const who = (c: { name: string | null; email: string | null; phone: string | null }) => c.name || c.email || c.phone || 'Unnamed';
 const person = { select: { id: true, name: true, email: true, phone: true } } as const;
 const SHOW = 3;
