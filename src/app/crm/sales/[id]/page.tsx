@@ -8,14 +8,16 @@ import { Card, Kebab, Skeleton } from '@/components/acq/ui';
 import { showMoney, showQty } from '@/lib/crm/sales/money';
 import { unitPrice } from '@/lib/crm/sales/unitPrice';
 import Files from '@/components/crm/sales/Files';
+import Activity from '@/components/crm/sales/Activity';
+import type { CreditRow } from '@/components/crm/sales/Credit';
 import SaleForm, { type Can, type Existing, type SaleItem } from '@/components/crm/sales/SaleForm';
 import { RecordPayment, Refund, type Payment } from '@/components/crm/sales/PaymentDialogs';
 import { Ask, Dialog, INVOICE_STATE, Money, PAYMENT_KIND, PAYMENT_STATE, RECEIPT_KIND, SALE_STATE, SendDoc, some, State, today } from '@/components/crm/sales/ui';
 
-interface Sale extends Omit<Existing, 'items'> { number: string; state: string; customerEmail: string | null; companyId: string | null; companyName: string | null; currency: string; subtotal: string; discountTotal: string; taxTotal: string; taxIncluded: string; taxLabel: string; total: string; paid: string; refunded: string; outstanding: string; opportunityId: string | null; createdAt: string; createdById: string | null; updatedAt: string; updatedById: string | null; confirmedAt: string | null; confirmedById: string | null; cancelledAt: string | null; cancelledById: string | null; cancelReason: string | null; items: SaleItem[] }
+interface Sale extends Omit<Existing, 'items'> { number: string; state: string; customerEmail: string | null; companyId: string | null; companyName: string | null; currency: string; subtotal: string; discountTotal: string; taxTotal: string; taxIncluded: string; taxLabel: string; total: string; paid: string; credited: string; refunded: string; outstanding: string; opportunityId: string | null; createdAt: string; createdById: string | null; updatedAt: string; updatedById: string | null; confirmedAt: string | null; confirmedById: string | null; cancelledAt: string | null; cancelledById: string | null; cancelReason: string | null; items: SaleItem[] }
 interface Invoice { id: string; number: string | null; state: string; total: string; dueAt: string | null; sentAt: string | null; sentTo: string | null }
 interface Receipt { id: string; number: string; kind: string; amount: string; issuedAt: string; sentAt: string | null; paymentId: string }
-interface Data { sale: Sale; payments: Payment[]; invoices: Invoice[]; receipts: Receipt[]; people: Record<string, string>; can: Can & { edit: boolean; editLines: boolean }; fixedBecause: string | null; contactOpen: boolean }
+interface Data { sale: Sale; payments: Payment[]; invoices: Invoice[]; receipts: Receipt[]; credits: CreditRow[]; people: Record<string, string>; can: Can & { edit: boolean; editLines: boolean }; fixedBecause: string | null; contactOpen: boolean }
 type Box = null | { is: 'pay' | 'cancel' | 'confirm' | 'invoice' } | { is: 'refund' | 'reverse' | 'reject'; payment: Payment } | { is: 'send'; receipt: Receipt };
 
 export default function SalePage() {
@@ -23,7 +25,7 @@ export default function SalePage() {
   const { data, error, reload } = useApi<Data>(url);
   const [editing, setEditing] = useState(false), [box, setBox] = useState<Box>(null), [err, setErr] = useState(''), [said, setSaid] = useState('');
   if (!data) return error ? <><Title title="Sale" right={<Link className="acq-btn" href="/crm/sales">← All sales</Link>} /><Err msg={error} /></> : <Skeleton h={240} />;
-  const { sale: s, payments, invoices, receipts, can, people } = data, c = s.currency;
+  const { sale: s, payments, invoices, receipts, credits, can, people } = data, c = s.currency;
   const act = async (to: string, body: object, ok: string, method = 'PATCH') => { const r = await api(to, { method, body }); if (!r.ok) { setErr(r.error); return r.error; } setErr(''); setSaid(ok); reload(); };
   const live = invoices.find((i) => i.state !== 'cancelled'), by = (who: string | null, at: string | null, did: string) => (at ? `${did} ${when(at)}${who ? ` by ${people[who] ?? 'somebody'}` : ''}` : '');
   const shut = () => setBox(null);
@@ -78,12 +80,14 @@ export default function SalePage() {
             })}</ul>}
           </Card>
           <Card title="Invoices and receipts">
-            {invoices.length + receipts.length === 0 ? <p className="acq-sub">None yet. A receipt is made when a payment is confirmed.</p> : <ul className="crm-list">
+            {invoices.length + receipts.length + credits.length === 0 ? <p className="acq-sub">None yet. A receipt is made when a payment is confirmed.</p> : <ul className="crm-list">
               {invoices.map((i) => <li key={i.id} className="crm-row"><div className="grow"><div><Link href={`/crm/invoices/${i.id}`} style={{ fontWeight: 600 }}>{i.number ? `Invoice ${i.number}` : 'Draft invoice'}</Link></div><div className="acq-sub" style={{ fontSize: 13 }}>{[i.dueAt && !['paid', 'cancelled', 'draft'].includes(i.state) && `Due ${day(i.dueAt)}`, i.sentAt && `sent ${day(i.sentAt)}`].filter(Boolean).join(' · ')}</div></div><State of={INVOICE_STATE} is={i.state} /></li>)}
+              {credits.map((n) => <li key={n.id} className="crm-row"><div className="grow"><div><Link href={`/crm/credit-notes/${n.id}`} style={{ fontWeight: 600 }}>Credit note {n.number}</Link></div><div className="acq-sub" style={{ fontSize: 13 }}>{n.status === 'cancelled' ? 'Cancelled' : n.reason}</div></div><span className="crm-money">{n.status === 'issued' ? '−' : ''}<Money v={n.amount} c={c} /></span></li>)}
               {receipts.map((r) => <li key={r.id} className="crm-row"><div className="grow"><div><Link href={`/crm/receipts/${r.id}`} style={{ fontWeight: 600 }}>{RECEIPT_KIND[r.kind]} {r.number}</Link></div><div className="acq-sub" style={{ fontSize: 13 }}>{day(r.issuedAt)}{r.sentAt ? ` · sent ${day(r.sentAt)}` : ''}</div></div><Money v={r.amount} c={c} /></li>)}
             </ul>}
           </Card>
           <Files saleId={s.id} canShare={can.share && !!s.contactId} canAdd={can.create || can.invoice} />
+          <Activity saleId={s.id} changed={`${s.updatedAt}:${payments.length}:${receipts.map((r) => r.sentAt).join()}:${invoices.map((i) => `${i.state}${i.sentAt}${i.dueAt}`).join()}:${credits.map((n) => n.status).join()}:${payments.map((p) => p.status).join()}`} />
         </div>
         <div style={{ display: 'grid', gap: 16, gridTemplateColumns: 'minmax(0, 1fr)' }}>
           <Card title="Money">
@@ -92,7 +96,7 @@ export default function SalePage() {
               {some(s.discountTotal) && <div><dt>Discount</dt><dd>−<Money v={s.discountTotal} c={c} /></dd></div>}
               {some(s.taxTotal) && <div><dt>{s.taxLabel}{s.taxIncluded === s.taxTotal ? ' (in the prices)' : ''}</dt><dd><Money v={s.taxTotal} c={c} /></dd></div>}
               <div className="total"><dt>Total</dt><dd><Money v={s.total} c={c} /></dd></div>
-              {s.confirmedAt && <><div><dt>Received</dt><dd><Money v={s.paid} c={c} /></dd></div>{some(s.refunded) && <div><dt>Refunded</dt><dd>−<Money v={s.refunded} c={c} /></dd></div>}{s.status === 'confirmed' && <div><dt>Left to pay</dt><dd><Money v={s.outstanding} c={c} strong /></dd></div>}</>}
+              {s.confirmedAt && <>{some(s.credited) && <div><dt>Credited</dt><dd>−<Money v={s.credited} c={c} /></dd></div>}<div><dt>Received</dt><dd><Money v={s.paid} c={c} /></dd></div>{some(s.refunded) && <div><dt>Refunded</dt><dd>−<Money v={s.refunded} c={c} /></dd></div>}{s.status === 'confirmed' && <div><dt>Left to pay</dt><dd><Money v={s.outstanding} c={c} strong /></dd></div>}</>}
             </dl>
           </Card>
           <Card title="Details">

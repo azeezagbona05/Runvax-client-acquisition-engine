@@ -13,6 +13,7 @@ import { audit, dateOf, lockSale, names, plain, saleScope, settle, type Tx } fro
 import { methodsOf, nextNumber, salesSettings } from './settings';
 import { syncCommission } from './commission';
 import { issueReceipt } from './receipts';
+import { noticeMoney, queueNotice, sendAfter } from './customerNotices';
 
 const ZERO = BigInt(0);
 const LONG = { timeout: 20_000 };
@@ -48,9 +49,12 @@ export async function recordPayment(a: Actor, saleId: string, p: PaymentInput): 
       const number = await nextNumber(tx, a.orgId, 'payment');
       const row = await tx.crmPayment.create({ data: { orgId: a.orgId, saleId, number, amount: decStr(amount, dp), currency: s.currency, method: method.key, methodLabel: method.label, paidAt, reference, externalKey, idempotencyKey: key, notes: cleanText(p.notes, 1000), recordedById: a.userId } });
       await audit(tx, a, 'crm.payment.recorded', { type: 'crm_payment', id: row.id, name: number }, { after: { amount: row.amount.toFixed(), currency: s.currency, method: method.label, sale: s.number } });
-      return p.confirm === true ? confirmIn(tx, a, row, s.number) : row;
+      if (p.confirm === true) return confirmIn(tx, a, row, s.number);
+      await queueNotice(tx, s, { event: 'payment_recorded', key: `pay-noted:${row.id}`, ref: { type: 'payment', id: row.id }, href: 'payments', body: `We noted your payment of ${noticeMoney(row.amount, s.currency)} for ${s.number} and are checking that it arrived.` });
+      return row;
     }, LONG);
     if (made.status === 'confirmed') tellPaid(a, made);
+    await sendAfter(saleId);
     return { id: made.id, number: made.number, status: made.status };
   } catch (e) {
     if ((e as { code?: string })?.code === 'P2002') { const r = await again(); if (r) return r; throw new CrmError(409, 'That payment was already recorded.'); }
@@ -64,18 +68,17 @@ async function confirmIn(tx: Tx, a: Actor, p: CrmPayment, saleNumber: string): P
   const s = await settle(tx, p.saleId);
   await audit(tx, a, 'crm.payment.confirmed', { type: 'crm_payment', id: p.id, name: p.number }, { after: { amount: p.amount.toFixed(), currency: p.currency, sale: saleNumber, outstanding: s.outstanding.toFixed() } });
   await syncCommission(tx, p.saleId, `Payment ${p.number} was confirmed`, p.id);
-  if ((await salesSettings(a.orgId, tx)).autoReceipt) await issueReceipt(tx, a.orgId, p.id, null);
+  const r = (await salesSettings(a.orgId, tx)).autoReceipt ? await issueReceipt(tx, a.orgId, p.id, null) : null, left = minor(s.outstanding, 3) > ZERO ? `${noticeMoney(s.outstanding, s.currency)} is left to pay.` : 'Nothing is left to pay.';
+  await queueNotice(tx, s, { event: 'payment_confirmed', key: `pay:${p.id}`, ref: { type: 'payment', id: p.id }, href: r ? 'receipts' : 'payments', body: `We received your payment of ${noticeMoney(p.amount, p.currency)} for ${s.number}.${r ? ` Your receipt is ${r.number}.` : ''} ${left}` });
+  if (r) await queueNotice(tx, s, { event: 'receipt_issued', unless: 'payment_confirmed', key: `receipt:${r.id}`, ref: { type: 'receipt', id: r.id }, href: 'receipts', body: `Your receipt ${r.number} for ${noticeMoney(r.amount, r.currency)} is ready. ${left}` });
   if (s.contactId) await logInteraction(tx, { orgId: a.orgId, contactId: s.contactId, kind: 'system', summary: `Payment ${p.number} received for sale ${s.number}`, actorId: a.userId, refType: 'sale', refId: s.id });
   return row;
 }
-/** After it is saved: automations, the salesperson and the customer's portal. None of these can undo the payment. */
+/** After it is saved: automations and the salesperson. Neither can undo the payment. */
 function tellPaid(a: Actor, p: CrmPayment) {
   void (async () => {
     const s = await prisma.crmSale.findUnique({ where: { id: p.saleId } }); if (!s) return;
-    if (s.contactId) {
-      await (await import('../automation/engine')).fireTrigger(a.orgId, 'payment_received', { contactId: s.contactId, leadId: s.leadId, opportunityId: s.opportunityId, refKey: `pay:${p.id}` });
-      await (await import('../portal/notices')).portalNotice(a.orgId, s.contactId, { body: `Payment of ${showMoney(p.amount.toFixed(), p.currency)} received for ${s.number}.`, href: 'payments', key: `pay:${p.id}` });
-    }
+    if (s.contactId) await (await import('../automation/engine')).fireTrigger(a.orgId, 'payment_received', { contactId: s.contactId, leadId: s.leadId, opportunityId: s.opportunityId, refKey: `pay:${p.id}` });
     await (await import('../core/notify')).notify(a.orgId, [s.salespersonId], { kind: 'sale', title: `Payment received for ${s.number}`, body: `${showMoney(p.amount.toFixed(), p.currency)} from ${s.customerName}`, href: `/crm/sales/${s.id}`, key: `pay:${p.id}`, actorId: a.userId });
   })().catch(() => null);
 }
@@ -103,6 +106,7 @@ export async function confirmPayment(a: Actor, id: string) {
     return confirmIn(tx, a, p, s.number);
   }, LONG);
   if (row) tellPaid(a, row);
+  await sendAfter(saleId);
 }
 
 export async function rejectPayment(a: Actor, id: string, reasonIn: unknown) {
@@ -126,7 +130,7 @@ export async function refundPayment(a: Actor, id: string, p: { amount?: unknown;
   const was = await again(); if (was) return was;
   const cfg = await salesSettings(a.orgId), when = p.paidAt ? dateOf(p.paidAt, 'date') : new Date(), reference = cleanText(p.reference, 120);
   try {
-    return await prisma.$transaction(async (tx) => {
+    const made = await prisma.$transaction(async (tx) => {
       const { s, p: orig } = await take(tx, a, id, saleId);
       if (orig.kind !== 'payment' || orig.status !== 'confirmed') throw new CrmError(409, 'Only a confirmed payment can be refunded.');
       const dp = currencyDp(s.currency), back = await refundedOf(tx, id, dp), left = minor(orig.amount, dp) - back;
@@ -142,8 +146,11 @@ export async function refundPayment(a: Actor, id: string, p: { amount?: unknown;
       await issueReceipt(tx, a.orgId, row.id, a.userId);
       await audit(tx, a, 'crm.payment.refunded', { type: 'crm_payment', id: row.id, name: number }, { after: { amount: row.amount.toFixed(), currency: s.currency, of: orig.number, sale: s.number }, meta: { reason } });
       if (s.contactId) await logInteraction(tx, { orgId: a.orgId, contactId: s.contactId, kind: 'system', summary: `Payment ${orig.number} refunded on sale ${s.number}`, actorId: a.userId, refType: 'sale', refId: s.id });
+      await queueNotice(tx, s, { event: 'payment_returned', key: `refund:${row.id}`, ref: { type: 'payment', id: row.id }, href: 'receipts', body: `We recorded a refund of ${noticeMoney(row.amount, s.currency)} to you for ${s.number}.` });
       return { id: row.id, number };
     }, LONG);
+    await sendAfter(saleId);
+    return made;
   } catch (e) { if ((e as { code?: string })?.code === 'P2002') { const r = await again(); if (r) return r; throw new CrmError(409, 'That refund was already recorded.'); } throw e; }
 }
 const refundedOf = async (tx: Tx, paymentId: string, dp: number) => (await tx.crmPayment.findMany({ where: { ofPaymentId: paymentId, kind: 'refund', status: 'confirmed' }, select: { amount: true } })).reduce((t, r) => t + minor(r.amount, dp), ZERO);
@@ -163,12 +170,14 @@ export async function reversePayment(a: Actor, id: string, reasonIn: unknown) {
     await tx.crmPayment.update({ where: { id }, data: { status: 'reversed', externalKey: null } });
     const row = await tx.crmPayment.create({ data: { orgId: a.orgId, saleId, number, kind: 'reversal', ofPaymentId: id, status: 'confirmed', amount: p.amount, currency: p.currency, method: p.method, methodLabel: p.methodLabel, paidAt: now, notes: reason, recordedById: a.userId, confirmedById: a.userId, confirmedAt: now } });
     const after = await settle(tx, saleId);
-    if (minor(after.paid, 3) > minor(after.total, 3)) throw new CrmError(409, 'Reversing this would leave more paid than the sale is worth.');
+    if (minor(after.paid, 3) > minor(after.total, 3) - minor(after.credited, 3)) throw new CrmError(409, 'Reversing this would leave more paid than the sale is worth.');
     await syncCommission(tx, saleId, `${p.kind === 'refund' ? 'Refund' : 'Payment'} ${p.number} was reversed`, row.id);
     if (await tx.crmReceipt.count({ where: { paymentId: id } })) await issueReceipt(tx, a.orgId, row.id, a.userId);
     await audit(tx, a, 'crm.payment.reversed', { type: 'crm_payment', id, name: p.number }, { before: { status: 'confirmed' }, after: { status: 'reversed', record: number }, meta: { reason, sale: s.number } });
     if (s.contactId) await logInteraction(tx, { orgId: a.orgId, contactId: s.contactId, kind: 'system', summary: `${p.kind === 'refund' ? 'Refund' : 'Payment'} ${p.number} reversed on sale ${s.number}`, actorId: a.userId, refType: 'sale', refId: s.id });
+    await queueNotice(tx, s, { event: 'payment_returned', key: `reversal:${row.id}`, ref: { type: 'payment', id: row.id }, href: 'payments', body: `We corrected an entry for ${s.number}: the ${p.kind === 'refund' ? 'refund' : 'payment'} ${p.number} of ${noticeMoney(p.amount, p.currency)} no longer counts.${minor(after.outstanding, 3) > ZERO ? ` ${noticeMoney(after.outstanding, s.currency)} is left to pay.` : ''}` });
   }, LONG);
+  await sendAfter(saleId);
 }
 
 export async function listPayments(a: Actor, f: { q?: string; status?: string; kind?: string; method?: string; contactId?: string; from?: string; to?: string; limit?: number; offset?: number }) {

@@ -2344,6 +2344,8 @@ model Organization {
   crmPayments CrmPayment[]
   crmInvoices CrmInvoice[]
   crmReceipts CrmReceipt[]
+  crmCreditNotes CrmCreditNote[]
+  crmCustomerNotices CrmCustomerNotice[]
 }
 
 model Membership {
@@ -4478,6 +4480,12 @@ model CrmSalesSettings {
   autoReceipt         Boolean      @default(true) // a receipt is made by itself when a payment is confirmed
   aiCatalogue         Boolean      @default(false) // the AI Receptionist may quote products and prices from the catalogue
   strictAssignment    Boolean      @default(false) // people who do not see everything see only what is assigned to them, not unassigned records too
+  terms               String?      @db.Text // terms and conditions, copied onto each invoice when it is issued
+  portalCatalogue     Boolean      @default(false) // customers with a portal account may see products and prices
+  customerNotices     Json? // { event: { portal, email, whatsapp, telegram } }; null: portal only
+  dueSoonDays         Int          @default(3) // days before the due date to tell the customer; 0: never
+  creditPrefix        String       @default("CRN-") @db.VarChar(12)
+  nextCredit          Int          @default(1)
   updatedById         String?      @db.VarChar(40)
   createdAt           DateTime     @default(now())
   updatedAt           DateTime     @updatedAt
@@ -4572,6 +4580,7 @@ model CrmProduct {
   taxInclusive Boolean             @default(false)
   imageFileId  String?             @db.VarChar(40)
   active       Boolean             @default(true)
+  inPortal     Boolean             @default(true) // shown to customers, when the organization shows its catalogue in the portal
   createdById  String?             @db.VarChar(40)
   updatedById  String?             @db.VarChar(40)
   createdAt    DateTime            @default(now())
@@ -4642,6 +4651,7 @@ model CrmSale {
   total           Decimal       @default(0) @db.Decimal(18, 3)
   paid            Decimal       @default(0) @db.Decimal(18, 3) // confirmed payments less reversed ones
   refunded        Decimal       @default(0) @db.Decimal(18, 3)
+  credited        Decimal       @default(0) @db.Decimal(18, 3) // credit notes: no longer owed, no money moved
   outstanding     Decimal       @default(0) @db.Decimal(18, 3)
   notes           String?       @db.Text // for the team, never shown to the customer
   customerNote    String?       @db.VarChar(1000) // printed on the invoice
@@ -4660,6 +4670,7 @@ model CrmSale {
   payments        CrmPayment[]
   invoices        CrmInvoice[]
   receipts        CrmReceipt[]
+  creditNotes     CrmCreditNote[]
 
   @@unique([orgId, number])
   @@unique([orgId, idempotencyKey])
@@ -4759,6 +4770,8 @@ model CrmInvoice {
   remindedAt    DateTime?
   reminders     Int          @default(0)
   overdueAt     DateTime? // when automations were told it is late
+  dueSoonAt     DateTime? // when the customer was told it is nearly due
+  replacesId    String?      @db.VarChar(40) // the cancelled invoice this one corrects
   createdById   String?      @db.VarChar(40)
   issuedById    String?      @db.VarChar(40)
   cancelledById String?      @db.VarChar(40)
@@ -4794,6 +4807,64 @@ model CrmReceipt {
   @@unique([orgId, number])
   @@index([orgId, issuedAt])
   @@index([saleId])
+}
+
+/// Takes something off what a customer still owes, without money moving. The invoice stays as it was. Never edited; a mistake is cancelled and stays on record.
+model CrmCreditNote {
+  id             String       @id @default(cuid())
+  orgId          String
+  org            Organization @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  saleId         String
+  sale           CrmSale      @relation(fields: [saleId], references: [id], onDelete: Restrict)
+  invoiceId      String       @db.VarChar(40)
+  number         String       @db.VarChar(30)
+  status         String       @default("issued") @db.VarChar(9) // issued | cancelled
+  amount         Decimal      @db.Decimal(18, 3)
+  tax            Decimal      @default(0) @db.Decimal(18, 3) // the part of the amount that is tax
+  currency       String       @db.VarChar(3)
+  reason         String       @db.VarChar(300)
+  snapshot       Json
+  idempotencyKey String?      @db.VarChar(80)
+  issuedById     String?      @db.VarChar(40)
+  issuedAt       DateTime     @default(now())
+  cancelledById  String?      @db.VarChar(40)
+  cancelledAt    DateTime?
+  cancelReason   String?      @db.VarChar(300)
+  sentAt         DateTime?
+  sentTo         String?      @db.VarChar(190)
+
+  @@unique([orgId, number])
+  @@unique([orgId, idempotencyKey])
+  @@index([orgId, issuedAt])
+  @@index([saleId])
+  @@index([invoiceId])
+}
+
+/// One message to a customer about a sale, on one channel. Written together with the thing it is about, sent afterwards, and never sent twice.
+model CrmCustomerNotice {
+  id        String       @id @default(cuid())
+  orgId     String
+  org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  saleId    String       @db.VarChar(40)
+  contactId String       @db.VarChar(40)
+  event     String       @db.VarChar(20)
+  channel   String       @db.VarChar(8) // email | whatsapp | telegram
+  refType   String       @db.VarChar(8) // sale | invoice | payment | receipt | credit
+  refId     String       @db.VarChar(40)
+  body      String       @db.VarChar(500)
+  dedupeKey String       @db.VarChar(160)
+  status    String       @default("queued") @db.VarChar(8) // queued | sending | sent | failed | skipped | unsure. Sent: the email or messaging service accepted it.
+  attempts  Int          @default(0)
+  nextAt    DateTime     @default(now())
+  sentAt    DateTime?
+  sentTo    String?      @db.VarChar(190)
+  reason    String?      @db.VarChar(300)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  @@unique([orgId, dedupeKey])
+  @@index([status, nextAt])
+  @@index([orgId, saleId, createdAt])
 }
 
 // ───── Commission (migration 75) ───────────────────────────────────────────────────────────────────────────────────

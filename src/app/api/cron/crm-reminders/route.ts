@@ -11,7 +11,8 @@ import { sweepErasures } from '@/lib/crm/core/erase';
 import { sweepAnswers } from '@/lib/mcp/idempotency';
 import { sweepImports } from '@/lib/crm/core/importer';
 import { syncSweep } from '@/lib/crm/scheduling/gcal';
-import { sweepOverdue } from '@/lib/crm/sales/invoices';
+import { sweepDueSoon, sweepOverdue } from '@/lib/crm/sales/invoices';
+import { sendNotices } from '@/lib/crm/sales/customerNotices';
 import { crmSalesEnabled } from '@/lib/crm/sales/flag';
 import { missingTable } from '@/lib/crm/sales/access';
 import { sweepAttempts } from '@/lib/crm/scheduling/service';
@@ -56,10 +57,11 @@ export async function GET(req: NextRequest) {
       const dueTasks = await notifyDueTasks(new Date(), left(3_000)).catch(() => 0);
       const google = await syncSweep(40, undefined, left(4_000)).catch(() => ({ pushed: 0, failed: 0 }));
       const imports = Date.now() < until ? await sweepImports(Math.min(4_000, until - Date.now())).catch(() => 0) : 0;
-      const overdue = crmSalesEnabled() ? await sweepOverdue(new Date(), left(3_000)).catch((e) => (missingTable(e) ? 0 : oops(0)(e))) : 0;
+      const sales = (f: () => Promise<number>) => (crmSalesEnabled() ? f().catch((e) => (missingTable(e) ? 0 : oops(0)(e))) : Promise.resolve(0));
+      const overdue = await sales(() => sweepOverdue(new Date(), left(3_000))), dueSoon = await sales(() => sweepDueSoon(new Date(), left(2_000))), notices = await sales(() => sendNotices({ until: left(4_000) }));
       const erased = await sweepErasures(left(3_000)).catch(() => 0);
       await sweepAnswers().catch(() => 0);
-      return { ...reminders, abandoned, dueTasks, imports, overdue, erased, google };
+      return { ...reminders, abandoned, dueTasks, imports, overdue, dueSoon, notices, erased, google };
     })(),
     readReplies(until).catch(() => 0),
   ]);

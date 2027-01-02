@@ -91,7 +91,7 @@ export async function getProduct(a: Actor, id: string) {
 
 const priceOf = (v: unknown, what: string) => { const n = parseDec(v, PRICE_DP); if (n === null || n < BigInt(0)) throw new CrmError(400, `Enter a ${what} of zero or more, with up to ${PRICE_DP} decimal places.`); return decStr(n, PRICE_DP); };
 
-export interface ProductInput { name?: unknown; description?: unknown; sku?: unknown; kind?: unknown; categoryId?: unknown; unitId?: unknown; price?: unknown; cost?: unknown; taxRate?: unknown; taxInclusive?: unknown; imageFileId?: unknown; active?: unknown }
+export interface ProductInput { name?: unknown; description?: unknown; sku?: unknown; kind?: unknown; categoryId?: unknown; unitId?: unknown; price?: unknown; cost?: unknown; taxRate?: unknown; taxInclusive?: unknown; imageFileId?: unknown; active?: unknown; inPortal?: unknown }
 export async function saveProduct(a: Actor, id: string | null, p: ProductInput) {
   need(a, 'products.manage');
   const was = id ? await prisma.crmProduct.findFirst({ where: { id, orgId: a.orgId } }) : null;
@@ -106,6 +106,7 @@ export async function saveProduct(a: Actor, id: string | null, p: ProductInput) 
   if (p.taxRate !== undefined) d.taxRate = rateOf(p.taxRate);
   if (p.taxInclusive !== undefined) d.taxInclusive = p.taxInclusive === true;
   if (p.active !== undefined) d.active = p.active === true;
+  if (p.inPortal !== undefined) d.inPortal = p.inPortal === true;
   // Ids from the browser count only if they are this organization's.
   if (p.unitId !== undefined || !id) {
     const units = await listUnits(a.orgId), usual = (d.kind ?? was?.kind) === 'service' ? 'Session' : 'Piece';

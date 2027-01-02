@@ -116,6 +116,8 @@ const MIGRATIONS = [
   { dir: '74_crm_sales', tables: ['CrmSale', 'CrmSaleItem', 'CrmPayment', 'CrmInvoice', 'CrmReceipt'], columns: [] },
   { dir: '75_crm_commissions', tables: ['CrmCommissionRule', 'CrmCommission'], columns: [] },
   { dir: '76_crm_portal', tables: ['CrmPortalInvite', 'CrmPortalAccess', 'CrmPortalMessage'], columns: [] },
+  // Needs 73 to 76 first. Run it with --only=77
+  { dir: '77_crm_sales_workflow', tables: ['CrmCreditNote', 'CrmCustomerNotice'], columns: [], extraColumns: ['CrmSalesSettings.terms', 'CrmSalesSettings.portalCatalogue', 'CrmSalesSettings.customerNotices', 'CrmSalesSettings.dueSoonDays', 'CrmSalesSettings.creditPrefix', 'CrmSalesSettings.nextCredit', 'CrmProduct.inPortal', 'CrmSale.credited', 'CrmInvoice.dueSoonAt', 'CrmInvoice.replacesId'] },
 ];
 // --only=54,55 limits the run to migrations whose directory starts with one of those numbers.
 const ONLY = (process.argv.find((a) => a.startsWith('--only=')) || '').slice(7).split(',').filter(Boolean);

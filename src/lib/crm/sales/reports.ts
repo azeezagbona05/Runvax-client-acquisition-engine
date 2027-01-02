@@ -1,8 +1,10 @@
 /**
- * Sales figures, straight from the records. Four amounts are kept apart everywhere:
+ * Sales figures, straight from the records. Six amounts are kept apart everywhere:
  *   sold        what confirmed sales in the period add up to (by the date of the sale)
  *   collected   confirmed payments in the period (by the day they were paid); a payment that was reversed never counted
  *   refunded    money given back in the period
+ *   invoiced    invoices issued in the period that still stand (a cancelled one is replaced or void, so it is left out)
+ *   credited    credit notes issued in the period: no longer owed, no money moved. Sold is shown before them
  *   outstanding what is still owed today on every confirmed sale, whenever it was made
  * Everybody gets figures for the sales they may see; comparing people needs "See the sales reports".
  */
@@ -30,7 +32,7 @@ export async function salesReport(a: Actor, q: Q) {
   const sold = (w: typeof win): Prisma.CrmSaleWhereInput => ({ AND: [mine, DONE, { saleDate: w }] });
   const cash = (kind: string, w: typeof win): Prisma.CrmPaymentWhereInput => ({ orgId: a.orgId, kind, status: 'confirmed', paidAt: w, sale: mine });
   const unpaid: Prisma.CrmInvoiceWhereInput = { orgId: a.orgId, status: 'issued', sale: { AND: [mine, { paymentStatus: { in: ['unpaid', 'partially_paid'] } }] } }, people = visibleContacts(a), contact = { orgId: a.orgId, deletedAt: null, ...people };
-  const [cur, prev, got, gotPrev, back, backPrev, owed, pending, drafts, days, cashDays, top, byUnit, byCat, bySeller, methods, invoices, overdue, overdueSum, receipts, waiting, customers, newCustomers, leads, newLeads, recent, products, buyers] = await Promise.all([
+  const [cur, prev, got, gotPrev, back, backPrev, owed, pending, drafts, days, cashDays, top, byUnit, byCat, bySeller, methods, invoices, overdue, overdueSum, receipts, waiting, customers, newCustomers, leads, newLeads, recent, products, buyers, credited] = await Promise.all([
     prisma.crmSale.aggregate({ where: sold(win), _count: true, _sum: { total: true, taxTotal: true, discountTotal: true } }), prisma.crmSale.aggregate({ where: sold(before), _count: true, _sum: { total: true } }),
     prisma.crmPayment.aggregate({ where: cash('payment', win), _count: true, _sum: { amount: true } }), prisma.crmPayment.aggregate({ where: cash('payment', before), _sum: { amount: true } }),
     prisma.crmPayment.aggregate({ where: cash('refund', win), _count: true, _sum: { amount: true } }), prisma.crmPayment.aggregate({ where: cash('refund', before), _sum: { amount: true } }),
@@ -41,12 +43,13 @@ export async function salesReport(a: Actor, q: Q) {
     prisma.crmSaleItem.groupBy({ by: ['categoryName'], where: { orgId: a.orgId, sale: sold(win) }, _sum: { total: true }, orderBy: { _sum: { total: 'desc' } }, take: 30 }),
     team ? prisma.crmSale.groupBy({ by: ['salespersonId'], where: sold(win), _count: true, _sum: { total: true, outstanding: true }, orderBy: { _sum: { total: 'desc' } }, take: 100 }) : [],
     prisma.crmPayment.groupBy({ by: ['method'], where: cash('payment', win), _sum: { amount: true }, _count: true, orderBy: { _sum: { amount: 'desc' } }, take: 30 }),
-    prisma.crmInvoice.count({ where: { orgId: a.orgId, issuedAt: win, sale: mine } }), prisma.crmInvoice.count({ where: { ...unpaid, dueAt: { lt: now } } }),
+    prisma.crmInvoice.aggregate({ where: { orgId: a.orgId, status: 'issued', issuedAt: win, sale: mine }, _count: true, _sum: { total: true } }), prisma.crmInvoice.count({ where: { ...unpaid, dueAt: { lt: now } } }),
     prisma.crmSale.aggregate({ where: { AND: [mine, DONE, { outstanding: { gt: 0 } }, { invoices: { some: { status: 'issued', dueAt: { lt: now } } } }] }, _sum: { outstanding: true } }),
     prisma.crmReceipt.count({ where: { orgId: a.orgId, issuedAt: win, sale: mine } }), prisma.crmPayment.count({ where: { orgId: a.orgId, status: 'recorded', sale: mine } }),
     prisma.crmContact.count({ where: { ...contact, status: 'customer' } }), prisma.crmContact.count({ where: { ...contact, convertedAt: win } }), prisma.crmLead.count({ where: { orgId: a.orgId, deletedAt: null, status: { in: ['new', 'contacted', 'qualified'] }, contact } }), prisma.crmLead.count({ where: { orgId: a.orgId, deletedAt: null, createdAt: win, contact } }),
     prisma.crmSale.findMany({ where: mine, orderBy: { updatedAt: 'desc' }, take: 8, select: { id: true, number: true, customerName: true, total: true, status: true, paymentStatus: true, updatedAt: true } }), prisma.crmProduct.count({ where: { orgId: a.orgId, active: true } }),
     prisma.crmSale.groupBy({ by: ['contactId'], where: { AND: [sold(win), { contactId: { not: null } }] } }),
+    prisma.crmCreditNote.aggregate({ where: { orgId: a.orgId, status: 'issued', issuedAt: win, sale: { AND: [mine, DONE] } }, _count: true, _sum: { amount: true } }),
   ]);
   const sellers = team ? await Promise.all(bySeller.map(async (x) => {
     const w: Prisma.CrmSaleWhereInput = { AND: [saleScope(a), { salespersonId: x.salespersonId }] };
@@ -60,7 +63,7 @@ export async function salesReport(a: Actor, q: Q) {
     totals: {
       sales: cur._count, sold: fixed(cur._sum.total), tax: fixed(cur._sum.taxTotal), discounts: fixed(cur._sum.discountTotal), collected: fixed(got._sum.amount), payments: got._count, refunded: fixed(back._sum.amount), refunds: back._count,
       net: decStr(minor(got._sum.amount, dp) - minor(back._sum.amount, dp), dp), outstanding: fixed(owed._sum.outstanding), owing: owed._count, pending: pending._count, pendingValue: fixed(pending._sum.total), drafts,
-      invoices, overdue, overdueAmount: fixed(overdueSum._sum.outstanding), receipts, waiting, buyers: buyers.length, customers, newCustomers, leads, newLeads, products,
+      invoices: invoices._count, invoiced: fixed(invoices._sum.total), credits: credited._count, credited: fixed(credited._sum.amount), overdue, overdueAmount: fixed(overdueSum._sum.outstanding), receipts, waiting, buyers: buyers.length, customers, newCustomers, leads, newLeads, products,
       average: cur._count ? decStr(minor(cur._sum.total, dp) / BigInt(cur._count), dp) : null,
     },
     previous: { sales: prev._count, sold: fixed(prev._sum.total), collected: fixed(gotPrev._sum.amount), refunded: fixed(backPrev._sum.amount) },
@@ -79,7 +82,7 @@ function series(r: Range, dp: number, sold: [Date, Prisma.Decimal][], cash: [Dat
   return keys.map((date) => ({ date, sold: decStr(sum(s.get(date) ?? []), dp), collected: decStr(sum(c.get(date) ?? []), dp) }));
 }
 
-export const SALES_EXPORTS = ['sales', 'lines', 'payments', 'commission'] as const;
+export const SALES_EXPORTS = ['sales', 'lines', 'invoices', 'payments', 'receipts', 'commission'] as const;
 const CAP = 20_000;
 export async function exportSales(a: Actor, what: string, q: Q): Promise<{ csv: string; filename: string }> {
   need(a, 'reports.sales');
@@ -91,6 +94,14 @@ export async function exportSales(a: Actor, what: string, q: Q): Promise<{ csv: 
     const where: Prisma.CrmPaymentWhereInput = { orgId: a.orgId, paidAt: win, sale: saleScope(a) }; big(count = await prisma.crmPayment.count({ where }));
     const rows = await prisma.crmPayment.findMany({ where, orderBy: { paidAt: 'asc' }, include: { sale: { select: { number: true, customerName: true } }, receipt: { select: { number: true } } } });
     csv = toCsv(['date', 'number', 'kind', 'status', 'sale', 'customer', 'method', 'reference', 'amount', 'currency', 'receipt'], rows.map((p) => [day(p.paidAt), p.number, p.kind, p.status, p.sale.number, p.sale.customerName, p.methodLabel, p.reference, p.amount.toFixed(), p.currency, p.receipt?.number]));
+  } else if (what === 'invoices') {
+    const where: Prisma.CrmInvoiceWhereInput = { orgId: a.orgId, issuedAt: win, sale: saleScope(a) }; big(count = await prisma.crmInvoice.count({ where }));
+    const rows = await prisma.crmInvoice.findMany({ where, orderBy: { issuedAt: 'asc' }, include: { sale: true } }), { invoiceState } = await import('./invoices');
+    csv = toCsv(['issued', 'number', 'sale', 'customer', 'due', 'status', 'total', 'paid on the sale', 'credited on the sale', 'left to pay', 'currency'], rows.map((i) => [day(i.issuedAt), i.number, i.sale.number, i.sale.customerName, day(i.dueAt), invoiceState(i, i.sale), i.total.toFixed(), i.sale.paid.toFixed(), i.sale.credited.toFixed(), i.status === 'issued' ? i.sale.outstanding.toFixed() : '0', i.currency]));
+  } else if (what === 'receipts') {
+    const where: Prisma.CrmReceiptWhereInput = { orgId: a.orgId, issuedAt: win, sale: saleScope(a) }; big(count = await prisma.crmReceipt.count({ where }));
+    const rows = await prisma.crmReceipt.findMany({ where, orderBy: { issuedAt: 'asc' }, include: { sale: { select: { number: true, customerName: true } }, payment: { select: { number: true, methodLabel: true, reference: true, status: true } } } });
+    csv = toCsv(['issued', 'number', 'kind', 'payment', 'payment status', 'sale', 'customer', 'method', 'reference', 'amount', 'currency'], rows.map((r) => [day(r.issuedAt), r.number, r.kind, r.payment.number, r.payment.status, r.sale.number, r.sale.customerName, r.payment.methodLabel, r.payment.reference, r.amount.toFixed(), r.currency]));
   } else if (what === 'commission') {
     if (!may(a, 'commissions.view')) need(a, 'commissions.manage');
     const where: Prisma.CrmCommissionWhereInput = { AND: [commissionScope(a), { earnedAt: win }] }; big(count = await prisma.crmCommission.count({ where }));
@@ -102,7 +113,7 @@ export async function exportSales(a: Actor, what: string, q: Q): Promise<{ csv: 
     if (what === 'sales') {
       big(count = await prisma.crmSale.count({ where }));
       const rows = await prisma.crmSale.findMany({ where, orderBy: { saleDate: 'asc' } }), who = await names(a.orgId, rows.map((x) => x.salespersonId));
-      csv = toCsv(['date', 'number', 'customer', 'company', 'email', 'salesperson', 'status', 'subtotal', 'discount', 'tax', 'total', 'paid', 'refunded', 'outstanding', 'currency'], rows.map((s) => [day(s.saleDate), s.number, s.customerName, s.companyName, s.customerEmail, s.salespersonId ? who[s.salespersonId] : '', stateOf(s), ...[s.subtotal, s.discountTotal, s.taxTotal, s.total, s.paid, s.refunded, s.outstanding].map((v) => v.toFixed()), s.currency]));
+      csv = toCsv(['date', 'number', 'customer', 'company', 'email', 'salesperson', 'status', 'subtotal', 'discount', 'tax', 'total', 'credited', 'paid', 'refunded', 'outstanding', 'currency'], rows.map((s) => [day(s.saleDate), s.number, s.customerName, s.companyName, s.customerEmail, s.salespersonId ? who[s.salespersonId] : '', stateOf(s), ...[s.subtotal, s.discountTotal, s.taxTotal, s.total, s.credited, s.paid, s.refunded, s.outstanding].map((v) => v.toFixed()), s.currency]));
     } else {
       const lines: Prisma.CrmSaleItemWhereInput = { orgId: a.orgId, sale: where }; big(count = await prisma.crmSaleItem.count({ where: lines }));
       const rows = await prisma.crmSaleItem.findMany({ where: lines, include: { sale: { select: { number: true, saleDate: true, customerName: true, currency: true, status: true, paymentStatus: true } } }, orderBy: [{ sale: { saleDate: 'asc' } }, { position: 'asc' }] }), cost = may(a, 'products.cost');

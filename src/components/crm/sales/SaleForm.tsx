@@ -8,7 +8,7 @@ import { addLines, computeLine, currencyDp, decStr, showMoney, showQty, type Lin
 import { unitPrice } from '@/lib/crm/sales/unitPrice';
 import { newKey, personName, PickCustomer, Picker, instant, some, today, type Person } from './ui';
 
-export interface Product { id: string; name: string; description: string | null; sku: string | null; kind: string; price: string; cost?: string | null; taxRate: string | null; taxInclusive: boolean; active: boolean; imageFileId: string | null; unit: { id: string; name: string; decimals: number }; category: { id: string; name: string } | null }
+export interface Product { id: string; name: string; description: string | null; sku: string | null; kind: string; price: string; cost?: string | null; taxRate: string | null; taxInclusive: boolean; active: boolean; inPortal?: boolean; imageFileId: string | null; unit: { id: string; name: string; decimals: number }; category: { id: string; name: string } | null }
 export interface SaleItem { id: string; productId: string | null; name: string; description: string | null; sku: string | null; unitName: string; unitDecimals: number; quantity: string; unitPrice: string; unitCost?: string | null; discountType: string | null; discountValue: string | null; taxRate: string; taxInclusive: boolean; discount: string; tax: string; total: string }
 export interface Settings { currency: string; defaultTaxRate: string | null; taxLabel: string; paymentMethods: { key: string; label: string; active: boolean }[]; me: string; can: Can }
 export interface Can { create: boolean; discount: boolean; cancel: boolean; record: boolean; confirm: boolean; refund: boolean; invoice: boolean; receipt: boolean; cost: boolean; share: boolean; everyone: boolean }
@@ -37,13 +37,13 @@ export default function SaleForm({ sale, from, done, cancel }: { sale?: Existing
   const change = (k: string, patch: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === k ? { ...l, ...patch } : l)));
   const add = (p: Product) => setLines((ls) => [...ls, { key: newKey(), productId: p.id, name: p.name, description: p.description ?? '', unitId: p.unit.id, unitName: p.unit.name, decimals: p.unit.decimals, quantity: '1', price: showQty(p.price), discountType: 'percent', discount: '', tax: showQty(p.taxRate ?? cfg.defaultTaxRate ?? '0'), inclusive: p.taxInclusive }]);
   const addOwn = (typed: string) => { const u = cat?.units.find((x) => x.name === 'Piece') ?? cat?.units[0]; setLines((ls) => [...ls, { key: newKey(), name: typed, description: '', unitId: u?.id ?? '', unitName: u?.name ?? 'Unit', decimals: u?.decimals ?? 0, quantity: '1', price: '', discountType: 'percent', discount: '', tax: showQty(cfg.defaultTaxRate ?? '0'), inclusive: false }]); };
-  const save = async (status: string) => {
+  const save = async (status: string, invoice = false) => {
     if (!customer) return setErr('Choose the customer.');
-    setBusy(status); setErr('');
+    setBusy(invoice ? 'invoice' : status); setErr('');
     const items = lines.map((l) => ({ id: l.id, productId: l.id ? undefined : l.productId, name: l.name, description: l.description, unitId: l.productId || l.id ? undefined : l.unitId, quantity: l.quantity, unitPrice: l.price, discountType: some(l.discount) ? l.discountType : null, discountValue: some(l.discount) ? l.discount : '0', taxRate: l.tax || '0', taxInclusive: l.inclusive }));
     const same = sale && date === today(new Date(sale.saleDate));
     const b = { contactId: customer.id, ...(same ? {} : { saleDate: instant(date) }), salespersonId: who || null, notes, customerNote: note, items };
-    const r = sale ? await api(`/api/crm-core/sales/${sale.id}`, { method: 'PATCH', body: b }) : await api<{ id: string }>('/api/crm-core/sales', { method: 'POST', body: { ...b, status, opportunityId: from?.opportunityId, leadId: from?.leadId, idempotencyKey: key } });
+    const r = sale ? await api(`/api/crm-core/sales/${sale.id}`, { method: 'PATCH', body: b }) : await api<{ id: string }>('/api/crm-core/sales', { method: 'POST', body: { ...b, status, ...(invoice ? { invoice } : {}), opportunityId: from?.opportunityId, leadId: from?.leadId, idempotencyKey: key } });
     setBusy('');
     if (r.ok) done(sale ? sale.id : (r.j as { id: string }).id); else { setErr(r.error); window.scrollTo({ top: 0, behavior: 'smooth' }); }
   };
@@ -105,6 +105,7 @@ export default function SaleForm({ sale, from, done, cancel }: { sale?: Existing
             <div style={{ display: 'grid', gap: 8, marginTop: 16 }}>
               {sale ? <button type="button" className="acq-btn acq-btn-primary" disabled={!!busy || (!ready && sale.status !== 'draft') || worked.some((r) => !r.ok)} onClick={() => void save('')}>{busy === '' ? 'Save changes' : 'Saving…'}</button> : <>
                 <button type="button" className="acq-btn acq-btn-primary" disabled={!!busy || !ready} onClick={() => void save('confirmed')}>{busy === 'confirmed' ? 'Saving…' : 'Confirm the sale'}</button>
+                {cfg.can.invoice && <button type="button" className="acq-btn" disabled={!!busy || !ready} onClick={() => void save('confirmed', true)}>{busy === 'invoice' ? 'Saving…' : 'Confirm and issue the invoice'}</button>}
                 <button type="button" className="acq-btn" disabled={!!busy || worked.some((r) => !r.ok)} onClick={() => void save('draft')}>{busy === 'draft' ? 'Saving…' : 'Save as a draft'}</button>
                 <button type="button" className="acq-btn" disabled={!!busy || !ready} onClick={() => void save('pending')}>{busy === 'pending' ? 'Saving…' : 'Save as pending'}</button>
                 <p className="acq-faint" style={{ fontSize: 12.5 }}>Confirm it when the customer has agreed. Then you can invoice it and record payments. A pending sale is waiting for the customer’s answer.</p>

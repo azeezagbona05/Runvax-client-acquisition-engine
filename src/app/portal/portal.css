@@ -16,3 +16,12 @@
 .portal-msgs li.mine { justify-self: end; background: var(--brand-soft); }
 .portal-msgs small { display: block; color: var(--sub); font-size: 11.5px; margin-top: 4px; }
 @media (max-width: 767px) { .portal-in { padding-left: 14px; padding-right: 14px; } .portal-main { padding-top: 16px; } }
+.portal-progress { display: grid; gap: 4px; min-width: 120px; }
+.portal-progress > div { height: 6px; border-radius: 4px; background: var(--brand-faint); overflow: hidden; }
+.portal-progress i { display: block; height: 100%; border-radius: 4px; background: var(--brand); }
+.portal-progress small { color: var(--sub); font-size: 12.5px; }
+.portal-products { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 16px; list-style: none; margin: 0; padding: 0; }
+.portal-products li { display: flex; flex-direction: column; gap: 6px; padding: 16px; border: 1px solid var(--line); border-radius: 14px; }
+.portal-products img { width: 100%; height: 150px; object-fit: contain; border-radius: 10px; background: #f8fafc; }
+.portal-products p { margin: 0; }
+.portal-products .acq-btn { margin-top: auto; align-self: flex-start; }
