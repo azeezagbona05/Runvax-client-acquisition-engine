@@ -10,6 +10,7 @@ import { cleanText } from '../core/normalize';
 import { addLines, computeLine, currencyDp, decStr, DISCOUNT_TYPES, minor, parseDec, PRICE_DP, QTY_DP, RATE_DP, showQty, type LineMoney } from './money';
 import { may, need } from './route';
 import { nextNumber, rateOf, salesSettings } from './settings';
+import { noticeMoney, queueNotice, sendAfter } from './customerNotices';
 
 export type Tx = Prisma.TransactionClient;
 const ZERO = BigInt(0);
@@ -126,9 +127,16 @@ async function origin(a: Actor, contactId: string, p: { opportunityId?: unknown;
   return { opportunityId: o?.id ?? null, leadId: l?.id ?? o?.leadId ?? null };
 }
 
-export interface SaleInput { contactId?: unknown; salespersonId?: unknown; saleDate?: unknown; status?: unknown; notes?: unknown; customerNote?: unknown; items?: unknown; opportunityId?: unknown; leadId?: unknown; idempotencyKey?: unknown }
+export interface SaleInput { contactId?: unknown; salespersonId?: unknown; saleDate?: unknown; status?: unknown; notes?: unknown; customerNote?: unknown; items?: unknown; opportunityId?: unknown; leadId?: unknown; idempotencyKey?: unknown; /** With a confirmed sale: make and issue its invoice too. */ invoice?: unknown }
 
-export async function createSale(a: Actor, p: SaleInput): Promise<{ id: string; number: string; repeated?: boolean }> {
+export async function createSale(a: Actor, p: SaleInput): Promise<{ id: string; number: string; repeated?: boolean; invoice?: { id: string; number: string | null } }> {
+  if (p.invoice !== true) return recordSale(a, p);
+  need(a, 'invoices.manage');
+  if (p.status !== 'confirmed') throw new CrmError(400, 'Only a confirmed sale can be invoiced.');
+  const s = await recordSale(a, p), { createInvoice } = await import('./invoices');
+  return { ...s, invoice: await createInvoice(a, s.id, { issue: true }) }; // a repeated request finds both the sale and its invoice
+}
+async function recordSale(a: Actor, p: SaleInput): Promise<{ id: string; number: string; repeated?: boolean }> {
   need(a, 'sales.create');
   const key = cleanText(p.idempotencyKey, 80);
   const again = async () => (key ? prisma.crmSale.findFirst({ where: { orgId: a.orgId, idempotencyKey: key }, select: { id: true, number: true } }) : null);
@@ -177,8 +185,9 @@ function announce(a: Actor, s: CrmSale) {
 /** Why the lines cannot change now, or null when they can. */
 async function fixed(db: Tx | typeof prisma, s: CrmSale): Promise<string | null> {
   if (s.status === 'cancelled') return 'This sale was cancelled.';
-  if (await db.crmPayment.count({ where: { saleId: s.id, kind: { in: ['payment', 'refund'] }, status: { in: ['recorded', 'confirmed'] } } })) return 'Money has been recorded on this sale, so what was sold is fixed. Cancel it or record another sale instead.';
-  if (await db.crmInvoice.count({ where: { saleId: s.id, status: 'issued' } })) return 'An invoice has been issued for this sale. Cancel the invoice to change what was sold.';
+  if (await db.crmPayment.count({ where: { saleId: s.id, kind: { in: ['payment', 'refund'] }, status: { in: ['recorded', 'confirmed'] } } })) return 'Money has been recorded on this sale, so what was sold is fixed. To take something off, issue a credit note on the invoice. To add something, record another sale.';
+  if (await db.crmInvoice.count({ where: { saleId: s.id, status: 'issued' } })) return 'An invoice has been issued for this sale. Revise the invoice to change what was sold.';
+  if (await db.crmCreditNote.count({ where: { saleId: s.id, status: 'issued' } })) return 'A credit note has been issued on this sale, so what was sold is fixed.';
   return null;
 }
 
@@ -207,7 +216,9 @@ export async function updateSale(a: Actor, id: string, p: SaleInput) {
     if (s.status === 'confirmed' && (built || d.salespersonId !== undefined)) await (await import('./commission')).redoForSale(tx, id);
     const look = (x: CrmSale) => ({ total: x.total.toString(), salespersonId: x.salespersonId, customer: x.contactId, saleDate: x.saleDate.toISOString().slice(0, 10) });
     await audit(tx, a, 'crm.sale.updated', { type: 'crm_sale', id, name: s.number }, { before: look(s), after: look(row), meta: { linesChanged: !!built } });
+    if (s.status === 'confirmed' && (built || p.saleDate !== undefined)) await queueNotice(tx, { ...s, contactId: row.contactId }, { event: 'sale_changed', key: `sale-changed:${id}:${row.updatedAt.getTime()}`, ref: { type: 'sale', id }, href: `sales/${id}`, body: `Your purchase ${s.number} was changed. It comes to ${noticeMoney(row.total, s.currency)}.` });
   }, { timeout: 20_000 });
+  if (seen.status === 'confirmed') await sendAfter(id);
 }
 
 const NEXT: Record<string, string[]> = { draft: ['pending', 'confirmed'], pending: ['draft', 'confirmed'], confirmed: [], cancelled: [] };
@@ -242,24 +253,26 @@ export async function cancelSale(a: Actor, id: string, reasonIn: unknown) {
     await (await import('./commission')).takeBackForSale(tx, id, 'The sale was cancelled');
     await audit(tx, a, 'crm.sale.cancelled', { type: 'crm_sale', id, name: s.number }, { before: { status: s.status }, after: { status: 'cancelled' }, meta: { reason } });
     if (s.contactId) await logInteraction(tx, { orgId: a.orgId, contactId: s.contactId, kind: 'system', summary: `Sale ${s.number} cancelled`, actorId: a.userId, refType: 'sale', refId: id });
+    if (s.status === 'confirmed') await queueNotice(tx, s, { event: 'sale_changed', key: `sale-cancelled:${id}`, ref: { type: 'sale', id }, href: `sales/${id}`, body: `Your purchase ${s.number} was cancelled.` });
   }, { timeout: 20_000 });
+  await sendAfter(id);
 }
 
-/** Works out paid, refunded and outstanding again from the payments themselves. The only place those three are written. Call it while the sale is locked. */
+/** Works out paid, credited, refunded and outstanding again from the payments and credit notes themselves. The only place those four are written. Call it while the sale is locked. */
 export async function settle(tx: Tx, saleId: string): Promise<CrmSale> {
   const s = await tx.crmSale.findUniqueOrThrow({ where: { id: saleId } });
-  const rows = await tx.crmPayment.findMany({ where: { saleId, status: 'confirmed', kind: { in: ['payment', 'refund'] } }, select: { kind: true, amount: true } });
+  const [rows, notes] = await Promise.all([tx.crmPayment.findMany({ where: { saleId, status: 'confirmed', kind: { in: ['payment', 'refund'] } }, select: { kind: true, amount: true } }), tx.crmCreditNote.findMany({ where: { saleId, status: 'issued' }, select: { amount: true } })]);
   const add = (kind: string) => rows.filter((r) => r.kind === kind).reduce((t, r) => t + minor(r.amount, 3), ZERO);
-  const total = minor(s.total, 3), paid = add('payment'), refunded = add('refund');
+  const credited = notes.reduce((t, n) => t + minor(n.amount, 3), ZERO), due = minor(s.total, 3) - credited, paid = add('payment'), refunded = add('refund');
   // A refund gives back part of the sale, so it is not owed again. When everything was given back there is nothing left to pay.
-  const allBack = paid > ZERO && refunded >= paid, owing = allBack || s.status === 'cancelled' || paid >= total ? ZERO : total - paid;
-  const paymentStatus = allBack ? 'refunded' : paid >= total && (paid > ZERO || s.status === 'confirmed') ? 'paid' : paid > ZERO ? 'partially_paid' : 'unpaid';
-  return tx.crmSale.update({ where: { id: saleId }, data: { paid: decStr(paid, 3), refunded: decStr(refunded, 3), outstanding: decStr(owing, 3), paymentStatus } });
+  const allBack = paid > ZERO && refunded >= paid, owing = allBack || s.status === 'cancelled' || paid >= due ? ZERO : due - paid;
+  const paymentStatus = allBack ? 'refunded' : paid >= due && (paid > ZERO || s.status === 'confirmed') ? 'paid' : paid > ZERO ? 'partially_paid' : 'unpaid';
+  return tx.crmSale.update({ where: { id: saleId }, data: { paid: decStr(paid, 3), credited: decStr(credited, 3), refunded: decStr(refunded, 3), outstanding: decStr(owing, 3), paymentStatus } });
 }
 
 // ── Reading ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-const money = ['subtotal', 'discountTotal', 'taxTotal', 'taxIncluded', 'total', 'paid', 'refunded', 'outstanding'] as const;
+const money = ['subtotal', 'discountTotal', 'taxTotal', 'taxIncluded', 'total', 'paid', 'credited', 'refunded', 'outstanding'] as const;
 export const plain = <T extends object>(r: T): { [K in keyof T]: T[K] extends Prisma.Decimal ? string : T[K] extends Prisma.Decimal | null ? string | null : T[K] } =>
   Object.fromEntries(Object.entries(r).map(([k, v]) => [k, Prisma.Decimal.isDecimal(v) ? v.toFixed() : v])) as never;
 
@@ -297,15 +310,15 @@ export const capabilities = (a: Actor) => ({ create: may(a, 'sales.create'), dis
 
 export async function getSale(a: Actor, id: string) {
   need(a, 'sales.view');
-  const s = await prisma.crmSale.findFirst({ where: { AND: [{ id }, saleScope(a)] }, include: { items: { orderBy: { position: 'asc' } }, payments: { orderBy: [{ createdAt: 'asc' }] }, invoices: { orderBy: { createdAt: 'desc' } }, receipts: { orderBy: { issuedAt: 'asc' } } } });
+  const s = await prisma.crmSale.findFirst({ where: { AND: [{ id }, saleScope(a)] }, include: { items: { orderBy: { position: 'asc' } }, payments: { orderBy: [{ createdAt: 'asc' }] }, invoices: { orderBy: { createdAt: 'desc' } }, receipts: { orderBy: { issuedAt: 'asc' } }, creditNotes: { orderBy: { issuedAt: 'asc' } } } });
   if (!s) throw new CrmError(404, 'Sale not found');
-  const { invoiceView } = await import('./invoices'), { receiptView } = await import('./receipts');
-  const { items, payments, invoices, receipts, orgId: _o, idempotencyKey: _k, commissionPlan: _c, ...x } = s;
+  const { invoiceView } = await import('./invoices'), { receiptView } = await import('./receipts'), { creditView } = await import('./credits');
+  const { items, payments, invoices, receipts, creditNotes, orgId: _o, idempotencyKey: _k, commissionPlan: _c, ...x } = s;
   const cost = may(a, 'products.cost'), lock = await fixed(prisma, s);
   const people = await names(a.orgId, [s.createdById, s.updatedById, s.confirmedById, s.cancelledById, s.salespersonId, ...payments.flatMap((p) => [p.recordedById, p.confirmedById, p.rejectedById])]);
   return {
     sale: { ...plain(x), taxLabel: (await salesSettings(a.orgId)).taxLabel, state: stateOf(s), items: items.map(({ orgId: _i, unitCost, ...i }) => ({ ...plain({ ...i }), ...(cost ? { unitCost: unitCost?.toFixed() ?? null } : {}) })) },
-    payments: payments.map(({ orgId: _p, externalKey: _e, idempotencyKey: _q, ...p }) => plain(p)), invoices: invoices.map((i) => invoiceView(i, s)), receipts: receipts.map(receiptView),
+    payments: payments.map(({ orgId: _p, externalKey: _e, idempotencyKey: _q, ...p }) => plain(p)), invoices: invoices.map((i) => invoiceView(i, s)), receipts: receipts.map(receiptView), credits: creditNotes.map(creditView),
     people, can: { ...capabilities(a), edit: may(a, 'sales.create') && s.status !== 'cancelled', editLines: may(a, 'sales.create') && !lock }, fixedBecause: lock, contactOpen: !!s.contactId && (await maySeeContact(a, s.contactId)),
   };
 }

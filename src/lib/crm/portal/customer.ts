@@ -21,6 +21,7 @@ import { crmSalesEnabled } from '../sales/flag';
 import { invoiceState } from '../sales/invoices';
 import { stateOf } from '../sales/sales';
 import { businessDetails, salesSettings } from '../sales/settings';
+import type { DocSnapshot } from '../sales/docTypes';
 import { hashToken } from './staff';
 
 const fail = (e: unknown) => {
@@ -110,38 +111,59 @@ export async function myAccounts(userId: string) {
 const SEEN = { confirmedAt: { not: null }, status: { in: ['confirmed', 'cancelled'] } } satisfies Prisma.CrmSaleWhereInput;
 const mine = (x: CrmPortalAccess) => ({ orgId: x.orgId, contactId: x.contactId });
 const fileWhere = (x: CrmPortalAccess): Prisma.CrmFileWhereInput => ({ ...mine(x), shared: true, deletedAt: null, kind: { in: ['customer', 'sale'] } });
-const saleRow = { id: true, number: true, saleDate: true, status: true, paymentStatus: true, currency: true, total: true, paid: true, refunded: true, outstanding: true, items: { select: { name: true }, orderBy: { position: 'asc' }, take: 3 } } satisfies Prisma.CrmSaleSelect;
+const saleRow = { id: true, number: true, saleDate: true, status: true, paymentStatus: true, currency: true, total: true, paid: true, credited: true, refunded: true, outstanding: true, items: { select: { name: true }, orderBy: { position: 'asc' }, take: 3 } } satisfies Prisma.CrmSaleSelect;
 type SaleRow = Prisma.CrmSaleGetPayload<{ select: typeof saleRow }>;
-const showSale = (s: SaleRow) => ({ id: s.id, number: s.number, date: s.saleDate, state: stateOf(s), currency: s.currency, total: s.total.toFixed(), paid: s.paid.toFixed(), refunded: s.refunded.toFixed(), outstanding: s.outstanding.toFixed(), what: s.items.map((i) => i.name).join(', ') });
-const showInvoice = (i: Prisma.CrmInvoiceGetPayload<{ include: { sale: true } }>) => ({ id: i.id, number: i.number, state: invoiceState(i, i.sale), issuedAt: i.issuedAt, dueAt: i.dueAt, currency: i.currency, total: i.total.toFixed(), outstanding: i.status === 'cancelled' ? '0' : i.sale.outstanding.toFixed(), saleNumber: i.sale.number });
+const showSale = (s: SaleRow) => ({ id: s.id, number: s.number, date: s.saleDate, state: stateOf(s), currency: s.currency, total: s.total.toFixed(), paid: s.paid.toFixed(), credited: s.credited.toFixed(), refunded: s.refunded.toFixed(), outstanding: s.outstanding.toFixed(), what: s.items.map((i) => i.name).join(', ') });
+const showInvoice = (i: Prisma.CrmInvoiceGetPayload<{ include: { sale: true } }>) => ({ id: i.id, number: i.number, state: invoiceState(i, i.sale), issuedAt: i.issuedAt, dueAt: i.dueAt, currency: i.currency, total: i.total.toFixed(), outstanding: i.status === 'cancelled' ? '0' : i.sale.outstanding.toFixed(), saleId: i.saleId, saleNumber: i.sale.number });
+
+/** What happened lately, newest first. Only things the other pages show too. */
+async function activity(x: CrmPortalAccess) {
+  const w = mine(x), n = 8, by = { orgId: x.orgId, sale: w };
+  const [sales, invoices, payments, credits] = await Promise.all([
+    prisma.crmSale.findMany({ where: { ...w, ...SEEN }, orderBy: { confirmedAt: 'desc' }, take: n, select: { id: true, number: true, confirmedAt: true, total: true, currency: true } }),
+    prisma.crmInvoice.findMany({ where: { ...by, issuedAt: { not: null } }, orderBy: { issuedAt: 'desc' }, take: n, select: { id: true, number: true, status: true, issuedAt: true, total: true, currency: true, saleId: true } }),
+    prisma.crmPayment.findMany({ where: { ...by, status: { in: ['recorded', 'confirmed', 'reversed'] } }, orderBy: { createdAt: 'desc' }, take: n, select: { id: true, number: true, kind: true, status: true, createdAt: true, amount: true, currency: true, saleId: true, receipt: { select: { number: true } } } }),
+    prisma.crmCreditNote.findMany({ where: { ...by, status: 'issued' }, orderBy: { issuedAt: 'desc' }, take: n, select: { id: true, number: true, issuedAt: true, amount: true, currency: true, saleId: true } }),
+  ]);
+  return [
+    ...sales.map((s) => ({ id: s.id, at: s.confirmedAt!, what: `Purchase ${s.number}`, amount: s.total.toFixed(), currency: s.currency, saleId: s.id })),
+    ...invoices.map((i) => ({ id: i.id, at: i.issuedAt!, what: `Invoice ${i.number}${i.status === 'cancelled' ? ' (cancelled)' : ''}`, amount: i.total.toFixed(), currency: i.currency, saleId: i.saleId })),
+    ...payments.map((p) => ({ id: p.id, at: p.createdAt, what: p.kind === 'refund' ? 'Refund to you' : p.kind === 'reversal' ? 'A payment entry was corrected' : p.status === 'recorded' ? 'Payment noted, being checked' : p.status === 'reversed' ? 'Payment entered by mistake' : `Payment received${p.receipt ? `, receipt ${p.receipt.number}` : ''}`, amount: p.amount.toFixed(), currency: p.currency, saleId: p.saleId })),
+    ...credits.map((c) => ({ id: c.id, at: c.issuedAt, what: `Credit note ${c.number}`, amount: c.amount.toFixed(), currency: c.currency, saleId: c.saleId })),
+  ].sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, n);
+}
 
 export async function dashboard(x: CrmPortalAccess) {
   const w = mine(x), now = new Date();
-  const [b, c, cfg, tz, booking, sums, recent, due, next, unread, notices, files] = await Promise.all([
+  const [b, c, cfg, tz, booking, sums, recent, due, next, unread, notices, files, latest] = await Promise.all([
     businessDetails(x.orgId), prisma.crmContact.findFirstOrThrow({ where: { id: x.contactId, orgId: x.orgId }, select: { name: true, email: true, phone: true, address: true } }), salesSettings(x.orgId), getSettings(x.orgId), bookingPageSettings(x.orgId),
-    prisma.crmSale.aggregate({ where: { ...w, ...SEEN, status: 'confirmed' }, _count: true, _sum: { total: true, paid: true, refunded: true, outstanding: true } }),
+    prisma.crmSale.aggregate({ where: { ...w, ...SEEN, status: 'confirmed' }, _count: true, _sum: { total: true, paid: true, credited: true, refunded: true, outstanding: true } }),
     prisma.crmSale.findMany({ where: { ...w, ...SEEN }, orderBy: { saleDate: 'desc' }, take: 5, select: saleRow }),
     prisma.crmInvoice.findMany({ where: { orgId: x.orgId, status: 'issued', sale: { ...w, paymentStatus: { in: ['unpaid', 'partially_paid'] } } }, include: { sale: true }, orderBy: { dueAt: 'asc' }, take: 5 }),
     prisma.crmAppointment.findMany({ where: { ...w, startsAt: { gt: now }, status: { in: ['confirmed', 'pending_confirmation', 'requested'] } }, orderBy: { startsAt: 'asc' }, take: 3, select: { id: true, startsAt: true, status: true, serviceName: true } }),
     prisma.crmPortalMessage.count({ where: { ...w, kind: 'message', fromStaff: true, readAt: null } }), prisma.crmPortalMessage.findMany({ where: { ...w, kind: 'notice' }, orderBy: { createdAt: 'desc' }, take: 10, select: { id: true, body: true, href: true, createdAt: true, readAt: true } }),
-    prisma.crmFile.count({ where: fileWhere(x) }),
+    prisma.crmFile.count({ where: fileWhere(x) }), activity(x),
   ]);
   const d = (v: Prisma.Decimal | null) => v?.toFixed() ?? '0';
   return {
     business: { name: b.name, email: b.email, phone: b.phone, website: b.website, address: b.address, hasLogo: !!b.logoFileId, paymentInstructions: b.paymentInstructions }, me: c, currency: cfg.currency, timezone: tz.timezone, bookingUrl: booking.on && booking.ready ? booking.url : null,
-    totals: { purchases: sums._count, total: d(sums._sum.total), paid: d(sums._sum.paid), refunded: d(sums._sum.refunded), outstanding: d(sums._sum.outstanding) }, recent: recent.map(showSale), due: due.map(showInvoice), appointments: next, unread, notices, files,
+    totals: { purchases: sums._count, total: d(sums._sum.total), paid: d(sums._sum.paid), credited: d(sums._sum.credited), refunded: d(sums._sum.refunded), outstanding: d(sums._sum.outstanding) }, recent: recent.map(showSale), due: due.map(showInvoice), appointments: next, unread, notices, files, activity: latest, catalogue: cfg.portalCatalogue,
   };
 }
-export const SECTIONS = ['sales', 'invoices', 'receipts', 'payments', 'documents', 'appointments', 'messages'] as const;
+export const SECTIONS = ['sales', 'invoices', 'receipts', 'payments', 'documents', 'appointments', 'messages', 'products'] as const;
 const PAGE = 50;
-export async function section(x: CrmPortalAccess, what: string, page = 0): Promise<unknown> {
+/** Products the business chose to show. Never the cost, and nothing at all unless it switched its catalogue on for customers. */
+const shown = (x: CrmPortalAccess): Prisma.CrmProductWhereInput => ({ orgId: x.orgId, active: true, inPortal: true });
+const showsProducts = async (x: CrmPortalAccess) => { const s = await salesSettings(x.orgId); if (!s.portalCatalogue) throw new CrmError(404, 'Page not found'); return s; };
+
+export async function section(x: CrmPortalAccess, what: string, page = 0, q = ''): Promise<unknown> {
   const w = mine(x), slice = { take: PAGE + 1, skip: PAGE * Math.min(200, Math.max(0, page)) }, more = <T, R>(rows: T[], f: (r: T) => R) => ({ rows: rows.slice(0, PAGE).map(f), more: rows.length > PAGE });
   switch (what) {
     case 'sales': return more(await prisma.crmSale.findMany({ where: { ...w, ...SEEN }, orderBy: [{ saleDate: 'desc' }, { id: 'desc' }], ...slice, select: saleRow }), showSale);
     case 'invoices': return more(await prisma.crmInvoice.findMany({ where: { orgId: x.orgId, issuedAt: { not: null }, sale: w }, orderBy: [{ issuedAt: 'desc' }, { id: 'desc' }], ...slice, include: { sale: true } }), showInvoice);
-    case 'receipts': return more(await prisma.crmReceipt.findMany({ where: { orgId: x.orgId, sale: w }, orderBy: [{ issuedAt: 'desc' }, { id: 'desc' }], ...slice, select: { id: true, number: true, kind: true, amount: true, currency: true, issuedAt: true, sale: { select: { number: true } } } }), ({ sale, ...r }) => ({ ...r, amount: r.amount.toFixed(), saleNumber: sale.number }));
+    case 'receipts': return more(await prisma.crmReceipt.findMany({ where: { orgId: x.orgId, sale: w }, orderBy: [{ issuedAt: 'desc' }, { id: 'desc' }], ...slice, select: { id: true, number: true, kind: true, amount: true, currency: true, issuedAt: true, saleId: true, snapshot: true, sale: { select: { number: true } } } }), ({ sale, snapshot, ...r }) => ({ ...r, amount: r.amount.toFixed(), saleNumber: sale.number, invoiceNumber: (snapshot as unknown as DocSnapshot).payment?.invoice ?? null }));
     // A payment somebody entered by mistake was never theirs to see; one still being checked is, so they know it was noted.
-    case 'payments': return more(await prisma.crmPayment.findMany({ where: { orgId: x.orgId, status: { not: 'rejected' }, sale: w }, orderBy: [{ paidAt: 'desc' }, { id: 'desc' }], ...slice, select: { id: true, number: true, kind: true, status: true, amount: true, currency: true, methodLabel: true, reference: true, paidAt: true, sale: { select: { number: true } }, receipt: { select: { id: true, number: true } } } }), ({ sale, ...r }) => ({ ...r, amount: r.amount.toFixed(), saleNumber: sale.number }));
+    case 'payments': return more(await prisma.crmPayment.findMany({ where: { orgId: x.orgId, status: { not: 'rejected' }, sale: w }, orderBy: [{ paidAt: 'desc' }, { id: 'desc' }], ...slice, select: { id: true, number: true, kind: true, status: true, amount: true, currency: true, methodLabel: true, reference: true, paidAt: true, saleId: true, sale: { select: { number: true } }, receipt: { select: { id: true, number: true } } } }), ({ sale, ...r }) => ({ ...r, amount: r.amount.toFixed(), saleNumber: sale.number }));
     case 'documents': return more(await prisma.crmFile.findMany({ where: fileWhere(x), orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], ...slice, select: { id: true, name: true, mime: true, size: true, downloadable: true, createdAt: true } }), (r) => r);
     case 'appointments': return { ...more(await prisma.crmAppointment.findMany({ where: w, orderBy: [{ startsAt: 'desc' }, { id: 'desc' }], ...slice, select: { id: true, startsAt: true, endsAt: true, status: true, serviceName: true } }), (r) => ({ ...r, manageUrl: r.startsAt && r.startsAt > new Date() && ['confirmed', 'pending_confirmation', 'requested'].includes(r.status) ? manageUrl(r) : null })), timezone: (await getSettings(x.orgId)).timezone };
     case 'messages': {
@@ -149,14 +171,32 @@ export async function section(x: CrmPortalAccess, what: string, page = 0): Promi
       await prisma.crmPortalMessage.updateMany({ where: { ...w, kind: 'message', fromStaff: true, readAt: null }, data: { readAt: new Date() } });
       return more(rows, (r) => r);
     }
+    case 'products': {
+      const s = await showsProducts(x), find = q.trim().slice(0, 100);
+      return { currency: s.currency, taxLabel: s.taxLabel, ...more(await prisma.crmProduct.findMany({ where: { AND: [shown(x), ...(find ? [{ OR: [{ name: { contains: find } }, { description: { contains: find } }, { category: { name: { contains: find } } }] }] : [])] }, orderBy: [{ name: 'asc' }, { id: 'asc' }], ...slice, select: { id: true, name: true, description: true, kind: true, price: true, taxRate: true, taxInclusive: true, imageFileId: true, unit: { select: { name: true } }, category: { select: { name: true } } } }),
+        ({ unit, category, imageFileId, taxRate, ...p }) => { const rate = (taxRate ?? s.defaultTaxRate)?.toFixed() ?? '0'; return { ...p, price: p.price.toFixed(), taxRate: rate, unit: unit.name, category: category?.name ?? null, picture: !!imageFileId }; }) };
+    }
     default: throw new CrmError(404, 'Page not found');
   }
+}
+/** A product's picture, for a product they may see. */
+export async function openPicture(x: CrmPortalAccess, productId: string): Promise<Response> {
+  await showsProducts(x);
+  const p = await prisma.crmProduct.findFirst({ where: { ...shown(x), id: productId }, select: { imageFileId: true } });
+  const f = p?.imageFileId ? await prisma.crmFile.findFirst({ where: { id: p.imageFileId, orgId: x.orgId, kind: 'product', deletedAt: null }, include: { blob: true } }) : null;
+  if (!f?.blob) throw new CrmError(404, 'No picture');
+  return fileResponse(f, f.blob.data);
 }
 export async function oneSale(x: CrmPortalAccess, id: string) {
   const s = await prisma.crmSale.findFirst({ where: { id, ...mine(x), ...SEEN }, select: { ...saleRow, subtotal: true, discountTotal: true, taxTotal: true, taxIncluded: true, customerNote: true, items: { orderBy: { position: 'asc' }, select: { name: true, description: true, sku: true, quantity: true, unitName: true, unitPrice: true, discount: true, tax: true, total: true } } } });
   if (!s) throw new CrmError(404, 'Purchase not found');
+  const by = { orgId: x.orgId, saleId: id }, [invoices, payments, credits] = await Promise.all([
+    prisma.crmInvoice.findMany({ where: { ...by, issuedAt: { not: null } }, orderBy: { issuedAt: 'asc' }, include: { sale: true } }),
+    prisma.crmPayment.findMany({ where: { ...by, status: { not: 'rejected' } }, orderBy: [{ paidAt: 'asc' }, { createdAt: 'asc' }], select: { id: true, number: true, kind: true, status: true, amount: true, currency: true, methodLabel: true, reference: true, paidAt: true, receipt: { select: { id: true, number: true } } } }),
+    prisma.crmCreditNote.findMany({ where: by, orderBy: { issuedAt: 'asc' }, select: { id: true, number: true, status: true, amount: true, currency: true, reason: true, issuedAt: true } }),
+  ]);
   const d = (v: Prisma.Decimal) => v.toFixed();
-  return { sale: { ...showSale(s), subtotal: d(s.subtotal), discountTotal: d(s.discountTotal), taxTotal: d(s.taxTotal), taxIncluded: d(s.taxIncluded), taxLabel: (await salesSettings(x.orgId)).taxLabel, note: s.customerNote, items: s.items.map((i) => ({ name: i.name, description: i.description, sku: i.sku, quantity: d(i.quantity), unit: i.unitName, unitPrice: d(i.unitPrice), discount: d(i.discount), tax: d(i.tax), total: d(i.total) })) } };
+  return { invoices: invoices.map(showInvoice), payments: payments.map((p) => ({ ...p, amount: p.amount.toFixed() })), credits: credits.map((c) => ({ ...c, amount: c.amount.toFixed() })), sale: { ...showSale(s), subtotal: d(s.subtotal), discountTotal: d(s.discountTotal), taxTotal: d(s.taxTotal), taxIncluded: d(s.taxIncluded), taxLabel: (await salesSettings(x.orgId)).taxLabel, note: s.customerNote, items: s.items.map((i) => ({ name: i.name, description: i.description, sku: i.sku, quantity: d(i.quantity), unit: i.unitName, unitPrice: d(i.unitPrice), discount: d(i.discount), tax: d(i.tax), total: d(i.total) })) } };
 }
 export async function readNotices(x: CrmPortalAccess) { await prisma.crmPortalMessage.updateMany({ where: { ...mine(x), kind: 'notice', readAt: null }, data: { readAt: new Date() } }); }
 
@@ -176,7 +216,7 @@ export async function openFile(x: CrmPortalAccess, id: string): Promise<Response
   return fileResponse(f, f.blob.data, true);
 }
 export async function openPdf(x: CrmPortalAccess, kind: string, id: string, download: boolean): Promise<Response> {
-  if (kind !== 'invoice' && kind !== 'receipt') throw new CrmError(404, 'Document not found');
+  if (kind !== 'invoice' && kind !== 'receipt' && kind !== 'credit') throw new CrmError(404, 'Document not found');
   const { customerPdf } = await import('../sales/documents'), { pdfResponse } = await import('../sales/pdf'), f = await customerPdf(x.orgId, x.contactId, kind, id);
   await log(x, 'crm.portal.document_opened', { type: `crm_${kind}`, id, name: f.name });
   return pdfResponse(f.name, f.data, download);

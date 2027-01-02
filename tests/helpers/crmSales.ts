@@ -7,7 +7,7 @@ import type { Role } from '@/lib/org/roles';
 /** Sales records hold on to their organization on purpose, so a test has to take them away first. */
 export async function wipeOrgs(slugs: string[]) {
   const ids = (await prisma.organization.findMany({ where: { slug: { in: slugs } }, select: { id: true } })).map((o) => o.id), w = { where: { orgId: { in: ids } } };
-  await prisma.crmReceipt.deleteMany(w); await prisma.crmInvoice.deleteMany(w); await prisma.crmPayment.deleteMany(w); await prisma.crmCommission.deleteMany(w); await prisma.crmSale.deleteMany(w); await prisma.crmProduct.deleteMany(w); await prisma.orgAuditLog.deleteMany(w);
+  await prisma.crmCreditNote.deleteMany(w); await prisma.crmCustomerNotice.deleteMany(w); await prisma.crmReceipt.deleteMany(w); await prisma.crmInvoice.deleteMany(w); await prisma.crmPayment.deleteMany(w); await prisma.crmCommission.deleteMany(w); await prisma.crmSale.deleteMany(w); await prisma.crmProduct.deleteMany(w); await prisma.orgAuditLog.deleteMany(w);
   await prisma.organization.deleteMany({ where: { id: { in: ids } } });
 }
 export async function makePeople(ids: string[]) {

@@ -6,9 +6,14 @@ import { Err, Title } from '@/components/crm/parts';
 import { Card, Skeleton } from '@/components/acq/ui';
 import { showQty } from '@/lib/crm/sales/money';
 import { upload } from '@/components/crm/sales/ui';
+import { NOTICE_EVENTS, type NoticeChannel, type NoticeEvent, type NoticePrefs } from '@/lib/crm/sales/noticeSettings';
 
-interface Cfg { currency: string; currencyLocked: boolean; canChange: boolean; shownAs: string; businessName: string | null; address: string | null; email: string | null; phone: string | null; website: string | null; taxId: string | null; taxLabel: string; defaultTaxRate: string | null; logoFileId: string | null; salePrefix: string; invoicePrefix: string; receiptPrefix: string; paymentPrefix: string; nextSale: number; nextInvoice: number; nextReceipt: number; nextPayment: number; numberPadding: number; dueDays: number; footer: string | null; paymentInstructions: string | null; autoReceipt: boolean; strictAssignment: boolean; aiCatalogue: boolean; paymentMethods: { key: string; label: string; active: boolean }[] }
-const SERIES = [['sale', 'Sales', 'Sale'], ['invoice', 'Invoices', 'Invoice'], ['receipt', 'Receipts', 'Receipt'], ['payment', 'Payments', 'Payment']] as const;
+interface Cfg { currency: string; currencyLocked: boolean; canChange: boolean; shownAs: string; businessName: string | null; address: string | null; email: string | null; phone: string | null; website: string | null; taxId: string | null; taxLabel: string; defaultTaxRate: string | null; logoFileId: string | null; salePrefix: string; invoicePrefix: string; receiptPrefix: string; paymentPrefix: string; creditPrefix: string; nextCredit: number; terms: string | null; portalCatalogue: boolean; dueSoonDays: number; customerNotices: NoticePrefs; channels: { email: boolean; whatsapp: boolean; telegram: boolean }; nextSale: number; nextInvoice: number; nextReceipt: number; nextPayment: number; numberPadding: number; dueDays: number; footer: string | null; paymentInstructions: string | null; autoReceipt: boolean; strictAssignment: boolean; aiCatalogue: boolean; paymentMethods: { key: string; label: string; active: boolean }[] }
+const SERIES = [['sale', 'Sales', 'Sale'], ['invoice', 'Invoices', 'Invoice'], ['receipt', 'Receipts', 'Receipt'], ['payment', 'Payments', 'Payment'], ['credit', 'Credit notes', 'Credit']] as const;
+const CHANNELS: [NoticeChannel, string][] = [['portal', 'Portal'], ['email', 'Email'], ['whatsapp', 'WhatsApp'], ['telegram', 'Telegram']];
+const EVENTS = Object.keys(NOTICE_EVENTS) as NoticeEvent[];
+/** A channel that is not connected is left out, unless it is still ticked from before, so it can be turned off. */
+const shownChannels = (f: Pick<Cfg, 'channels' | 'customerNotices'>) => CHANNELS.filter(([k]) => k === 'portal' || f.channels[k] || EVENTS.some((e) => f.customerNotices[e][k]));
 
 export default function DocumentSettings() {
   const { data, error, reload } = useApi<Cfg>('/api/crm-core/sales-settings');
@@ -27,7 +32,7 @@ function Form({ cfg, done }: { cfg: Cfg; done: () => void }) {
   const off = !cfg.canChange;
   const save = async () => {
     setBusy(true); setErr('');
-    const { currencyLocked: _l, canChange: _c, shownAs: _s, ...b } = f;
+    const { currencyLocked: _l, canChange: _c, shownAs: _s, channels: _h, ...b } = f;
     // Only what was changed is sent: a number used since this page was opened must not be set back.
     const body = Object.fromEntries(Object.entries(b).filter(([k, v]) => JSON.stringify(v ?? '') !== JSON.stringify(k === 'defaultTaxRate' && cfg.defaultTaxRate ? showQty(cfg.defaultTaxRate) : (cfg as unknown as Record<string, unknown>)[k] ?? '')));
     const r = Object.keys(body).length ? await api('/api/crm-core/sales-settings', { method: 'PATCH', body }) : { ok: true as const };
@@ -49,6 +54,7 @@ function Form({ cfg, done }: { cfg: Cfg; done: () => void }) {
           <div className="crm-two"><label>Email<input className="acq-input" type="email" value={f.email ?? ''} onChange={on('email')} /></label><label>Phone<input className="acq-input" type="tel" maxLength={40} value={f.phone ?? ''} onChange={on('phone')} /></label></div>
           <label>Website<input className="acq-input" maxLength={255} value={f.website ?? ''} onChange={on('website')} /></label>
           <label>Footer<textarea className="acq-input" rows={2} maxLength={500} placeholder="For example: Thank you for your business" value={f.footer ?? ''} onChange={on('footer')} /></label>
+          <label>Terms and conditions<textarea className="acq-input" rows={4} maxLength={6000} placeholder="Optional. Printed at the end of each invoice you issue from now on." value={f.terms ?? ''} onChange={on('terms')} /></label>
         </div></Card>
         <div style={{ display: 'grid', gap: 16 }}>
           <Card title="Money and tax"><div className="crm-form">
@@ -73,9 +79,18 @@ function Form({ cfg, done }: { cfg: Cfg; done: () => void }) {
           <label>Digits in a number<input className="acq-input" type="number" min={1} max={9} value={f.numberPadding} onChange={(e) => put({ numberPadding: Number(e.target.value) })} /></label>
           <p className="acq-faint" style={{ fontSize: 12.5 }}>The next number can only go up, so no number is ever used twice.</p>
         </div></Card>
+        <Card title="What customers are told"><div className="crm-form" style={{ maxWidth: 'none' }}>
+          <p className="acq-sub" style={{ fontSize: 13.5 }}>Messages that go out by themselves. In the portal they show to customers who have an account there. Nothing is emailed or messaged until you tick it here.</p>
+          <div style={{ overflowX: 'auto' }}><table className="crm-table"><thead><tr><th>When</th>{shownChannels(f).map(([k, l]) => <th key={k} style={{ textAlign: 'center' }}>{l}</th>)}</tr></thead><tbody>{EVENTS.map((e) => <tr key={e}><td>{NOTICE_EVENTS[e]}</td>{shownChannels(f).map(([k, l]) => { const ready = k === 'portal' || f.channels[k], on = f.customerNotices[e][k]; return <td key={k} style={{ textAlign: 'center' }}><input type="checkbox" aria-label={`${NOTICE_EVENTS[e]}: ${l}`} disabled={!ready && !on} checked={on} onChange={(x) => put({ customerNotices: { ...f.customerNotices, [e]: { ...f.customerNotices[e], [k]: x.target.checked } } })} /></td>; })}</tr>)}</tbody></table></div>
+          {!(f.channels.whatsapp && f.channels.telegram) && <p className="acq-faint" style={{ fontSize: 12.5 }}>{[f.channels.whatsapp ? '' : 'WhatsApp', f.channels.telegram ? '' : 'Telegram'].filter(Boolean).join(' and ')} can be chosen here once connected.</p>}
+          <label>Days before the due date to say an invoice is nearly due<input className="acq-input" type="number" min={0} max={30} value={f.dueSoonDays} onChange={(e) => put({ dueSoonDays: Number(e.target.value) })} style={{ maxWidth: 120 }} /></label>
+          <p className="acq-faint" style={{ fontSize: 12.5 }}>0 turns that one off. People who asked not to be contacted never get these. WhatsApp allows them only within 24 hours of the customer’s last message. One payment brings one message, with its receipt attached when it goes by email.</p>
+        </div></Card>
         <Card title="Who sees what"><div className="crm-form">
           <label><input type="checkbox" checked={f.strictAssignment} onChange={(e) => put({ strictAssignment: e.target.checked })} /> Salespeople see only what is assigned to them</label>
           <p className="acq-faint" style={{ fontSize: 12.5 }}>Otherwise they also see customers, leads and sales that belong to nobody, so those can be picked up. Managers see everything.</p>
+          <label><input type="checkbox" checked={f.portalCatalogue} onChange={(e) => put({ portalCatalogue: e.target.checked })} /> Show your products and prices in the customer portal</label>
+          <p className="acq-faint" style={{ fontSize: 12.5 }}>Customers with an account can look through what you sell and ask about it. A single product can be left out on its own page. Costs are never shown.</p>
           <label><input type="checkbox" checked={f.aiCatalogue} onChange={(e) => put({ aiCatalogue: e.target.checked })} /> Your AI agents may quote these products and prices</label>
           <p className="acq-faint" style={{ fontSize: 12.5 }}>They tell customers the name, description, price and unit of products that can be sold. They never see costs, sales or customers’ balances.</p>
         </div></Card>

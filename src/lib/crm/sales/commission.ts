@@ -28,15 +28,15 @@ export function pickRule<T extends Pick<CrmCommissionRule, 'userId' | 'productId
 }
 
 /** What one part of the plan comes to right now. Pure, in the currency's smallest unit. */
-export function dueFor(p: Pick<Part, 'basis' | 'value' | 'earnedOn' | 'base'>, s: { status: string; total: bigint; paid: bigint; refunded: bigint }, dp: number): bigint {
+export function dueFor(p: Pick<Part, 'basis' | 'value' | 'earnedOn' | 'base'>, s: { status: string; total: bigint; paid: bigint; refunded: bigint; credited?: bigint }, dp: number): bigint {
   if (s.status !== 'confirmed') return ZERO;
-  const gone = s.refunded > ZERO && s.refunded >= s.paid, base = minor(p.base, dp);
+  const off = s.credited ?? ZERO, back = s.refunded + off, gone = s.refunded > ZERO && s.refunded >= s.paid, base = minor(p.base, dp);
   if (p.basis === 'collected') return s.total === ZERO ? ZERO : share(percentOf(base, parseDec(p.value, RATE_DP) ?? ZERO), s.paid - s.refunded, s.total);
-  const earned = !gone && (p.earnedOn === 'confirmed' || s.paid >= s.total);
+  const earned = !gone && (p.earnedOn === 'confirmed' || s.paid >= s.total - off);
   if (!earned) return ZERO;
   if (p.basis === 'fixed') return minor(p.value, dp);
   const whole = percentOf(base, parseDec(p.value, RATE_DP) ?? ZERO);
-  return s.refunded > ZERO && s.total > ZERO ? divRound(whole * (s.total - s.refunded), s.total) : whole;
+  return back > ZERO && s.total > ZERO ? divRound(whole * (s.total - back), s.total) : whole; // what was credited or given back was not sold in the end
 }
 
 async function makePlan(tx: Tx, saleId: string) {
@@ -60,12 +60,12 @@ export async function syncCommission(tx: Tx, saleId: string, why: string, paymen
   const s = await tx.crmSale.findUniqueOrThrow({ where: { id: saleId } }), plan = s.commissionPlan as unknown as Plan | null;
   if (!plan?.parts?.length) return;
   const dp = currencyDp(s.currency), rows = await tx.crmCommission.findMany({ where: { saleId } });
-  const now = { status: s.status, total: minor(s.total, dp), paid: minor(s.paid, dp), refunded: minor(s.refunded, dp) };
+  const now = { status: s.status, total: minor(s.total, dp), paid: minor(s.paid, dp), refunded: minor(s.refunded, dp), credited: minor(s.credited, dp) };
   let n = rows.length;
   for (const p of plan.parts) {
     const due = dueFor(p, now, dp), had = sum(rows.filter((r) => r.status !== 'void' && r.userId === plan.userId && (r.calc as { ruleId?: string })?.ruleId === p.ruleId).map((r) => minor(r.amount, dp)));
     if (due === had) continue;
-    const calc = { ...p, total: s.total.toFixed(), paid: s.paid.toFixed(), refunded: s.refunded.toFixed(), due: decStr(due, dp), before: decStr(had, dp), why };
+    const calc = { ...p, total: s.total.toFixed(), paid: s.paid.toFixed(), refunded: s.refunded.toFixed(), credited: s.credited.toFixed(), due: decStr(due, dp), before: decStr(had, dp), why };
     await tx.crmCommission.create({ data: { orgId: s.orgId, userId: plan.userId, saleId, paymentId, ruleId: (await tx.crmCommissionRule.count({ where: { id: p.ruleId } })) ? p.ruleId : null, key: `${saleId}:${n++}`, amount: decStr(due - had, dp), currency: s.currency, calc } });
   }
 }

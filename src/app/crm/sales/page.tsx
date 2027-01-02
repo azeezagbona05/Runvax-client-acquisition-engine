@@ -6,7 +6,7 @@ import { useApi, useMembers } from '@/components/crm/api';
 import { Ago, Err, Title } from '@/components/crm/parts';
 import { FilterBar } from '@/components/crm/Responsive';
 import { Card, EmptyState, Skeleton } from '@/components/acq/ui';
-import { count, dayEdge, Money, Pager, query, SALE_STATE, some, State } from '@/components/crm/sales/ui';
+import { count, dayEdge, FilterBy, Money, Pager, query, SALE_STATE, some, State } from '@/components/crm/sales/ui';
 import type { Can } from '@/components/crm/sales/SaleForm';
 
 interface Row { id: string; number: string; customerName: string; companyName: string | null; salespersonId: string | null; saleDate: string; state: string; currency: string; total: string; outstanding: string; what: string }
@@ -17,16 +17,17 @@ const LIMIT = 50;
 function Sales() {
   const sp = useSearchParams(), { members, name } = useMembers();
   const [q, setQ] = useState(sp.get('q') ?? ''), [status, setStatus] = useState(sp.get('status') ?? ''), [seller, setSeller] = useState(sp.get('salesperson') ?? ''), [from, setFrom] = useState(sp.get('from') ?? ''), [to, setTo] = useState(sp.get('to') ?? ''), [sort, setSort] = useState('newest'), [offset, setOffset] = useState(0);
-  const contactId = sp.get('contact') ?? '', productId = sp.get('product') ?? '';
+  const [contactId, setContact] = useState(sp.get('contact') ?? ''), [productId, setProduct] = useState(sp.get('product') ?? '');
   const filters = { q, status, salesperson: seller, from: dayEdge(from), to: dayEdge(to, true), contactId, productId };
   const { data, error } = useApi<Data>(`/api/crm-core/sales?${query({ ...filters, sort, limit: LIMIT, offset })}`);
-  const set = <T,>(f: (v: T) => void) => (v: T) => { f(v); setOffset(0); }, active = [seller, from, to, sort !== 'newest' ? sort : ''].filter(Boolean).length, filtered = !!(q || status || active || contactId || productId);
+  const set = <T,>(f: (v: T) => void) => (v: T) => { f(v); setOffset(0); }, active = [seller, from, to, contactId, productId, sort !== 'newest' ? sort : ''].filter(Boolean).length, filtered = !!(q || status || active || contactId || productId);
   return (
     <>
       <Title title="Sales" sub={data ? (data.total ? `${count(data.total, 'sale')}${filtered ? ' found' : ''}` : undefined) : 'Loading…'} right={data?.can.create && <Link className="acq-btn acq-btn-primary" href="/crm/sales/new">Record a sale</Link>} />
       <Err msg={error} />
       <div className="crm-views" role="group" aria-label="Show">{VIEWS.map(([k, l]) => <button key={k} type="button" className="app-subtab" aria-pressed={status === k} onClick={() => set(setStatus)(k)}>{l}</button>)}</div>
       <FilterBar active={active} search={<input className="acq-input" type="search" aria-label="Search sales" placeholder="Number, customer or product" value={q} onChange={(e) => set(setQ)(e.target.value)} style={{ flex: 1, minWidth: 200 }} />}>
+        <FilterBy what="customer" id={contactId} set={set(setContact)} /><FilterBy what="product" id={productId} set={set(setProduct)} />
         {members.length > 1 && <select className="acq-input" aria-label="Salesperson" value={seller} onChange={(e) => set(setSeller)(e.target.value)} style={{ width: 'auto' }}><option value="">Any salesperson</option>{members.map((m) => <option key={m.userId} value={m.userId}>{name(m.userId)}</option>)}</select>}
         <label className="crm-date" style={{ fontSize: 13 }}>From <input className="acq-input" type="date" value={from} onChange={(e) => set(setFrom)(e.target.value)} style={{ width: 'auto' }} /></label>
         <label className="crm-date" style={{ fontSize: 13 }}>To <input className="acq-input" type="date" value={to} onChange={(e) => set(setTo)(e.target.value)} style={{ width: 'auto' }} /></label>

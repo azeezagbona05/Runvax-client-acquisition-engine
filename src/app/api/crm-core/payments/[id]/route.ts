@@ -6,6 +6,7 @@ import { confirmPayment, refundPayment, rejectPayment, reversePayment } from '@/
 import { makeReceipt } from '@/lib/crm/sales/receipts';
 
 export const dynamic = 'force-dynamic';
+export const maxDuration = 60; // it may wait a few seconds for the customer's message to go
 type P = { params: { id: string } };
 /** { action: confirm | reject | refund | reverse | receipt }. A payment is never edited or deleted. */
 export const PATCH = (req: NextRequest, { params }: P) => salesRoute(req, null, async (a) => {

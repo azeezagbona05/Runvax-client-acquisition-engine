@@ -127,6 +127,7 @@ async function remove(tx: Tx, orgId: string, f: Found) {
   await tx.crmPortalAccess.deleteMany({ where: { orgId, contactId: { in: ids } } });
   await tx.crmPortalInvite.deleteMany({ where: { orgId, contactId: { in: ids } } });
   await tx.crmPortalMessage.deleteMany({ where: { orgId, contactId: { in: ids } } });
+  await tx.crmCustomerNotice.deleteMany({ where: { orgId, contactId: { in: ids } } });
   await tx.crmFile.deleteMany({ where: { orgId, contactId: { in: ids }, kind: { in: ['customer', 'sale'] } } });
   await tx.crmFile.updateMany({ where: { orgId, contactId: { in: ids } }, data: { contactId: null, shared: false } });
   await tx.crmSale.updateMany({ where: { orgId, contactId: { in: ids } }, data: { contactId: null, notes: null } });

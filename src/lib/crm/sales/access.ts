@@ -19,7 +19,7 @@ export interface Access {
 }
 
 /** The sales tables are not in this database yet (the code went out before its migration): everybody keeps what their role always had. */
-export const missingTable = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && (e.code === 'P2021' || e.code === 'P2022');
+export const missingTable = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && (e.code === 'P2021' || e.code === 'P2022' || (e.code === 'P2010' && ['1146', '1054'].includes(String(e.meta?.code))));
 const defaults = (userId: string, role: Role): Access => ({ perms: new Set(ROLE_DEFAULTS[role].perms), scope: ROLE_DEFAULTS[role].scope, team: [userId], unassigned: true, roleKey: null, roleName: null });
 
 export async function resolveAccess(orgId: string, userId: string, role: Role): Promise<Access> {

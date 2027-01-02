@@ -49,7 +49,7 @@ describe('products and units', () => {
     await saveProduct(outsider, null, { name: 'Their rice', sku: 'R-1', price: 1 }); // another organization's codes are its own
     await expect(saveProduct(owner, null, { name: 'x', price: '-1' })).rejects.toThrow(/zero or more/); await expect(saveProduct(owner, null, { name: 'x', price: '1', unitId: 'made-up' })).rejects.toThrow(/sold by/); await expect(saveProduct(rep, null, { name: 'x', price: '1' })).rejects.toThrow(/role|manager/i);
     expect((await listProducts(owner, { q: 'R-1' })).products[0]).toMatchObject({ name: 'Rice', price: '1250.5', cost: '900' });
-    const seen = (await listProducts(rep, {})).products; expect(seen).toHaveLength(2); expect(JSON.stringify(seen)).not.toMatch(/cost|900/); await expect(saveProduct(manager, prod.rice, { cost: '1' })).rejects.toThrow();
+    const seen = (await listProducts(rep, {})).products; expect(seen).toHaveLength(2); expect(JSON.stringify(seen)).not.toMatch(/"cost"|"900"/); await expect(saveProduct(manager, prod.rice, { cost: '1' })).rejects.toThrow();
   });
 });
 

@@ -8,7 +8,7 @@ import { Skeleton } from '@/components/acq/ui';
 import { useAsk } from '@/components/portal/client';
 import { Portal, SignIn, type Home } from '@/components/portal/parts';
 
-const TABS: [string, string][] = [['', 'Home'], ['sales', 'Purchases'], ['invoices', 'Invoices'], ['payments', 'Payments'], ['receipts', 'Receipts'], ['documents', 'Documents'], ['appointments', 'Appointments'], ['messages', 'Messages']];
+const TABS: [string, string][] = [['', 'Home'], ['products', 'Products'], ['sales', 'Purchases'], ['invoices', 'Invoices'], ['payments', 'Payments'], ['receipts', 'Receipts'], ['documents', 'Documents'], ['appointments', 'Appointments'], ['messages', 'Messages']];
 export default function AccountLayout({ children }: { children: ReactNode }) {
   const { access } = useParams<{ access: string }>(), path = usePathname() ?? '', base = `/portal/${access}`, here = path.slice(base.length + 1).split('/')[0], row = useShowCurrent<HTMLElement>(here);
   const { data: home, error, status, reload } = useAsk<Home>(`/api/portal/${encodeURIComponent(access)}`), accounts = useAsk<{ accounts: { id: string }[] }>('/api/portal/accounts');
@@ -23,7 +23,7 @@ export default function AccountLayout({ children }: { children: ReactNode }) {
           {(accounts.data?.accounts.length ?? 0) > 1 && <Link className="acq-btn acq-btn-sm" href="/portal">Other accounts</Link>}
           <button type="button" className="acq-btn acq-btn-sm" onClick={() => void signOut({ callbackUrl: '/auth/signin?next=/portal' })}>Sign out</button>
         </div>
-        <nav ref={row} className="portal-tabs" aria-label="Your account">{TABS.map(([k, l]) => <Link key={k} href={k ? `${base}/${k}` : base} aria-current={here === k ? 'page' : undefined}>{l}{k === 'messages' && !!home?.unread && here !== 'messages' && <i>{home.unread}</i>}</Link>)}</nav>
+        <nav ref={row} className="portal-tabs" aria-label="Your account">{TABS.filter(([k]) => k !== 'products' || home?.catalogue).map(([k, l]) => <Link key={k} href={k ? `${base}/${k}` : base} aria-current={here === k ? 'page' : undefined}>{l}{k === 'messages' && !!home?.unread && here !== 'messages' && <i>{home.unread}</i>}</Link>)}</nav>
       </div></header>
       <main className="portal-in portal-main">{home ? <Portal.Provider value={{ id: access, home, reload }}>{children}</Portal.Provider> : <Skeleton h={260} />}</main>
     </>

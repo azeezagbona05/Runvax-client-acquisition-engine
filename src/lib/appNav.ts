@@ -31,7 +31,7 @@ export function sections(crm: boolean, opts: { career?: boolean; whatsapp?: bool
       ...(opts.sales ? [
         { label: 'Sales', href: '/crm/sales' },
         { label: 'Products & Services', href: '/crm/products' },
-        { label: 'Invoices & Receipts', href: '/crm/invoices', also: ['/crm/payments', '/crm/receipts'], children: [{ label: 'Invoices', href: '/crm/invoices' }, { label: 'Payments', href: '/crm/payments' }, { label: 'Receipts', href: '/crm/receipts' }] },
+        { label: 'Invoices & Receipts', href: '/crm/invoices', also: ['/crm/payments', '/crm/receipts', '/crm/credit-notes'], children: [{ label: 'Invoices', href: '/crm/invoices' }, { label: 'Payments', href: '/crm/payments' }, { label: 'Receipts', href: '/crm/receipts' }] },
         { label: 'Sales Team', href: '/crm/team', also: ['/crm/commission'], children: [{ label: 'Team & roles', href: '/crm/team' }, { label: 'Commission', href: '/crm/commission' }] },
       ] : []),
       { label: 'Email Activity', href: '/crm/email' },

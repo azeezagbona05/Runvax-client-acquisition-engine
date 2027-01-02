@@ -6,9 +6,11 @@ import { cleanText } from '../core/normalize';
 import { addDays, parseDateKey, wallOf, wallToInstant } from '../scheduling/time';
 import { getSettings } from '../scheduling/service';
 import { may, need } from './route';
-import { audit, lockSale, plain, saleScope, type Tx } from './sales';
+import { audit, lockSale, names, plain, saleScope, type Tx } from './sales';
 import { businessDetails, nextNumber, salesSettings } from './settings';
 import type { DocSnapshot } from './docTypes';
+import { noticeMoney, queueNotice, sendAfter } from './customerNotices';
+import { minor } from './money';
 
 export type InvoiceState = 'draft' | 'issued' | 'partially_paid' | 'paid' | 'overdue' | 'refunded' | 'cancelled';
 export function invoiceState(i: Pick<CrmInvoice, 'status' | 'dueAt'>, s: Pick<CrmSale, 'paymentStatus'>, now = new Date()): InvoiceState {
@@ -22,7 +24,7 @@ const stateWhere = (v: string, now: Date): Prisma.CrmInvoiceWhereInput | null =>
   return v === 'draft' || v === 'cancelled' ? { status: v } : v === 'paid' || v === 'refunded' ? { status: 'issued', sale: { paymentStatus: v } } : v === 'overdue' ? { ...open, dueAt: { lt: now } }
     : v === 'partially_paid' ? { status: 'issued', sale: { paymentStatus: v }, OR: [{ dueAt: null }, { dueAt: { gte: now } }] } : v === 'issued' ? { status: 'issued', sale: { paymentStatus: 'unpaid' }, OR: [{ dueAt: null }, { dueAt: { gte: now } }] } : v === 'open' ? open : null;
 };
-export const invoiceView = (i: CrmInvoice, s: CrmSale) => { const { orgId: _o, snapshot: _s, activeKey: _a, overdueAt: _d, ...x } = i; return { ...plain(x), state: invoiceState(i, s), paid: s.paid.toFixed(), refunded: s.refunded.toFixed(), outstanding: i.status === 'cancelled' ? '0' : s.outstanding.toFixed() }; };
+export const invoiceView = (i: CrmInvoice, s: CrmSale) => { const { orgId: _o, snapshot: _s, activeKey: _a, overdueAt: _d, dueSoonAt: _n, ...x } = i; return { ...plain(x), state: invoiceState(i, s), paid: s.paid.toFixed(), credited: s.credited.toFixed(), refunded: s.refunded.toFixed(), outstanding: i.status === 'cancelled' ? '0' : s.outstanding.toFixed() }; };
 
 /** Everything a document says about a sale, copied on the day it is made. */
 export async function snapshotOf(db: Tx | typeof prisma, orgId: string, saleId: string): Promise<DocSnapshot> {
@@ -49,7 +51,7 @@ async function dueOn(orgId: string, v: unknown, from: Date, days: number): Promi
 /** Makes the sale's invoice, and issues it straight away when asked to. A sale has one live invoice; a second press opens the same one. */
 export async function createInvoice(a: Actor, saleId: string, p: { issue?: unknown; dueAt?: unknown } = {}): Promise<{ id: string; number: string | null }> {
   need(a, 'invoices.manage');
-  return prisma.$transaction(async (tx) => {
+  const made = await prisma.$transaction(async (tx) => {
     const s = await lockSale(tx, a, saleId);
     if (s.status !== 'confirmed') throw new CrmError(409, s.status === 'cancelled' ? 'This sale was cancelled.' : 'Confirm the sale before invoicing it.');
     let inv = await tx.crmInvoice.findUnique({ where: { activeKey: saleId } });
@@ -60,14 +62,18 @@ export async function createInvoice(a: Actor, saleId: string, p: { issue?: unkno
     if (p.issue === true && inv.status === 'draft') inv = await issueIn(tx, a, inv, s, p.dueAt);
     return { id: inv.id, number: inv.number };
   }, { timeout: 20_000 });
+  await sendAfter(saleId);
+  return made;
 }
 async function issueIn(tx: Tx, a: Actor, inv: CrmInvoice, s: CrmSale, dueIn: unknown) {
   const now = new Date(), cfg = await salesSettings(a.orgId, tx), number = await nextNumber(tx, a.orgId, 'invoice');
   const dueAt = dueIn ? await dueOn(a.orgId, dueIn, now, 0) : inv.dueAt && inv.dueAt > now ? inv.dueAt : await dueOn(a.orgId, null, now, cfg.dueDays);
-  const snap: DocSnapshot = { ...(await snapshotOf(tx, a.orgId, s.id)), number, issuedAt: now.toISOString(), dueAt: dueAt.toISOString() };
+  const old = inv.replacesId ? await tx.crmInvoice.findFirst({ where: { id: inv.replacesId, orgId: a.orgId }, select: { number: true } }) : null;
+  const snap: DocSnapshot = { ...(await snapshotOf(tx, a.orgId, s.id)), number, issuedAt: now.toISOString(), dueAt: dueAt.toISOString(), replaces: old?.number ?? null };
   const row = await tx.crmInvoice.update({ where: { id: inv.id }, data: { status: 'issued', number, issuedAt: now, dueAt, issuedById: a.userId, total: s.total, snapshot: snap as unknown as Prisma.InputJsonValue } });
   await audit(tx, a, 'crm.invoice.issued', { type: 'crm_invoice', id: inv.id, name: number }, { after: { sale: s.number, total: s.total.toFixed(), currency: s.currency, dueAt: dueAt.toISOString().slice(0, 10) } });
   if (s.contactId) await logInteraction(tx, { orgId: a.orgId, contactId: s.contactId, kind: 'system', summary: `Invoice ${number} issued for sale ${s.number}`, actorId: a.userId, refType: 'sale', refId: s.id });
+  await queueNotice(tx, s, { event: 'invoice_issued', key: `inv:${inv.id}`, ref: { type: 'invoice', id: inv.id }, href: 'invoices', body: `Invoice ${number} for ${noticeMoney(s.total, s.currency)} is ready.${old?.number ? ` It replaces invoice ${old.number}.` : ''}${minor(s.outstanding, 3) > BigInt(0) ? ` ${s.outstanding.equals(s.total) ? 'It' : noticeMoney(s.outstanding, s.currency)} is due by ${await dayText(a.orgId, dueAt)}.` : ''}` });
   return row;
 }
 async function find(a: Actor, id: string) {
@@ -84,16 +90,16 @@ export async function issueInvoice(a: Actor, id: string, dueAt?: unknown) {
     if (inv.status !== 'draft' || s.status !== 'confirmed') throw new CrmError(409, 'This invoice was cancelled.');
     return issueIn(tx, a, inv, s, dueAt);
   }, { timeout: 20_000 });
-  if (row && i.sale.contactId) void import('../portal/notices').then((m) => m.portalNotice(a.orgId, i.sale.contactId!, { body: `Invoice ${row.number} is ready.`, href: 'invoices', key: `inv:${id}` })).catch(() => null);
+  if (row) await sendAfter(i.saleId);
 }
+/** The date it has to be paid by now. What the invoice said on the day it was issued stays as it was; the new date is shown beside it. */
 export async function setDue(a: Actor, id: string, dueAt: unknown) {
   need(a, 'invoices.manage');
   const i = await find(a, id);
   if (i.status === 'cancelled') throw new CrmError(409, 'This invoice was cancelled.');
   const at = await dueOn(a.orgId, dueAt || 'x', new Date(), 0);
-  const snap = i.snapshot ? { ...(i.snapshot as object), dueAt: at.toISOString() } : undefined;
   await prisma.$transaction(async (tx) => {
-    if ((await tx.crmInvoice.updateMany({ where: { id, status: { not: 'cancelled' } }, data: { dueAt: at, overdueAt: null, ...(snap ? { snapshot: snap as Prisma.InputJsonValue } : {}) } })).count !== 1) throw new CrmError(409, 'This invoice was cancelled.');
+    if ((await tx.crmInvoice.updateMany({ where: { id, status: { not: 'cancelled' } }, data: { dueAt: at, overdueAt: null, dueSoonAt: null } })).count !== 1) throw new CrmError(409, 'This invoice was cancelled.');
     await audit(tx, a, 'crm.invoice.due_changed', { type: 'crm_invoice', id, name: i.number ?? 'Draft invoice' }, { before: { dueAt: i.dueAt?.toISOString() ?? null }, after: { dueAt: at.toISOString() } });
   });
 }
@@ -108,6 +114,28 @@ export async function cancelInvoice(a: Actor, id: string, reasonIn: unknown) {
     await audit(tx, a, 'crm.invoice.cancelled', { type: 'crm_invoice', id, name: i.number ?? 'Draft invoice' }, { before: { status: i.status }, after: { status: 'cancelled' }, meta: { reason } });
   });
 }
+
+/**
+ * Corrects an issued invoice without rewriting it. The old one is cancelled and keeps its number; a new draft takes its place and says which one it replaces.
+ * The customer's name and address are read again, since those are the usual reason. Payments and credit notes belong to the sale and carry over.
+ */
+export async function reviseInvoice(a: Actor, id: string, reasonIn: unknown): Promise<{ id: string }> {
+  need(a, 'invoices.manage');
+  const reason = cleanText(reasonIn, 300); if (!reason) throw new CrmError(400, 'Say what needs correcting.');
+  const i = await find(a, id);
+  return prisma.$transaction(async (tx) => {
+    const s = await lockSale(tx, a, i.saleId), inv = await tx.crmInvoice.findUniqueOrThrow({ where: { id } });
+    if (inv.status !== 'issued' || s.status !== 'confirmed') throw new CrmError(409, inv.status === 'draft' ? 'This is still a draft. Change the sale and issue it.' : 'This invoice was cancelled.');
+    await tx.crmInvoice.update({ where: { id }, data: { status: 'cancelled', activeKey: null, cancelledById: a.userId, cancelledAt: new Date(), cancelReason: reason } });
+    const c = s.contactId ? await tx.crmContact.findFirst({ where: { id: s.contactId, orgId: a.orgId, deletedAt: null }, select: { name: true, email: true, phone: true, address: true } }) : null;
+    if (c) await tx.crmSale.update({ where: { id: s.id }, data: { customerName: (c.name || c.email || c.phone || s.customerName).slice(0, 200), customerEmail: c.email, customerPhone: c.phone, customerAddress: c.address, updatedById: a.userId } });
+    const made = await tx.crmInvoice.create({ data: { orgId: a.orgId, saleId: s.id, activeKey: s.id, total: s.total, currency: s.currency, createdById: a.userId, dueAt: inv.dueAt && inv.dueAt > new Date() ? inv.dueAt : null, replacesId: id } });
+    await audit(tx, a, 'crm.invoice.revised', { type: 'crm_invoice', id, name: inv.number! }, { before: { status: 'issued' }, after: { status: 'cancelled' }, meta: { reason } });
+    await audit(tx, a, 'crm.invoice.created', { type: 'crm_invoice', id: made.id, name: `Correction of ${inv.number}` });
+    return { id: made.id };
+  }, { timeout: 20_000 });
+}
+const dayText = async (orgId: string, d: Date) => new Intl.DateTimeFormat('en-GB', { timeZone: (await getSettings(orgId)).timezone, day: 'numeric', month: 'long', year: 'numeric' }).format(d);
 
 export async function listInvoices(a: Actor, f: { q?: string; state?: string; contactId?: string; from?: string; to?: string; limit?: number; offset?: number }) {
   need(a, 'sales.view');
@@ -124,7 +152,15 @@ export async function getInvoice(a: Actor, id: string) {
   need(a, 'sales.view');
   const { sale, ...i } = await find(a, id);
   const snap = (i.snapshot as unknown as DocSnapshot | null) ?? (await snapshotOf(prisma, a.orgId, sale.id));
-  return { invoice: { ...invoiceView(i as CrmInvoice, sale), saleNumber: sale.number, customerName: sale.customerName, contactId: sale.contactId }, doc: snap, can: { manage: may(a, 'invoices.manage'), record: may(a, 'payments.record') } };
+  const { creditView } = await import('./credits');
+  const [replaces, replacedBy, credits] = await Promise.all([
+    i.replacesId ? prisma.crmInvoice.findFirst({ where: { id: i.replacesId, orgId: a.orgId }, select: { id: true, number: true } }) : null, prisma.crmInvoice.findFirst({ where: { replacesId: id, orgId: a.orgId }, select: { id: true, number: true } }),
+    prisma.crmCreditNote.findMany({ where: { orgId: a.orgId, saleId: sale.id }, orderBy: { issuedAt: 'asc' } }),
+  ]);
+  return {
+    invoice: { ...invoiceView(i as CrmInvoice, sale), saleNumber: sale.number, customerName: sale.customerName, customerEmail: sale.customerEmail, contactId: sale.contactId }, doc: snap, replaces, replacedBy, credits: credits.map(creditView),
+    people: await names(a.orgId, [i.createdById, i.issuedById, i.cancelledById]), can: { manage: may(a, 'invoices.manage'), record: may(a, 'payments.record'), credit: may(a, 'invoices.manage') && may(a, 'payments.refund') },
+  };
 }
 
 /** The periodic pass: each invoice that has gone past its date is pointed out once, to the salesperson and to any automation listening. */
@@ -133,14 +169,33 @@ export async function sweepOverdue(now = new Date(), until = Infinity): Promise<
   let n = 0;
   for (const i of rows) {
     if (Date.now() > until) break;
-    if ((await prisma.crmInvoice.updateMany({ where: { id: i.id, overdueAt: null }, data: { overdueAt: now } })).count !== 1) continue;
+    const mine = await prisma.$transaction(async (tx) => {
+      if ((await tx.crmInvoice.updateMany({ where: { id: i.id, overdueAt: null }, data: { overdueAt: now } })).count !== 1) return false;
+      await queueNotice(tx, i.sale, { event: 'invoice_overdue', key: `overdue:${i.id}:${i.dueAt!.getTime()}`, ref: { type: 'invoice', id: i.id }, href: 'invoices', body: `Invoice ${i.number} was due on ${await dayText(i.orgId, i.dueAt!)}. ${noticeMoney(i.sale.outstanding, i.currency)} is left to pay.` });
+      return true;
+    });
+    if (!mine) continue;
     n++;
     const to = [i.sale.salespersonId, i.createdById], key = `overdue:${i.id}:${i.dueAt!.getTime()}`;
     await (await import('../core/notify')).notify(i.orgId, to, { kind: 'sale', title: `Invoice ${i.number} is overdue`, body: i.sale.customerName, href: `/crm/invoices/${i.id}`, key });
-    if (i.sale.contactId) {
-      await (await import('../portal/notices')).portalNotice(i.orgId, i.sale.contactId, { body: `Invoice ${i.number} is past its due date.`, href: 'invoices', key });
-      await (await import('../automation/engine')).fireTrigger(i.orgId, 'invoice_overdue', { contactId: i.sale.contactId, leadId: i.sale.leadId, opportunityId: i.sale.opportunityId, refKey: `overdue:${i.id}` });
-    }
+    if (i.sale.contactId) await (await import('../automation/engine')).fireTrigger(i.orgId, 'invoice_overdue', { contactId: i.sale.contactId, leadId: i.sale.leadId, opportunityId: i.sale.opportunityId, refKey: `overdue:${i.id}` });
+  }
+  return n;
+}
+/** Tells customers a few days ahead, each organization by its own number of days. Once for each due date, and not within a day of sending the invoice itself. */
+export async function sweepDueSoon(now = new Date(), until = Infinity): Promise<number> {
+  const ids = (await prisma.$queryRaw<{ id: string }[]>`SELECT i.id FROM CrmInvoice i JOIN CrmSale s ON s.id = i.saleId JOIN CrmSalesSettings c ON c.orgId = i.orgId
+    WHERE i.status = 'issued' AND i.dueSoonAt IS NULL AND i.dueAt > ${now} AND c.dueSoonDays > 0 AND i.dueAt <= DATE_ADD(${now}, INTERVAL c.dueSoonDays DAY)
+      AND i.issuedAt <= ${new Date(now.getTime() - 86_400_000)} AND s.paymentStatus IN ('unpaid', 'partially_paid') ORDER BY i.dueAt LIMIT 100`).map((r) => r.id);
+  let n = 0;
+  for (const id of ids) {
+    if (Date.now() > until) break;
+    const i = await prisma.crmInvoice.findUniqueOrThrow({ where: { id }, include: { sale: true } });
+    if (await prisma.$transaction(async (tx) => {
+      if ((await tx.crmInvoice.updateMany({ where: { id, dueSoonAt: null }, data: { dueSoonAt: now } })).count !== 1) return false;
+      await queueNotice(tx, i.sale, { event: 'invoice_due_soon', key: `due-soon:${id}:${i.dueAt!.getTime()}`, ref: { type: 'invoice', id }, href: 'invoices', body: `Invoice ${i.number} is due by ${await dayText(i.orgId, i.dueAt!)}. ${noticeMoney(i.sale.outstanding, i.currency)} is left to pay.` });
+      return true;
+    })) n++;
   }
   return n;
 }

@@ -66,7 +66,7 @@ describe('the invitation', () => {
 describe('what a customer sees', () => {
   const ALL = ['sales', 'invoices', 'receipts', 'payments', 'documents', 'appointments', 'messages'];
   it('their own records with this one business, and the right totals', async () => {
-    st.uid = adaUser; const d = await (await home(G(), { params: { access: inA } })).json(); expect(d.business.name).toBe('Alpha Stores'); expect(d.totals).toEqual({ purchases: 1, total: '100', paid: '40', refunded: '0', outstanding: '60' }); expect(d.due).toHaveLength(1);
+    st.uid = adaUser; const d = await (await home(G(), { params: { access: inA } })).json(); expect(d.business.name).toBe('Alpha Stores'); expect(d.totals).toEqual({ purchases: 1, total: '100', paid: '40', credited: '0', refunded: '0', outstanding: '60' }); expect(d.due).toHaveLength(1);
     for (const s of ['sales', 'invoices', 'receipts', 'payments', 'documents']) expect((await see(inA, s)).j.rows, s).toHaveLength(1); const s = await (await open(inA, 'sales', rec.adaSale)).json(); expect(s.sale).toMatchObject({ note: 'Thank you', total: '100' }); expect(s.sale.items[0]).toMatchObject({ name: 'Lamp', quantity: '2', unitPrice: '50' });
     expect((await (await home(G(), { params: { access: inB } })).json()).totals.total).toBe('100'); expect(JSON.stringify((await see(inB, 'sales')).j)).toContain('beta item');
   });

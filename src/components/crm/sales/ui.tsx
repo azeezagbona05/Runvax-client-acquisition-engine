@@ -11,6 +11,7 @@ export const SALE_STATE: Record<string, [string, string]> = { draft: ['Draft', T
 export const INVOICE_STATE: Record<string, [string, string]> = { draft: ['Draft', TONE.plain], issued: ['Issued', TONE.info], partially_paid: ['Partially paid', TONE.wait], paid: ['Paid', TONE.good], overdue: ['Overdue', TONE.bad], refunded: ['Refunded', TONE.plain], cancelled: ['Cancelled', TONE.plain] };
 export const PAYMENT_STATE: Record<string, [string, string]> = { recorded: ['Waiting to be confirmed', TONE.wait], confirmed: ['Confirmed', TONE.good], rejected: ['Rejected', TONE.plain], reversed: ['Reversed', TONE.plain] };
 export const PAYMENT_KIND: Record<string, string> = { payment: 'Payment', refund: 'Refund', reversal: 'Reversal' };
+export const CREDIT_STATE: Record<string, [string, string]> = { issued: ['Issued', TONE.info], cancelled: ['Cancelled', TONE.plain] };
 export const RECEIPT_KIND: Record<string, string> = { receipt: 'Receipt', refund: 'Refund receipt', reversal: 'Reversal record' };
 export const COMMISSION_STATE: Record<string, [string, string]> = { earned: ['Waiting for approval', TONE.wait], approved: ['Approved', TONE.info], paid: ['Paid out', TONE.good], void: ['Withdrawn', TONE.plain] };
 export const State = ({ of, is }: { of: Record<string, [string, string]>; is: string }) => <Pill tone={of[is]?.[1] ?? TONE.plain}>{of[is]?.[0] ?? is}</Pill>;
@@ -165,4 +166,14 @@ export function SendDoc({ url, action, email, title, close, done }: { url: strin
       </form>
     </Dialog>
   );
+}
+
+/** A filter on one customer or one product: type to find it, then it shows as a chip that can be taken off. A link may arrive with only the id. */
+export function FilterBy({ what, id, set }: { what: 'customer' | 'product'; id: string; set: (id: string) => void }) {
+  const [known, setKnown] = useState<{ id: string; label: string } | null>(null), isCustomer = what === 'customer', path = isCustomer ? 'contacts' : 'products';
+  const { data } = useApi<{ contact?: Person; product?: { name: string } }>(id && known?.id !== id ? `/api/crm-core/${path}/${encodeURIComponent(id)}` : null);
+  const label = known?.id === id ? known.label : data?.contact ? personName(data.contact) : data?.product?.name ?? (isCustomer ? 'One customer' : 'One product');
+  if (id) return <span className="crm-chip">{label}<button type="button" aria-label={`Stop filtering by ${label}`} onClick={() => set('')}>×</button></span>;
+  return <div style={{ width: 190 }}><Picker<{ id: string; label: string }> label={`Filter by ${what}`} placeholder={isCustomer ? 'Any customer' : 'Any product'} url={(q) => `/api/crm-core/${path}?limit=8${isCustomer ? '' : '&status=all'}&q=${encodeURIComponent(q)}`}
+    rows={(j: { contacts?: Person[]; products?: { id: string; name: string }[] }) => (j.contacts ?? []).map((p) => ({ id: p.id, label: personName(p) })).concat((j.products ?? []).map((p) => ({ id: p.id, label: p.name })))} show={(x) => x.label} pick={(x) => { setKnown(x); set(x.id); }} /></div>;
 }

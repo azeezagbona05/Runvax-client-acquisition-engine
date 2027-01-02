@@ -6,6 +6,7 @@ import { CrmError, type Actor } from '../core/service';
 import { cleanText, normEmail } from '../core/normalize';
 import { decStr, parseDec, RATE_DP } from './money';
 import { adminOnly } from './route';
+import { canMail, cleanNotices, noticesOf } from './noticeSettings';
 
 type Tx = Prisma.TransactionClient;
 type Db = Tx | typeof prisma;
@@ -23,7 +24,7 @@ export async function salesSettings(orgId: string, db: Db = prisma): Promise<Crm
   return db.crmSalesSettings.findUniqueOrThrow({ where: { orgId } });
 }
 
-const SERIES = { sale: ['salePrefix', 'nextSale'], invoice: ['invoicePrefix', 'nextInvoice'], receipt: ['receiptPrefix', 'nextReceipt'], payment: ['paymentPrefix', 'nextPayment'] } as const;
+const SERIES = { sale: ['salePrefix', 'nextSale'], invoice: ['invoicePrefix', 'nextInvoice'], receipt: ['receiptPrefix', 'nextReceipt'], payment: ['paymentPrefix', 'nextPayment'], credit: ['creditPrefix', 'nextCredit'] } as const;
 export type Series = keyof typeof SERIES;
 /** The next number in a series. The row stays locked until the transaction ends, so two people never get the same one and a failure leaves no gap. */
 export async function nextNumber(tx: Tx, orgId: string, series: Series): Promise<string> {
@@ -38,13 +39,14 @@ export async function nextNumber(tx: Tx, orgId: string, series: Series): Promise
 /** What goes at the top of a document. Falls back to what the organization already told RUNVAX. */
 export async function businessDetails(orgId: string, db: Db = prisma) {
   const [s, org] = await Promise.all([salesSettings(orgId, db), db.organization.findUnique({ where: { id: orgId }, select: { name: true, settings: { select: { businessName: true, website: true } } } })]);
-  return { name: s.businessName || org?.settings?.businessName || org?.name || 'Your business', address: s.address, email: s.email, phone: s.phone, website: s.website || org?.settings?.website || null, taxId: s.taxId, taxLabel: s.taxLabel, logoFileId: s.logoFileId, footer: s.footer, paymentInstructions: s.paymentInstructions };
+  return { name: s.businessName || org?.settings?.businessName || org?.name || 'Your business', address: s.address, email: s.email, phone: s.phone, website: s.website || org?.settings?.website || null, taxId: s.taxId, taxLabel: s.taxLabel, logoFileId: s.logoFileId, footer: s.footer, paymentInstructions: s.paymentInstructions, terms: s.terms };
 }
 
 export async function getSalesSettings(a: Actor) {
-  const [s, biz] = await Promise.all([salesSettings(a.orgId), businessDetails(a.orgId)]);
+  const { channelReady } = await import('../automation/messages');
+  const [s, biz, whatsapp, telegram] = await Promise.all([salesSettings(a.orgId), businessDetails(a.orgId), channelReady(a.orgId, 'whatsapp'), channelReady(a.orgId, 'telegram')]);
   const { orgId: _o, updatedById: _u, createdAt: _c, updatedAt: _a, ...rest } = s;
-  return { ...rest, defaultTaxRate: s.defaultTaxRate?.toString() ?? null, paymentMethods: methodsOf(s), shownAs: biz.name, currencyLocked: await currencyLocked(a.orgId), canChange: a.role === 'owner' || a.role === 'admin' };
+  return { ...rest, defaultTaxRate: s.defaultTaxRate?.toString() ?? null, paymentMethods: methodsOf(s), customerNotices: noticesOf(s), channels: { email: canMail(), whatsapp, telegram }, shownAs: biz.name, currencyLocked: await currencyLocked(a.orgId), canChange: a.role === 'owner' || a.role === 'admin' };
 }
 /** Once something has been sold, the currency stays: changing it would silently reprice the past. */
 const currencyLocked = async (orgId: string) => (await prisma.crmSale.count({ where: { orgId, status: { not: 'draft' } }, take: 1 })) > 0;
@@ -53,8 +55,8 @@ const PREFIX = /^[A-Za-z0-9/_.-]{0,12}$/;
 export async function saveSalesSettings(a: Actor, p: Record<string, unknown>) {
   adminOnly(a, 'change document and payment settings');
   const cur = await salesSettings(a.orgId), data: Prisma.CrmSalesSettingsUpdateInput = {};
-  const text = (k: 'businessName' | 'address' | 'phone' | 'website' | 'taxId' | 'footer' | 'paymentInstructions', max: number) => { if (p[k] !== undefined) data[k] = cleanText(p[k], max); };
-  text('businessName', 160); text('address', 400); text('phone', 40); text('website', 255); text('taxId', 60); text('footer', 500); text('paymentInstructions', 1000);
+  const text = (k: 'businessName' | 'address' | 'phone' | 'website' | 'taxId' | 'footer' | 'paymentInstructions' | 'terms', max: number) => { if (p[k] !== undefined) data[k] = cleanText(p[k], max); };
+  text('businessName', 160); text('address', 400); text('phone', 40); text('website', 255); text('taxId', 60); text('footer', 500); text('paymentInstructions', 1000); text('terms', 6000);
   if (p.email !== undefined) { const e = p.email ? normEmail(p.email) : null; if (p.email && !e) throw new CrmError(400, 'That email address does not look right.'); data.email = e; }
   if (p.taxLabel !== undefined) data.taxLabel = cleanText(p.taxLabel, 20) ?? 'Tax';
   if (p.defaultTaxRate !== undefined) data.defaultTaxRate = rateOf(p.defaultTaxRate);
@@ -64,21 +66,23 @@ export async function saveSalesSettings(a: Actor, p: Record<string, unknown>) {
     if (await currencyLocked(a.orgId)) throw new CrmError(409, 'The currency cannot change once sales have been recorded in it.');
     data.currency = c;
   }
-  for (const k of ['salePrefix', 'invoicePrefix', 'receiptPrefix', 'paymentPrefix'] as const) if (p[k] !== undefined) {
+  for (const k of ['salePrefix', 'invoicePrefix', 'receiptPrefix', 'paymentPrefix', 'creditPrefix'] as const) if (p[k] !== undefined) {
     const v = String(p[k] ?? '').trim();
     if (!PREFIX.test(v)) throw new CrmError(400, 'A prefix is up to 12 letters, numbers, dots, dashes or slashes.');
     data[k] = v;
   }
-  for (const k of ['nextSale', 'nextInvoice', 'nextReceipt', 'nextPayment'] as const) if (p[k] !== undefined) {
+  for (const k of ['nextSale', 'nextInvoice', 'nextReceipt', 'nextPayment', 'nextCredit'] as const) if (p[k] !== undefined) {
     const n = Number(p[k]);
     if (!Number.isInteger(n) || n < 1 || n > 999_999_999) throw new CrmError(400, 'The next number is a whole number.');
     if (n < cur[k]) throw new CrmError(409, 'The next number can only go up, so no number is ever used twice.');
     data[k] = n;
   }
-  const whole = (k: 'numberPadding' | 'dueDays', min: number, max: number, label: string) => { if (p[k] === undefined) return; const n = Number(p[k]); if (!Number.isInteger(n) || n < min || n > max) throw new CrmError(400, `${label} is a whole number from ${min} to ${max}.`); data[k] = n; };
-  whole('numberPadding', 1, 9, 'The number of digits'); whole('dueDays', 0, 365, 'The days to pay');
+  const whole = (k: 'numberPadding' | 'dueDays' | 'dueSoonDays', min: number, max: number, label: string) => { if (p[k] === undefined) return; const n = Number(p[k]); if (!Number.isInteger(n) || n < min || n > max) throw new CrmError(400, `${label} is a whole number from ${min} to ${max}.`); data[k] = n; };
+  whole('numberPadding', 1, 9, 'The number of digits'); whole('dueDays', 0, 365, 'The days to pay'); whole('dueSoonDays', 0, 30, 'The days before an invoice is due');
   if (p.autoReceipt !== undefined) data.autoReceipt = p.autoReceipt === true;
   if (p.aiCatalogue !== undefined) data.aiCatalogue = p.aiCatalogue === true;
+  if (p.portalCatalogue !== undefined) data.portalCatalogue = p.portalCatalogue === true;
+  if (p.customerNotices !== undefined) data.customerNotices = cleanNotices(p.customerNotices) as unknown as Prisma.InputJsonValue;
   if (p.strictAssignment !== undefined) data.strictAssignment = p.strictAssignment === true;
   if (p.paymentMethods !== undefined) data.paymentMethods = cleanMethods(p.paymentMethods) as unknown as Prisma.InputJsonValue;
   if (p.logoFileId !== undefined) {

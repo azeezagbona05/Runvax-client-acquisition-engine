@@ -14,7 +14,7 @@ export const Thumb = ({ id, name }: { id: string | null; name: string }) => (id
 
 export default function ProductForm({ product: p, currency, taxLabel, defaultTaxRate, seesCost, close, done }: { product?: Product; currency: string; taxLabel: string; defaultTaxRate: string | null; seesCost: boolean; close: () => void; done: () => void }) {
   const { data: cat, reload } = useApi<Catalogue>('/api/crm-core/catalogue');
-  const [f, setF] = useState({ kind: p?.kind ?? 'product', name: p?.name ?? '', sku: p?.sku ?? '', description: p?.description ?? '', categoryId: p?.category?.id ?? '', unitId: p?.unit.id ?? '', price: p ? showQty(p.price) : '', cost: p?.cost ? showQty(p.cost) : '', taxRate: p?.taxRate ? showQty(p.taxRate) : '', taxInclusive: p?.taxInclusive ?? false, active: p?.active ?? true });
+  const [f, setF] = useState({ kind: p?.kind ?? 'product', name: p?.name ?? '', sku: p?.sku ?? '', description: p?.description ?? '', categoryId: p?.category?.id ?? '', unitId: p?.unit.id ?? '', price: p ? showQty(p.price) : '', cost: p?.cost ? showQty(p.cost) : '', taxRate: p?.taxRate ? showQty(p.taxRate) : '', taxInclusive: p?.taxInclusive ?? false, active: p?.active ?? true, inPortal: p?.inPortal ?? true });
   const [image, setImage] = useState<string | null>(p?.imageFileId ?? null), [err, setErr] = useState(''), [busy, setBusy] = useState(false), [making, setMaking] = useState<string | null>(null);
   const on = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const usual = cat?.units.find((u) => u.name === (f.kind === 'service' ? 'Session' : 'Piece'))?.id ?? '';
@@ -45,6 +45,7 @@ export default function ProductForm({ product: p, currency, taxLabel, defaultTax
         <label>Description (optional)<textarea className="acq-input" rows={3} maxLength={4000} value={f.description} onChange={on('description')} /></label>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}><Thumb id={image} name={f.name} /><label style={{ flex: 1, minWidth: 200 }}>Picture (optional)<input type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => void picture(e.target.files?.[0])} /></label>{image && <button type="button" className="acq-btn acq-btn-sm" onClick={() => setImage(null)}>Remove picture</button>}</div>
         {p && <label><input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} /> Can be sold</label>}
+        <label><input type="checkbox" checked={f.inPortal} onChange={(e) => setF({ ...f, inPortal: e.target.checked })} /> Show it to customers in the portal, when your catalogue is shown there</label>
         {p && <p className="acq-faint" style={{ fontSize: 12.5 }}>A new price applies to new sales. Sales already recorded keep the price they were made at.</p>}
         <Buttons busy={busy} label={p ? 'Save' : 'Add'} close={close} />
       </form>
